@@ -247,62 +247,10 @@ static void cycle_global_xkb_group(Display *d) {
     }
 }
 
-static void find_local_mzml(char *out, size_t out_len) {
-    if (!out || out_len == 0) return;
-    out[0] = '\0';
-    char exe_path[1024];
-    char local_mzml[1100] = {0};
-    ssize_t len = readlink("/proc/self/exe", exe_path, sizeof(exe_path) - 1);
-    if (len > 0) {
-        exe_path[len] = '\0';
-        char *slash = strrchr(exe_path, '/');
-        if (slash) {
-            *slash = '\0';
-            snprintf(local_mzml, sizeof(local_mzml), "%s/mzml", exe_path);
-        }
-    }
-    const char *candidates[] = {
-        local_mzml[0] ? local_mzml : NULL,
-        "./mzml",
-        "/usr/local/bin/mzml",
-        "/usr/bin/mzml",
-        NULL
-    };
-    for (size_t i = 0; candidates[i] != NULL || i < 4; i++) {
-        if (candidates[i] && access(candidates[i], X_OK) == 0) {
-            snprintf(out, out_len, "%s", candidates[i]);
-            return;
-        }
-    }
-}
-
-static void spawn_mzml_magic(void) {
-    char mzml_path[1100] = {0};
-    find_local_mzml(mzml_path, sizeof(mzml_path));
-    if (mzml_path[0] != '\0') {
-        char cmd[1200];
-        snprintf(cmd, sizeof(cmd), "exec \"%s\" --magic", mzml_path);
-        config_spawn_command(cmd);
-    } else {
-        config_spawn_command("if command -v mzml >/dev/null 2>&1; then exec mzml --magic; fi");
-    }
-}
-
 static void spawn_launcher(void) {
-    char mzml_path[1100] = {0};
-    find_local_mzml(mzml_path, sizeof(mzml_path));
-    if (mzml_path[0] != '\0') {
-        char cmd[1400];
-        snprintf(cmd, sizeof(cmd),
-                 "if command -v mzshell >/dev/null 2>&1; then exec mzshell; "
-                 "else exec \"%s\"; fi", mzml_path);
-        config_spawn_command(cmd);
-    } else {
-        config_spawn_command(
-            "if command -v mzshell >/dev/null 2>&1; then exec mzshell; "
-            "elif command -v mzml >/dev/null 2>&1; then exec mzml; "
-            "elif command -v rofi >/dev/null 2>&1; then exec rofi -show drun; fi");
-    }
+    config_spawn_command(
+        "if command -v mzshell >/dev/null 2>&1; then exec mzshell; "
+        "elif command -v rofi >/dev/null 2>&1; then exec rofi -show drun; fi");
 }
 
 static void spawn_terminal(void) {
@@ -1027,19 +975,6 @@ int main(void) {
     shortcuts_grab_keys(dpy, root, &sc);
     grab_alttab_keys(dpy, root, alttab_enabled);
 
-    // Hardcoded emergency safety hatch: Ctrl+Alt+Delete centers mouse and force-opens desktop_menu
-    const KeySym cad_syms[2] = { XK_Delete, XK_KP_Delete };
-    const unsigned int cad_locks[4] = { 0, LockMask, Mod2Mask, LockMask | Mod2Mask };
-    for (int k = 0; k < 2; k++) {
-        KeyCode cad_kc = XKeysymToKeycode(dpy, cad_syms[k]);
-        if (cad_kc != 0) {
-            for (int l = 0; l < 4; l++) {
-                XGrabKey(dpy, cad_kc, ControlMask | Mod1Mask | cad_locks[l], root, True,
-                         GrabModeAsync, GrabModeAsync);
-            }
-        }
-    }
-
     // Grab Super + 1..0 for calling back window slots 1-10 and Super + X, M, Z for window actions
     const KeySym action_keys[] = { XK_1, XK_2, XK_3, XK_4, XK_5, XK_6, XK_7, XK_8, XK_9, XK_0,
                                    XK_x, XK_X, XK_m, XK_M, XK_z, XK_Z };
@@ -1093,28 +1028,6 @@ int main(void) {
             switch (ev.type) {
             case KeyPress: {
                 last_x_time = ev.xkey.time;
-                KeySym raw_sym = XLookupKeysym(&ev.xkey, 0);
-                unsigned int raw_mods = ev.xkey.state & (Mod1Mask | Mod4Mask | ControlMask | ShiftMask);
-
-                // Hardcoded emergency trigger: Ctrl+Alt+Delete centers mouse and launches MUZUmagic_fallback (mzml --magic)
-                if ((raw_mods & (ControlMask | Mod1Mask)) == (ControlMask | Mod1Mask) &&
-                    !(raw_mods & Mod4Mask) && (raw_sym == XK_Delete || raw_sym == XK_KP_Delete)) {
-                    cancel_active_drag(dpy);
-                    if (alttab.is_visible) {
-                        XUngrabKeyboard(dpy, CurrentTime);
-                        alttab_hide(dpy, &alttab);
-                    }
-                    if (desktop_menu.is_visible) {
-                        dismiss_desktop_menu(dpy, &desktop_menu, clients, cfg.current_workspace);
-                    }
-                    int m = get_pointer_monitor(dpy, NULL, NULL);
-                    int cx = (monitor_count > 0) ? (monitors[m].x + monitors[m].width / 2) : (total_screen_w / 2);
-                    int cy = (monitor_count > 0) ? (monitors[m].y + monitors[m].height / 2) : (total_screen_h / 2);
-                    XWarpPointer(dpy, None, root, 0, 0, 0, 0, cx, cy);
-                    XFlush(dpy);
-                    spawn_mzml_magic();
-                    break;
-                }
 
                 if (alttab.is_visible) {
                     KeySym sym = XLookupKeysym(&ev.xkey, 0);

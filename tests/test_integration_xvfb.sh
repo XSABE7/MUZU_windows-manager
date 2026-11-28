@@ -31,10 +31,6 @@ echo "Building ASan+UBSan muzuwm in $TMP_DIR..."
 gcc -Wall -Wextra -pedantic -std=c11 -O1 -g -fsanitize=address,undefined -Iinclude \
     $CFLAGS $SRCS -o "$TMP_DIR/muzuwm" -fsanitize=address,undefined $LIBS
 
-MZML_SRCS="src/mzml.c src/mzml_main.c src/monitors.c src/struts.c"
-gcc -Wall -Wextra -pedantic -std=c11 -O1 -g -fsanitize=address,undefined -Iinclude \
-    $CFLAGS $MZML_SRCS -o "$TMP_DIR/mzml" -fsanitize=address,undefined $LIBS
-
 cat > "$TMP_DIR/x11_driver.c" << 'EOF'
 #define _DEFAULT_SOURCE
 #include <assert.h>
@@ -147,28 +143,6 @@ static int has_visible_window_with_type(Display *dpy, Window root, Atom a_win_ty
             XFree(rdata);
         }
         if (found) break;
-    }
-    XFree(children);
-    return found;
-}
-
-static Window find_visible_named_window(Display *dpy, Window root, Atom a_wm_name, Atom a_utf8, const char *expected_name) {
-    Window rr = None, pr = None, *children = NULL;
-    unsigned int n = 0;
-    Window found = None;
-    if (!XQueryTree(dpy, root, &rr, &pr, &children, &n) || !children) return None;
-    for (unsigned int i = 0; i < n; i++) {
-        XWindowAttributes wa;
-        if (!XGetWindowAttributes(dpy, children[i], &wa) || wa.map_state != IsViewable) continue;
-        Atom rt; int rf; unsigned long rn, ra; unsigned char *rdata = NULL;
-        if (XGetWindowProperty(dpy, children[i], a_wm_name, 0, 64, False, a_utf8,
-                               &rt, &rf, &rn, &ra, &rdata) == Success && rdata) {
-            if (rt == a_utf8 && rf == 8 && strcmp((char *)rdata, expected_name) == 0) {
-                found = children[i];
-            }
-            XFree(rdata);
-        }
-        if (found != None) break;
     }
     XFree(children);
     return found;
@@ -304,7 +278,7 @@ int main(void) {
     XDestroyWindow(dpy, dock);
     printf("PASS: Struts shrink and restore _NET_WORKAREA\n");
 
-    // 6. Focus borders, EnterNotify focus-follows-mouse, reload, and Ctrl+Alt+2xDel
+    // 6. Focus borders, EnterNotify focus-follows-mouse, reload, and desktop menu disable
     Window fa = XCreateSimpleWindow(dpy, root, 40, 40, 300, 200, 0, 0, 0);
     XMapWindow(dpy, fa);
     XSync(dpy, False);
@@ -359,29 +333,18 @@ int main(void) {
     usleep(80000);
     assert(has_visible_window_with_type(dpy, root, a_win_type, a_type_popup) == 0);
 
-    // Single Ctrl+Alt+Delete centers mouse pointer (640, 360) and launches MUZUmagic_fallback (mzml --magic)
+    // Ctrl+Alt+Delete is NOT intercepted by MUZUwm (no pointer warp, no popup/fallback window)
+    XWarpPointer(dpy, None, root, 0, 0, 0, 0, 120, 120);
+    XSync(dpy, False);
     send_key_on_root(dpy, root, ControlMask | Mod1Mask, XK_Delete, 10000UL);
-    Window magic_win = None;
-    WAIT_UNTIL((magic_win = find_visible_named_window(dpy, root, a_wm_name, a_utf8, "MUZUmagic_fallback")) != None);
+    usleep(80000);
+    XSync(dpy, False);
     assert(has_visible_window_with_type(dpy, root, a_win_type, a_type_popup) == 0);
     Window qrr = None, qcr = None;
     int qrx = 0, qry = 0, qwx = 0, qwy = 0;
     unsigned int qmask = 0;
     assert(XQueryPointer(dpy, root, &qrr, &qcr, &qrx, &qry, &qwx, &qwy, &qmask));
-    assert(qrx == 640 && qry == 360);
-
-    // Escape closes MUZUmagic_fallback cleanly
-    XEvent esc_ev;
-    memset(&esc_ev, 0, sizeof(esc_ev));
-    esc_ev.type = KeyPress;
-    esc_ev.xkey.display = dpy;
-    esc_ev.xkey.window = magic_win;
-    esc_ev.xkey.root = root;
-    esc_ev.xkey.keycode = XKeysymToKeycode(dpy, XK_Escape);
-    esc_ev.xkey.same_screen = True;
-    XSendEvent(dpy, magic_win, False, KeyPressMask, &esc_ev);
-    XSync(dpy, False);
-    WAIT_UNTIL(find_visible_named_window(dpy, root, a_wm_name, a_utf8, "MUZUmagic_fallback") == None);
+    assert(qrx == 120 && qry == 120);
 
     // Maximized window shrinks cleanly when border_width increases on live reload
     send_root_client_msg(dpy, root, fa, a_wm_state, 1 /* ADD */, (long)XInternAtom(dpy, "_NET_WM_STATE_MAXIMIZED_HORZ", False), (long)XInternAtom(dpy, "_NET_WM_STATE_MAXIMIZED_VERT", False));
@@ -479,7 +442,7 @@ int main(void) {
     XDestroyWindow(dpy, fb);
     XDestroyWindow(dpy, fa);
     XCloseDisplay(dpy);
-    printf("PASS: Focus borders, EnterNotify, WM_TAKE_FOCUS, global XKB group, live reload, CSD protocols, and Ctrl+Alt+2xDel verified\n");
+    printf("PASS: Focus borders, EnterNotify, WM_TAKE_FOCUS, global XKB group, live reload, CSD protocols, and non-intercepted Ctrl+Alt+Delete verified\n");
     return 0;
 }
 EOF
@@ -568,98 +531,3 @@ if grep -qE "ERROR: AddressSanitizer|ERROR: LeakSanitizer|runtime error:" "$TMP_
     exit 1
 fi
 echo "PASS: Idle SIGTERM clean exit (< 1.5s, rc=0)"
-
-# 6. Standalone mzml ASan+UBSan smoke test
-mkdir -p "$TMP_DIR/xdg/applications"
-cat > "$TMP_DIR/xdg/applications/hello.desktop" << 'EOF'
-[Desktop Entry]
-Type=Application
-Name=Hello World
-Comment=Test entry
-Exec=true
-EOF
-
-XDG_DATA_HOME="$TMP_DIR/xdg" "$TMP_DIR/mzml" >"$TMP_DIR/mzml.out" 2>"$TMP_DIR/mzml.err" &
-MZML_PID=$!
-sleep 0.4
-kill -0 "$MZML_PID" 2>/dev/null || { echo "FAIL: mzml exited prematurely"; cat "$TMP_DIR/mzml.err"; exit 1; }
-kill -TERM "$MZML_PID"
-set +e
-wait "$MZML_PID"
-MZML_RC=$?
-set -e
-if [ "$MZML_RC" -ne 0 ]; then
-    echo "FAIL: mzml exited with rc=$MZML_RC on SIGTERM"
-    cat "$TMP_DIR/mzml.err"
-    exit 1
-fi
-if grep -qE "ERROR: AddressSanitizer|ERROR: LeakSanitizer|runtime error:" "$TMP_DIR/mzml.err"; then
-    echo "FAIL: Sanitizer error detected in mzml"
-    cat "$TMP_DIR/mzml.err"
-    exit 1
-fi
-echo "PASS: mzml ASan+UBSan startup and SIGTERM clean exit (rc=0)"
-
-# 7. mzml Escape key clean exit under ASan+UBSan
-XDG_DATA_HOME="$TMP_DIR/xdg" "$TMP_DIR/mzml" >"$TMP_DIR/mzml_esc.out" 2>"$TMP_DIR/mzml_esc.err" &
-MZML_ESC_PID=$!
-cat > "$TMP_DIR/send_esc.c" << 'EOF'
-#define _DEFAULT_SOURCE
-#include <X11/Xlib.h>
-#include <X11/XKBlib.h>
-#include <X11/Xatom.h>
-#include <X11/keysym.h>
-#include <string.h>
-#include <unistd.h>
-
-int main(void) {
-    Display *dpy = XOpenDisplay(NULL);
-    if (!dpy) return 1;
-    Window root = DefaultRootWindow(dpy);
-    Atom a_type = XInternAtom(dpy, "_NET_WM_WINDOW_TYPE", False);
-    Atom a_dlg = XInternAtom(dpy, "_NET_WM_WINDOW_TYPE_DIALOG", False);
-    Window target = None;
-    for (int t = 0; t < 60 && target == None; t++) {
-        Window rr, pr, *ch = NULL;
-        unsigned int n = 0;
-        if (XQueryTree(dpy, root, &rr, &pr, &ch, &n) && ch) {
-            for (unsigned int i = 0; i < n; i++) {
-                XWindowAttributes wa;
-                if (!XGetWindowAttributes(dpy, ch[i], &wa) || wa.map_state != IsViewable) continue;
-                Atom rt; int rf; unsigned long rn, ra; unsigned char *rd = NULL;
-                if (XGetWindowProperty(dpy, ch[i], a_type, 0, 4, False, XA_ATOM, &rt, &rf, &rn, &ra, &rd) == Success && rd) {
-                    if (rt == XA_ATOM && rf == 32 && rn >= 1 && ((Atom *)rd)[0] == a_dlg) target = ch[i];
-                    XFree(rd);
-                }
-            }
-            XFree(ch);
-        }
-        if (target == None) usleep(20000);
-    }
-    if (target == None) { XCloseDisplay(dpy); return 2; }
-    XEvent ev;
-    memset(&ev, 0, sizeof(ev));
-    ev.type = KeyPress;
-    ev.xkey.display = dpy;
-    ev.xkey.window = target;
-    ev.xkey.root = root;
-    ev.xkey.keycode = XKeysymToKeycode(dpy, XK_Escape);
-    ev.xkey.same_screen = True;
-    XSendEvent(dpy, target, False, KeyPressMask, &ev);
-    XSync(dpy, False);
-    XCloseDisplay(dpy);
-    return 0;
-}
-EOF
-gcc -Wall -Wextra -pedantic -std=c11 -O1 "$TMP_DIR/send_esc.c" -o "$TMP_DIR/send_esc" -lX11
-"$TMP_DIR/send_esc"
-set +e
-wait "$MZML_ESC_PID"
-MZML_ESC_RC=$?
-set -e
-if [ "$MZML_ESC_RC" -ne 0 ] || grep -qE "ERROR: AddressSanitizer|ERROR: LeakSanitizer|runtime error:" "$TMP_DIR/mzml_esc.err"; then
-    echo "FAIL: mzml Escape exit failed (rc=$MZML_ESC_RC)"
-    cat "$TMP_DIR/mzml_esc.err"
-    exit 1
-fi
-echo "PASS: mzml ASan+UBSan Escape clean exit (rc=0)"

@@ -182,7 +182,7 @@ int main(void) {
     assert(thead->width >= 10 && thead->height >= 10);
     free_clients(&thead);
 
-    // Test 12: EnterNotify focus predicate and double-tap timestamp helper
+    // Test 12: EnterNotify focus predicate
     Client enter_c = {0};
     enter_c.workspace = 1;
     assert(wm_should_focus_on_enter(1, NotifyNormal, NotifyAncestor, 0, 0, 0, &enter_c, 1) == 1);
@@ -203,28 +203,6 @@ int main(void) {
     enter_c.ws_hidden = 0;
     enter_c.is_focused = 1;
     assert(wm_should_focus_on_enter(1, NotifyNormal, NotifyAncestor, 0, 0, 0, &enter_c, 1) == 0);
-
-    assert(wm_is_double_tap_within(1000, 1400, 0, 500) == 0);
-    assert(wm_is_double_tap_within(1000, 1400, 1, 500) == 1);
-    assert(wm_is_double_tap_within(1000, 1500, 1, 500) == 1);
-    assert(wm_is_double_tap_within(1000, 1501, 1, 500) == 0);
-    assert(wm_is_double_tap_within((Time)0xFFFFFF00UL, (Time)100UL, 1, 500) == 1);
-    assert(wm_is_double_tap_within((Time)0xFFFFFF00UL, (Time)300UL, 1, 500) == 0);
-
-    // Test 13: Ctrl+Alt+Delete state machine ignores ReplayKeyboard bounce on same timestamp
-    int cad_pend = 0;
-    Time cad_t = 0;
-    assert(wm_handle_cad_keypress(1000UL, 0, &cad_pend, &cad_t, 500) == CAD_ACTION_REPLAY_FIRST);
-    assert(cad_pend == 1 && cad_t == 1000UL);
-    assert(wm_handle_cad_keypress(1000UL, 0, &cad_pend, &cad_t, 500) == CAD_ACTION_IGNORE_REPLAY);
-    assert(cad_pend == 1 && cad_t == 1000UL);
-    assert(wm_handle_cad_keypress(1200UL, 0, &cad_pend, &cad_t, 500) == CAD_ACTION_TRIGGER_MENU);
-    assert(cad_pend == 0);
-    assert(wm_handle_cad_keypress(2000UL, 1, &cad_pend, &cad_t, 500) == CAD_ACTION_REPLAY_FIRST);
-    assert(wm_handle_cad_keypress(2250UL, 1, &cad_pend, &cad_t, 500) == CAD_ACTION_TRIGGER_MENU);
-    assert(wm_handle_cad_keypress(3000UL, 0, &cad_pend, &cad_t, 500) == CAD_ACTION_REPLAY_FIRST);
-    assert(wm_handle_cad_keypress(3600UL, 0, &cad_pend, &cad_t, 500) == CAD_ACTION_REPLAY_FIRST);
-    assert(cad_t == 3600UL);
 
     printf("test_layout passed!\n");
     return 0;
