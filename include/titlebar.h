@@ -3,9 +3,9 @@
 
 #include <stddef.h>
 #include <X11/Xlib.h>
+#include <cairo/cairo.h>
 #include "wm.h"
 
-#define TITLEBAR_HEIGHT 24
 #define TITLEBAR_MAX_BUTTONS 3
 #define TITLEBAR_MIN_HEIGHT 18
 #define TITLEBAR_MAX_HEIGHT 48
@@ -79,10 +79,8 @@ int titlebar_button_index_at(const TitlebarConfig *cfg, int click_x, int click_y
 TitlebarAction titlebar_hit_test(const TitlebarConfig *cfg, int click_x, int click_y, int width, const Client *c);
 int titlebar_format_state(const TitlebarConfig *cfg, int framed_clients, char *out, size_t out_len);
 
-cairo_surface_t *titlebar_pre_render(Display *dpy, int width, int is_focused, const GtkTheme *theme);
-void titlebar_draw(Display *dpy, Client *c, const GtkTheme *theme);
-TitlebarAction titlebar_get_action(int click_x, int width);
-TitlebarAction titlebar_get_action_for_client(int click_x, int width, const Client *c);
+void titlebar_draw_surface(cairo_surface_t *surface, int width, const Client *c, const TitlebarConfig *cfg);
+void titlebar_draw(Display *dpy, Client *c, const TitlebarConfig *cfg);
 void client_toggle_maximize(Display *dpy, Client *c, LayoutConfig *cfg);
 void titlebar_cleanup(Client *c);
 

@@ -9,6 +9,10 @@
 #include <cairo/cairo-xlib.h>
 #include "titlebar.h"
 
+#ifndef M_PI
+#define M_PI 3.14159265358979323846
+#endif
+
 static ColorRGBA rgba_from_rgb8(unsigned int r, unsigned int g, unsigned int b) {
     ColorRGBA c;
     c.r = (double)r / 255.0;
@@ -281,68 +285,184 @@ int titlebar_format_state(const TitlebarConfig *cfg, int framed_clients, char *o
     return n;
 }
 
-cairo_surface_t *titlebar_pre_render(Display *dpy, int width, int is_focused, const GtkTheme *theme) {
-    (void)dpy;
-    if (width <= 0) width = 100;
-    cairo_surface_t *surf = cairo_image_surface_create(CAIRO_FORMAT_ARGB32, width, TITLEBAR_HEIGHT);
-    if (cairo_surface_status(surf) != CAIRO_STATUS_SUCCESS) {
-        return surf;
+static ColorRGBA resolve_button_color(const TitlebarConfig *cfg, const Client *c, TitlebarButtonType btn) {
+    if (!c || !c->is_focused) return cfg->btn_unfocus_color;
+    if (btn == TB_BTN_MAXIMIZE && !c->can_fullscreen) return cfg->btn_disabled_color;
+    switch (btn) {
+        case TB_BTN_CLOSE:    return cfg->btn_close_color;
+        case TB_BTN_MAXIMIZE: return cfg->btn_max_color;
+        case TB_BTN_MINIMIZE: return cfg->btn_min_color;
+        default:              return cfg->fg_focus;
     }
-    cairo_t *cr = cairo_create(surf);
-
-    cairo_pattern_t *pat = cairo_pattern_create_linear(0, 0, 0, TITLEBAR_HEIGHT);
-    if (is_focused) {
-        double r = theme ? theme->bg_titlebar.r : 0.086;
-        double g = theme ? theme->bg_titlebar.g : 0.094;
-        double b = theme ? theme->bg_titlebar.b : 0.117;
-        cairo_pattern_add_color_stop_rgba(pat, 0.0, r * 1.4, g * 1.4, b * 1.4, 0.85);
-        cairo_pattern_add_color_stop_rgba(pat, 1.0, r * 0.8, g * 0.8, b * 0.8, 0.72);
-    } else {
-        cairo_pattern_add_color_stop_rgba(pat, 0.0, 0.07, 0.08, 0.10, 0.60);
-        cairo_pattern_add_color_stop_rgba(pat, 1.0, 0.05, 0.06, 0.08, 0.50);
-    }
-    cairo_set_source(cr, pat);
-    cairo_rectangle(cr, 0, 0, width, TITLEBAR_HEIGHT);
-    cairo_fill(cr);
-    cairo_pattern_destroy(pat);
-    cairo_destroy(cr);
-    return surf;
 }
 
-void titlebar_draw(Display *dpy, Client *c, const GtkTheme *theme) {
-    if (!dpy || !c || c->frame == None) return;
+static const char *resolve_button_label(const TitlebarConfig *cfg, TitlebarButtonType btn) {
+    switch (btn) {
+        case TB_BTN_CLOSE:    return cfg->btn_close_label;
+        case TB_BTN_MAXIMIZE: return cfg->btn_max_label;
+        case TB_BTN_MINIMIZE: return cfg->btn_min_label;
+        default:              return "";
+    }
+}
+
+void titlebar_draw_surface(cairo_surface_t *surface, int width, const Client *c, const TitlebarConfig *cfg) {
+    if (!surface || !c || !cfg) return;
+    int w = (width > 0) ? width : 100;
+    int h = (cfg->height >= TITLEBAR_MIN_HEIGHT && cfg->height <= TITLEBAR_MAX_HEIGHT)
+                ? cfg->height
+                : TITLEBAR_DEFAULT_HEIGHT;
+
+    cairo_t *cr = cairo_create(surface);
+    if (!cr || cairo_status(cr) != CAIRO_STATUS_SUCCESS) {
+        if (cr) cairo_destroy(cr);
+        return;
+    }
+
+    // 1. Background fill
+    ColorRGBA bg = c->is_focused ? cfg->bg_focus : cfg->bg_unfocus;
+    cairo_set_operator(cr, CAIRO_OPERATOR_SOURCE);
+    cairo_set_source_rgb(cr, bg.r, bg.g, bg.b);
+    cairo_rectangle(cr, 0.0, 0.0, (double)w, (double)h);
+    cairo_fill(cr);
+    cairo_set_operator(cr, CAIRO_OPERATOR_OVER);
+
+    // 2. Bottom 1px divider
+    cairo_set_source_rgb(cr, cfg->border_color.r, cfg->border_color.g, cfg->border_color.b);
+    cairo_set_line_width(cr, 1.0);
+    cairo_move_to(cr, 0.0, (double)h - 0.5);
+    cairo_line_to(cr, (double)w, (double)h - 0.5);
+    cairo_stroke(cr);
+
+    // 3. Button geometry calculation
+    int has_buttons = (cfg->button_style != TB_STYLE_NONE && cfg->button_count > 0);
+    int spacing = (cfg->button_spacing > 0) ? cfg->button_spacing : 24;
+    int group_w = has_buttons ? (cfg->button_count * spacing) : 0;
+    int btn_start_x = (cfg->button_side == TB_SIDE_LEFT)
+                          ? TITLEBAR_BUTTON_EDGE_PAD
+                          : (w - TITLEBAR_BUTTON_EDGE_PAD - group_w);
+
+    // 4. Title text clipped outside button region
+    double text_left = 10.0;
+    double text_right = (double)w - 10.0;
+    if (has_buttons) {
+        if (cfg->button_side == TB_SIDE_LEFT) {
+            text_left = (double)(TITLEBAR_BUTTON_EDGE_PAD + group_w + 8);
+        } else {
+            text_right = (double)(btn_start_x - 8);
+        }
+    }
+    double text_w = text_right - text_left;
+    if (cfg->show_title && text_w > 12.0) {
+        const char *title = (c->title[0] != '\0') ? c->title : "MUZUwm";
+        const char *font_fam = (cfg->font_family[0] != '\0') ? cfg->font_family : "sans-serif";
+        double font_sz = (cfg->font_size >= 8.0 && cfg->font_size <= 20.0) ? cfg->font_size : 11.0;
+        ColorRGBA fg = c->is_focused ? cfg->fg_focus : cfg->fg_unfocus;
+
+        cairo_save(cr);
+        cairo_rectangle(cr, text_left, 0.0, text_w, (double)h);
+        cairo_clip(cr);
+
+        cairo_select_font_face(cr, font_fam, CAIRO_FONT_SLANT_NORMAL, CAIRO_FONT_WEIGHT_BOLD);
+        cairo_set_font_size(cr, font_sz);
+        cairo_set_source_rgb(cr, fg.r, fg.g, fg.b);
+
+        cairo_text_extents_t ext;
+        cairo_text_extents(cr, title, &ext);
+        double tx = text_left;
+        if (cfg->title_align == TB_ALIGN_CENTER) {
+            double centered = ((double)w - ext.width) / 2.0 - ext.x_bearing;
+            if (centered < text_left) centered = text_left;
+            if (centered + ext.width > text_right) centered = text_left;
+            tx = centered;
+        }
+        double ty = ((double)h - ext.height) / 2.0 - ext.y_bearing;
+        cairo_move_to(cr, tx, ty);
+        cairo_show_text(cr, title);
+        cairo_restore(cr);
+    }
+
+    // 5. Declarative buttons (zero hardcoded X/M/Z)
+    if (has_buttons) {
+        double cy = (double)h / 2.0;
+        double sz = (double)cfg->button_size;
+        if (sz > (double)h - 6.0) sz = (double)h - 6.0;
+        if (sz < 6.0) sz = 6.0;
+        double half = sz / 2.0;
+
+        for (int i = 0; i < cfg->button_count; i++) {
+            TitlebarButtonType btn = cfg->buttons[i];
+            double cx = (double)btn_start_x + (double)i * (double)spacing + (double)spacing / 2.0;
+            int is_disabled = (btn == TB_BTN_MAXIMIZE && !c->can_fullscreen);
+            int is_hovered = (i == c->titlebar_hover_btn && !is_disabled);
+            ColorRGBA col = resolve_button_color(cfg, c, btn);
+
+            if (is_hovered) {
+                double hr = (half + 3.5 < (double)h / 2.0 - 1.0) ? (half + 3.5) : ((double)h / 2.0 - 1.0);
+                if (hr > 2.0) {
+                    cairo_set_source_rgba(cr, 1.0, 1.0, 1.0, 0.14);
+                    cairo_arc(cr, cx, cy, hr, 0.0, 2.0 * M_PI);
+                    cairo_fill(cr);
+                }
+            }
+
+            cairo_set_source_rgb(cr, col.r, col.g, col.b);
+            if (cfg->button_style == TB_STYLE_CIRCLE) {
+                cairo_arc(cr, cx, cy, half, 0.0, 2.0 * M_PI);
+                cairo_fill(cr);
+            } else if (cfg->button_style == TB_STYLE_SYMBOL) {
+                double r = half * 0.72;
+                cairo_set_line_width(cr, 1.5);
+                cairo_set_line_cap(cr, CAIRO_LINE_CAP_ROUND);
+                if (btn == TB_BTN_CLOSE) {
+                    cairo_move_to(cr, cx - r, cy - r);
+                    cairo_line_to(cr, cx + r, cy + r);
+                    cairo_move_to(cr, cx + r, cy - r);
+                    cairo_line_to(cr, cx - r, cy + r);
+                    cairo_stroke(cr);
+                } else if (btn == TB_BTN_MAXIMIZE) {
+                    cairo_rectangle(cr, cx - r, cy - r, r * 2.0, r * 2.0);
+                    cairo_stroke(cr);
+                } else if (btn == TB_BTN_MINIMIZE) {
+                    cairo_move_to(cr, cx - r, cy + r * 0.35);
+                    cairo_line_to(cr, cx + r, cy + r * 0.35);
+                    cairo_stroke(cr);
+                }
+            } else if (cfg->button_style == TB_STYLE_TEXT) {
+                const char *lbl = resolve_button_label(cfg, btn);
+                const char *font_fam = (cfg->font_family[0] != '\0') ? cfg->font_family : "sans-serif";
+                cairo_select_font_face(cr, font_fam, CAIRO_FONT_SLANT_NORMAL, CAIRO_FONT_WEIGHT_BOLD);
+                cairo_set_font_size(cr, sz);
+                cairo_text_extents_t ext;
+                cairo_text_extents(cr, lbl, &ext);
+                cairo_move_to(cr, cx - ext.width / 2.0 - ext.x_bearing,
+                                  cy - ext.height / 2.0 - ext.y_bearing);
+                cairo_show_text(cr, lbl);
+            }
+        }
+    }
+
+    cairo_destroy(cr);
+}
+
+void titlebar_draw(Display *dpy, Client *c, const TitlebarConfig *cfg) {
+    if (!dpy || !c || !cfg || c->frame == None || c->titlebar_height <= 0) return;
     int screen = DefaultScreen(dpy);
     Visual *visual = DefaultVisual(dpy, screen);
-    int width = c->width > 0 ? c->width : 100;
-    int h = (c->titlebar_height > 0) ? c->titlebar_height : TITLEBAR_HEIGHT;
+    int width = (c->width > 0) ? c->width : 100;
+    int h = c->titlebar_height;
 
     if (!c->titlebar_surface) {
         c->titlebar_surface = cairo_xlib_surface_create(dpy, c->frame, visual, width, h);
     } else {
         cairo_xlib_surface_set_size(c->titlebar_surface, width, h);
     }
-
-    cairo_t *cr = cairo_create(c->titlebar_surface);
-    cairo_surface_t *bg = titlebar_pre_render(dpy, width, c->is_focused, theme);
-    if (bg && cairo_surface_status(bg) == CAIRO_STATUS_SUCCESS) {
-        cairo_set_source_surface(cr, bg, 0, 0);
-        cairo_paint(cr);
+    if (!c->titlebar_surface || cairo_surface_status(c->titlebar_surface) != CAIRO_STATUS_SUCCESS) {
+        return;
     }
-    if (bg) cairo_surface_destroy(bg);
-    cairo_destroy(cr);
+
+    titlebar_draw_surface(c->titlebar_surface, width, c, cfg);
     cairo_surface_flush(c->titlebar_surface);
     XFlush(dpy);
-}
-
-TitlebarAction titlebar_get_action_for_client(int click_x, int width, const Client *c) {
-    (void)width;
-    (void)c;
-    if (click_x < 0) return TITLEBAR_CLICK_NONE;
-    return TITLEBAR_CLICK_DRAG;
-}
-
-TitlebarAction titlebar_get_action(int click_x, int width) {
-    return titlebar_get_action_for_client(click_x, width, NULL);
 }
 
 void client_toggle_maximize(Display *dpy, Client *c, LayoutConfig *cfg) {

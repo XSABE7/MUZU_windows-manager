@@ -1,7 +1,9 @@
 #include <assert.h>
 #include <math.h>
+#include <stdint.h>
 #include <stdio.h>
 #include <string.h>
+#include <cairo/cairo.h>
 #include "wm.h"
 #include "titlebar.h"
 
@@ -208,6 +210,67 @@ int main(void) {
     client_toggle_maximize(NULL, &framed, &lcfg);
     assert(framed.is_maximized == 0);
     assert(framed.width == 700 && framed.height == 500);
+
+    // Test 8: Headless Cairo rendering (no hardcoded X/M/Z; declarative circle/symbol/text)
+    Client render_c = {0};
+    render_c.is_focused = 1;
+    render_c.can_fullscreen = 1;
+    render_c.titlebar_hover_btn = -1;
+    snprintf(render_c.title, sizeof(render_c.title), "Demo Window");
+
+    // 8a: buttons="" draws solid background only (no X/M/Z at x=14, 30, 46)
+    titlebar_config_parse("enabled=1\nheight=28\nbg_focus=#102030\nshow_title=0\n", &cfg);
+    cairo_surface_t *surf = cairo_image_surface_create(CAIRO_FORMAT_ARGB32, 400, 28);
+    assert(cairo_surface_status(surf) == CAIRO_STATUS_SUCCESS);
+    titlebar_draw_surface(surf, 400, &render_c, &cfg);
+    cairo_surface_flush(surf);
+    unsigned char *px = cairo_image_surface_get_data(surf);
+    int stride = cairo_image_surface_get_stride(surf);
+    uint32_t p_bg = *(uint32_t *)(px + 5 * stride + 5 * 4);
+    assert(((p_bg >> 16) & 0xFF) == 0x10);
+    assert(((p_bg >> 8) & 0xFF) == 0x20);
+    assert((p_bg & 0xFF) == 0x30);
+    // Verify no legacy X/M/Z buttons drawn at x=14, y=14
+    uint32_t p_legacy = *(uint32_t *)(px + 14 * stride + 14 * 4);
+    assert(((p_legacy >> 16) & 0xFF) == 0x10);
+    assert(((p_legacy >> 8) & 0xFF) == 0x20);
+    assert((p_legacy & 0xFF) == 0x30);
+
+    // 8b: Declarative circle buttons on left (close red at center x = 8 + 12 = 20, y = 14)
+    titlebar_config_parse(
+        "enabled=1\nheight=28\nbg_focus=#102030\nbutton_side=left\n"
+        "button_style=circle\nbutton_spacing=24\nbutton_size=12\n"
+        "buttons=close,minimize,maximize\nbtn_close_color=#ff0000\n",
+        &cfg);
+    titlebar_draw_surface(surf, 400, &render_c, &cfg);
+    cairo_surface_flush(surf);
+    uint32_t p_btn0 = *(uint32_t *)(px + 14 * stride + 20 * 4);
+    assert(((p_btn0 >> 16) & 0xFF) > 200);
+    assert(((p_btn0 >> 8) & 0xFF) < 40);
+    assert((p_btn0 & 0xFF) < 40);
+
+    // 8c: Symbol & text modes, centered title, hovered button, unfocused, and narrow width
+    render_c.titlebar_hover_btn = 0;
+    titlebar_config_parse(
+        "enabled=1\nheight=28\ntitle_align=center\nbutton_side=right\n"
+        "button_style=symbol\nbuttons=minimize,maximize,close\n",
+        &cfg);
+    titlebar_draw_surface(surf, 400, &render_c, &cfg);
+    assert(cairo_surface_status(surf) == CAIRO_STATUS_SUCCESS);
+
+    render_c.is_focused = 0;
+    titlebar_config_parse(
+        "enabled=1\nheight=28\ntitle_align=center\nbutton_side=right\n"
+        "button_style=text\nbuttons=close,maximize,minimize\nbtn_close_label=Q\n",
+        &cfg);
+    titlebar_draw_surface(surf, 400, &render_c, &cfg);
+    assert(cairo_surface_status(surf) == CAIRO_STATUS_SUCCESS);
+    cairo_surface_destroy(surf);
+
+    cairo_surface_t *narrow = cairo_image_surface_create(CAIRO_FORMAT_ARGB32, 60, 28);
+    titlebar_draw_surface(narrow, 60, &render_c, &cfg);
+    assert(cairo_surface_status(narrow) == CAIRO_STATUS_SUCCESS);
+    cairo_surface_destroy(narrow);
 
     printf("test_titlebar passed!\n");
     return 0;
