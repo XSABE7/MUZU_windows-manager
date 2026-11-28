@@ -17,6 +17,7 @@ void client_add(Client **head, Window win, ClientMode mode) {
     c->mode = mode;
     c->snap_state = SNAP_NONE;
     c->is_csd = 0;
+    c->is_splash = 0;
     c->is_minimized = 0;
     c->is_maximized = 0;
     c->is_fullscreen = 0;

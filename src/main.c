@@ -582,6 +582,9 @@ static void activate_client(Display *d, Client *target_c, Client *clients, Layou
 
     if (target_c->is_minimized) {
         target_c->is_minimized = 0;
+        if (target_c->frame != None && target_c->win != None) {
+            XMapWindow(d, target_c->win);
+        }
         Window outer = client_outer_win(target_c);
         if (outer != None) {
             XMapWindow(d, outer);
@@ -752,6 +755,23 @@ static void update_ewmh_client_list(Display *d, Client *clients) {
 static void client_teardown(Display *d, Client **clients, Window w, LayoutConfig *cfg,
                             DragState *drag_st, SnapPreview *preview);
 
+static void clamp_floating_vertical_to_workarea(Client *c, const LayoutConfig *cfg, int min_h) {
+    if (!c || !cfg) return;
+    LayoutConfig mon_cfg = *cfg;
+    monitor_layout_for_client(c, cfg, &mon_cfg);
+    int bw = (cfg->border_width > 0) ? cfg->border_width : 0;
+    int wa_top = mon_cfg.mon_y + mon_cfg.top_inset;
+    int wa_bottom = mon_cfg.mon_y + mon_cfg.screen_height - mon_cfg.bottom_inset - 2 * bw;
+    int max_h = wa_bottom - wa_top;
+    if (max_h < min_h) max_h = min_h;
+    if (c->height < min_h) c->height = min_h;
+    if (c->height > max_h) c->height = max_h;
+    if (c->y + c->height > wa_bottom) {
+        c->y = wa_bottom - c->height;
+        if (c->y < wa_top) c->y = wa_top;
+    }
+}
+
 static void client_attach_frame(Display *d, Client *c, Client **clients, const LayoutConfig *cfg) {
     if (!d || !c || c->win == None || c->frame != None) return;
     if (!titlebar_should_frame_client(&tb_cfg, c)) return;
@@ -759,14 +779,16 @@ static void client_attach_frame(Display *d, Client *c, Client **clients, const L
     int th = tb_cfg.height;
     int bw = (cfg && cfg->border_width > 0) ? cfg->border_width : 0;
 
-    if (c->mode == CLIENT_FLOATING && !c->is_maximized) {
+    if (c->mode == CLIENT_FLOATING && !c->is_maximized && !c->is_fullscreen) {
+        c->height += th;
+        clamp_floating_vertical_to_workarea(c, cfg, th + 10);
+    } else if (c->is_maximized && c->saved_mode == CLIENT_FLOATING) {
         LayoutConfig mon_cfg = *cfg;
         monitor_layout_for_client(c, cfg, &mon_cfg);
         int max_h = mon_cfg.screen_height - mon_cfg.top_inset - mon_cfg.bottom_inset - 2 * bw;
         if (max_h < th + 10) max_h = th + 10;
-        int new_h = c->height + th;
-        if (new_h > max_h) new_h = max_h;
-        c->height = new_h;
+        c->saved_height += th;
+        if (c->saved_height > max_h) c->saved_height = max_h;
     }
 
     int child_h = c->height - th;
@@ -796,8 +818,8 @@ static void client_attach_frame(Display *d, Client *c, Client **clients, const L
     XSetWindowBorderWidth(d, c->win, 0);
     XReparentWindow(d, c->win, frame, 0, th);
     XResizeWindow(d, c->win, (unsigned int)c->width, (unsigned int)child_h);
+    XMapWindow(d, c->win);
     if (visible) {
-        XMapWindow(d, c->win);
         XMapWindow(d, frame);
     }
     XSync(d, False);
@@ -830,10 +852,28 @@ static void client_detach_frame(Display *d, Client *c, int restore_floating_heig
     if (tb_last_click_win == frame) {
         tb_last_click_win = None;
     }
-    if (restore_floating_height && c->mode == CLIENT_FLOATING && !c->is_maximized && !c->is_fullscreen) {
-        int nh = c->height - old_th;
-        if (nh < 10) nh = 10;
-        c->height = nh;
+    if (restore_floating_height) {
+        if (c->is_fullscreen) {
+            if (c->saved_fs_mode == CLIENT_FLOATING && !c->saved_fs_maximized) {
+                int nh = c->saved_fs_h - old_th;
+                if (nh < 10) nh = 10;
+                c->saved_fs_h = nh;
+            } else if (c->saved_fs_maximized && c->saved_mode == CLIENT_FLOATING) {
+                int nh = c->saved_height - old_th;
+                if (nh < 10) nh = 10;
+                c->saved_height = nh;
+            }
+        } else if (c->is_maximized) {
+            if (c->saved_mode == CLIENT_FLOATING) {
+                int nh = c->saved_height - old_th;
+                if (nh < 10) nh = 10;
+                c->saved_height = nh;
+            }
+        } else if (c->mode == CLIENT_FLOATING) {
+            int nh = c->height - old_th;
+            if (nh < 10) nh = 10;
+            c->height = nh;
+        }
     }
 
     int visible = (!c->is_minimized && !c->ws_hidden);
@@ -841,6 +881,9 @@ static void client_detach_frame(Display *d, Client *c, int restore_floating_heig
     XSelectInput(d, frame, NoEventMask);
     XSelectInput(d, root, ROOT_EVENT_MASK & ~SubstructureNotifyMask);
     XSelectInput(d, c->win, CLIENT_EVENT_MASK & ~StructureNotifyMask);
+    if (!visible) {
+        XUnmapWindow(d, c->win);
+    }
     XReparentWindow(d, c->win, root, c->x, c->y);
     XResizeWindow(d, c->win, (unsigned int)c->width, (unsigned int)c->height);
     if (visible) {
@@ -901,20 +944,33 @@ static void reload_titlebar_config(Display *d, Client **clients, LayoutConfig *c
                     int delta = tb_cfg.height - curr->titlebar_height;
                     curr->titlebar_height = tb_cfg.height;
                     if (curr->mode == CLIENT_FLOATING && !curr->is_maximized) {
-                        LayoutConfig mon_cfg = *cfg;
-                        monitor_layout_for_client(curr, cfg, &mon_cfg);
-                        int bw = (cfg->border_width > 0) ? cfg->border_width : 0;
-                        int max_h = mon_cfg.screen_height - mon_cfg.top_inset - mon_cfg.bottom_inset - 2 * bw;
-                        int nh = curr->height + delta;
-                        if (nh < curr->titlebar_height + 10) nh = curr->titlebar_height + 10;
-                        if (max_h >= curr->titlebar_height + 10 && nh > max_h) nh = max_h;
-                        curr->height = nh;
+                        curr->height += delta;
+                        clamp_floating_vertical_to_workarea(curr, cfg, curr->titlebar_height + 10);
+                    } else if (curr->is_maximized && curr->saved_mode == CLIENT_FLOATING) {
+                        curr->saved_height += delta;
+                        if (curr->saved_height < curr->titlebar_height + 10) {
+                            curr->saved_height = curr->titlebar_height + 10;
+                        }
                     }
                     ewmh_set_frame_extents(d, curr->win, 0, 0, curr->titlebar_height, 0);
                     client_sync_geometry(d, curr);
                     send_synthetic_configure_notify(d, curr);
                 } else {
                     titlebar_draw(d, curr, &tb_cfg);
+                }
+            } else if (curr->titlebar_height != tb_cfg.height) {
+                int delta = tb_cfg.height - curr->titlebar_height;
+                curr->titlebar_height = tb_cfg.height;
+                if (curr->saved_fs_mode == CLIENT_FLOATING && !curr->saved_fs_maximized) {
+                    curr->saved_fs_h += delta;
+                    if (curr->saved_fs_h < curr->titlebar_height + 10) {
+                        curr->saved_fs_h = curr->titlebar_height + 10;
+                    }
+                } else if (curr->saved_fs_maximized && curr->saved_mode == CLIENT_FLOATING) {
+                    curr->saved_height += delta;
+                    if (curr->saved_height < curr->titlebar_height + 10) {
+                        curr->saved_height = curr->titlebar_height + 10;
+                    }
                 }
             }
         } else {
@@ -944,6 +1000,7 @@ static void toggle_maximize_client(Display *d, Client *c, Client *clients, Layou
 
 static void apply_fullscreen_client(Display *d, Client *c, Client **clients, LayoutConfig *cfg, int want) {
     if (!d || !c || want == c->is_fullscreen) return;
+    Window cwin = c->win;
     if (want && wm_drag_should_cancel(&drag, c)) {
         cancel_active_drag(d);
     }
@@ -951,16 +1008,27 @@ static void apply_fullscreen_client(Display *d, Client *c, Client **clients, Lay
     monitor_layout_for_client(c, cfg, &mon_cfg);
     ewmh_apply_fullscreen(d, c, &mon_cfg, want);
     if (!want) {
-        if (tb_cfg.enabled && !c->is_csd && c->frame == None) {
+        if (titlebar_should_frame_client(&tb_cfg, c) && c->frame == None) {
             client_attach_frame(d, c, clients, cfg);
+            if (!client_find(*clients, cwin)) {
+                reflow_all(d, *clients, cfg);
+                publish_titlebar_state(d, *clients);
+                return;
+            }
         } else if (!tb_cfg.enabled && c->frame != None) {
             client_detach_frame(d, c, 1);
         } else if (c->frame != None) {
             if (c->titlebar_height != tb_cfg.height) {
+                int delta = tb_cfg.height - c->titlebar_height;
                 c->titlebar_height = tb_cfg.height;
+                if (c->mode == CLIENT_FLOATING && !c->is_maximized) {
+                    c->height += delta;
+                    clamp_floating_vertical_to_workarea(c, cfg, c->titlebar_height + 10);
+                }
                 ewmh_set_frame_extents(d, c->win, 0, 0, c->titlebar_height, 0);
             }
             client_sync_geometry(d, c);
+            send_synthetic_configure_notify(d, c);
         }
         apply_client_border(d, c, cfg->border_width);
         reflow_all(d, *clients, cfg);
@@ -1042,6 +1110,7 @@ static void client_manage(Display *d, Window w, Client **clients, LayoutConfig *
 
     c->frame = None;
     c->is_csd = is_csd;
+    c->is_splash = (wtype == WIN_TYPE_SPLASH) ? 1 : 0;
     c->workspace = parent ? parent->workspace : cfg->current_workspace;
     c->transient_for = trans;
     c->x = init_x;
@@ -1111,9 +1180,21 @@ static void client_teardown(Display *d, Client **clients, Window w, LayoutConfig
         if (tb_last_click_win == frame) {
             tb_last_click_win = None;
         }
+        int rx = c->x;
+        int ry = c->y;
         c->frame = None;
         c->titlebar_height = 0;
+        XGrabServer(d);
+        XSelectInput(d, frame, NoEventMask);
+        XSelectInput(d, root, ROOT_EVENT_MASK & ~SubstructureNotifyMask);
+        XSelectInput(d, win, NoEventMask);
+        XReparentWindow(d, win, root, rx, ry);
+        XRemoveFromSaveSet(d, win);
         XDestroyWindow(d, frame);
+        XSync(d, False);
+        XSelectInput(d, root, ROOT_EVENT_MASK);
+        XUngrabServer(d);
+        ewmh_set_frame_extents(d, win, 0, 0, 0, 0);
     }
 
     int was_focused = c->is_focused;
@@ -1233,6 +1314,8 @@ int main(void) {
     Atom net_cur_desktop = XInternAtom(dpy, "_NET_CURRENT_DESKTOP", False);
     Atom net_wm_desktop = XInternAtom(dpy, "_NET_WM_DESKTOP", False);
     Atom wm_change_state = XInternAtom(dpy, "WM_CHANGE_STATE", False);
+    Atom motif_wm_hints = XInternAtom(dpy, "_MOTIF_WM_HINTS", False);
+    Atom gtk_frame_extents = XInternAtom(dpy, "_GTK_FRAME_EXTENTS", False);
     Atom utf8_string = XInternAtom(dpy, "UTF8_STRING", False);
     Atom muzu_reload_settings = XInternAtom(dpy, "_MUZU_RELOAD_SETTINGS", False);
     net_utf8_string = utf8_string;
@@ -1599,7 +1682,7 @@ int main(void) {
                     if (c->frame != None) {
                         send_synthetic_configure_notify(dpy, c);
                     }
-                } else if (c && (c->is_fullscreen || c->is_maximized)) {
+                } else if (c) {
                     send_synthetic_configure_notify(dpy, c);
                 } else {
                     XWindowChanges wc;
@@ -1717,6 +1800,20 @@ int main(void) {
                             if (c->frame != None && !c->is_fullscreen) {
                                 titlebar_draw(dpy, c, &tb_cfg);
                             }
+                        } else if (w == c->win && (atom == motif_wm_hints || atom == gtk_frame_extents)) {
+                            int new_csd = client_is_csd(dpy, c->win);
+                            if (new_csd != c->is_csd) {
+                                c->is_csd = new_csd;
+                                if (c->is_csd && c->frame != None) {
+                                    client_detach_frame(dpy, c, 1);
+                                    reflow_all(dpy, clients, &cfg);
+                                    publish_titlebar_state(dpy, clients);
+                                } else if (!c->is_csd && c->frame == None && titlebar_should_frame_client(&tb_cfg, c)) {
+                                    client_attach_frame(dpy, c, &clients, &cfg);
+                                    reflow_all(dpy, clients, &cfg);
+                                    publish_titlebar_state(dpy, clients);
+                                }
+                            }
                         }
                     }
                 }
@@ -1780,7 +1877,8 @@ int main(void) {
                                 start_client_drag(dpy, c, 1, WM_MOVERESIZE_SIZE_BOTTOMRIGHT,
                                                   ev.xbutton.x_root, ev.xbutton.y_root);
                             }
-                        } else if (ev.xbutton.button == Button1) {
+                        } else if (ev.xbutton.button == Button1 && !c->is_fullscreen &&
+                                   ev.xbutton.subwindow == None) {
                             TitlebarAction act = titlebar_hit_test(&tb_cfg, ev.xbutton.x, ev.xbutton.y,
                                                                    c->width, c);
                             if (act == TITLEBAR_CLICK_CLOSE) {
@@ -1923,7 +2021,8 @@ int main(void) {
                     }
                 } else {
                     Client *hc = client_find_by_any(clients, ev.xmotion.window);
-                    if (hc && hc->frame != None && ev.xmotion.window == hc->frame && !hc->is_fullscreen) {
+                    if (hc && hc->frame != None && ev.xmotion.window == hc->frame &&
+                        !hc->is_fullscreen && ev.xmotion.subwindow == None) {
                         int hidx = titlebar_button_index_at(&tb_cfg, ev.xmotion.x, ev.xmotion.y, hc->width);
                         if (hidx != hc->titlebar_hover_btn) {
                             hc->titlebar_hover_btn = hidx;
@@ -2006,6 +2105,8 @@ int main(void) {
                             int want = ewmh_resolve_state_action(action, c->is_fullscreen);
                             if (want != c->is_fullscreen) {
                                 apply_fullscreen_client(dpy, c, &clients, &cfg, want);
+                                c = client_find_by_any(clients, cm->window);
+                                if (!c) break;
                             }
                         }
                         if ((flags.has_max_horz || flags.has_max_vert) &&

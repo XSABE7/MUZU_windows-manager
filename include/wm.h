@@ -43,6 +43,7 @@ typedef struct Client {
     ClientMode mode;
     SnapState snap_state;
     int is_csd;
+    int is_splash;
     int is_minimized;
     int is_maximized;
     int is_fullscreen;

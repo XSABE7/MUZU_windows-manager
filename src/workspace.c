@@ -47,8 +47,12 @@ void workspace_set_client_desktop(Display *dpy, Window win, int ws) {
 }
 
 static void map_client_windows(Display *dpy, Client *c) {
+    if (!dpy || !c) return;
+    if (c->frame != None && c->win != None) {
+        XMapWindow(dpy, c->win);
+    }
     Window target = client_outer_win(c);
-    if (!dpy || target == None) return;
+    if (target == None) return;
     XMapWindow(dpy, target);
 }
 

@@ -124,6 +124,9 @@ int main(void) {
     c.is_fullscreen = 1;
     assert(titlebar_should_frame_client(&cfg, &c) == 0);
     c.is_fullscreen = 0;
+    c.is_splash = 1;
+    assert(titlebar_should_frame_client(&cfg, &c) == 0);
+    c.is_splash = 0;
 
     // Test 5: Declarative button hit-testing
     titlebar_config_parse("enabled=1\nheight=28\n", &cfg);

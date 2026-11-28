@@ -575,10 +575,38 @@ int main(void) {
                strstr(tb_state_buf, "height=34") != NULL);
     WAIT_UNTIL(get_frame_extents_top(dpy, tb_norm, a_frame_extents, &fe_top) && fe_top == 34);
 
-    // Fullscreen hides titlebar and restores on exit
+    // Fullscreen hides titlebar and restores on exit; clicks on hidden frame must NOT trigger close
     send_root_client_msg(dpy, root, tb_norm, a_wm_state, 1 /* ADD */, (long)a_wm_state_fs, 0);
     WAIT_UNTIL(get_frame_extents_top(dpy, tb_norm, a_frame_extents, &fe_top) && fe_top == 0);
     WAIT_UNTIL(XGetWindowAttributes(dpy, tb_norm, &wa) && wa.width == 1280 && wa.height == 720);
+
+    XEvent fs_click;
+    memset(&fs_click, 0, sizeof(fs_click));
+    fs_click.type = ButtonPress;
+    fs_click.xbutton.display = dpy;
+    fs_click.xbutton.window = tb_frame;
+    fs_click.xbutton.root = root;
+    fs_click.xbutton.button = Button1;
+    fs_click.xbutton.x = 20;
+    fs_click.xbutton.y = 17;
+    fs_click.xbutton.same_screen = True;
+    XSendEvent(dpy, tb_frame, False, ButtonPressMask, &fs_click);
+    XSync(dpy, False);
+    usleep(120000);
+    XSync(dpy, False);
+    int got_fs_delete = 0;
+    while (XPending(dpy) > 0) {
+        XEvent dev;
+        XNextEvent(dpy, &dev);
+        if (dev.type == ClientMessage &&
+            dev.xclient.window == tb_norm &&
+            dev.xclient.message_type == a_wm_protocols &&
+            (Atom)dev.xclient.data.l[0] == a_wm_delete) {
+            got_fs_delete = 1;
+        }
+    }
+    assert(got_fs_delete == 0);
+
     send_root_client_msg(dpy, root, tb_norm, a_wm_state, 0 /* REMOVE */, (long)a_wm_state_fs, 0);
     WAIT_UNTIL(get_frame_extents_top(dpy, tb_norm, a_frame_extents, &fe_top) && fe_top == 34);
 
@@ -629,6 +657,79 @@ int main(void) {
     assert(client_list_contains(dpy, root, a_client_list, tb_norm, &cl_count) == 1);
     assert(get_window_parent(dpy, tb_norm) == root);
     WAIT_UNTIL(get_frame_extents_top(dpy, tb_norm, a_frame_extents, &fe_top) && fe_top == 0);
+
+    // 10b. Review regression tests:
+    // (a) Minimized window framed while minimized must be IsViewable when restored, and stay unmapped on detach while minimized
+    Window tb_min = XCreateSimpleWindow(dpy, root, 100, 100, 260, 160, 0, 0, 0);
+    XMapWindow(dpy, tb_min);
+    XSync(dpy, False);
+    WAIT_UNTIL(client_list_contains(dpy, root, a_client_list, tb_min, &cl_count) == 1);
+    send_root_client_msg(dpy, root, tb_min, a_wm_change_state, IconicState, 0, 0);
+    WAIT_UNTIL(atom_prop_contains(dpy, tb_min, a_wm_state, a_wm_state_hidden) == 1);
+    XChangeProperty(dpy, root, a_tb_cfg, a_utf8, 8, PropModeReplace,
+                    (const unsigned char *)cfg_on, (int)strlen(cfg_on));
+    XSync(dpy, False);
+    WAIT_UNTIL(get_window_parent(dpy, tb_min) != root);
+    send_root_client_msg(dpy, root, tb_min, a_active, 1, CurrentTime, 0);
+    WAIT_UNTIL(XGetWindowAttributes(dpy, tb_min, &wa) && wa.map_state == IsViewable);
+    // Minimize while framed, then detach titlebar -> must stay IsUnmapped on root
+    send_root_client_msg(dpy, root, tb_min, a_wm_change_state, IconicState, 0, 0);
+    WAIT_UNTIL(atom_prop_contains(dpy, tb_min, a_wm_state, a_wm_state_hidden) == 1);
+    XDeleteProperty(dpy, root, a_tb_cfg);
+    XSync(dpy, False);
+    WAIT_UNTIL(get_window_parent(dpy, tb_min) == root);
+    assert(XGetWindowAttributes(dpy, tb_min, &wa) && wa.map_state == IsUnmapped);
+    XDestroyWindow(dpy, tb_min);
+    XSync(dpy, False);
+
+    // (b) Re-enable titlebars: splash window skipped, post-map CSD detaches, withdrawn framed client survives XUnmapWindow
+    XChangeProperty(dpy, root, a_tb_cfg, a_utf8, 8, PropModeReplace,
+                    (const unsigned char *)cfg_on, (int)strlen(cfg_on));
+    XSync(dpy, False);
+    WAIT_UNTIL(get_utf8_prop(dpy, root, a_tb_state, a_utf8, tb_state_buf, sizeof(tb_state_buf)) &&
+               strstr(tb_state_buf, "enabled=1") != NULL);
+
+    // Splash window must not be framed
+    Atom a_type_splash = XInternAtom(dpy, "_NET_WM_WINDOW_TYPE_SPLASH", False);
+    Window tb_splash = XCreateSimpleWindow(dpy, root, 200, 200, 240, 120, 0, 0, 0);
+    XChangeProperty(dpy, tb_splash, a_win_type, XA_ATOM, 32, PropModeReplace,
+                    (unsigned char *)&a_type_splash, 1);
+    XMapWindow(dpy, tb_splash);
+    XSync(dpy, False);
+    WAIT_UNTIL(client_list_contains(dpy, root, a_client_list, tb_splash, &cl_count) == 1);
+    assert(get_window_parent(dpy, tb_splash) == root);
+    assert(get_frame_extents_top(dpy, tb_splash, a_frame_extents, &fe_top) && fe_top == 0);
+    XDestroyWindow(dpy, tb_splash);
+
+    // Post-map _GTK_FRAME_EXTENTS must dynamically detach frame
+    Window tb_late_csd = XCreateSimpleWindow(dpy, root, 120, 120, 260, 160, 0, 0, 0);
+    XMapWindow(dpy, tb_late_csd);
+    XSync(dpy, False);
+    WAIT_UNTIL(get_window_parent(dpy, tb_late_csd) != root);
+    XChangeProperty(dpy, tb_late_csd, a_gtk_fe, XA_CARDINAL, 32, PropModeReplace,
+                    (unsigned char *)gtk_ext, 4);
+    XSync(dpy, False);
+    WAIT_UNTIL(get_window_parent(dpy, tb_late_csd) == root);
+    WAIT_UNTIL(get_frame_extents_top(dpy, tb_late_csd, a_frame_extents, &fe_top) && fe_top == 0);
+    XDestroyWindow(dpy, tb_late_csd);
+
+    // Withdrawn framed client (XUnmapWindow) must survive reparented to root instead of being destroyed with frame
+    Window tb_wd = XCreateSimpleWindow(dpy, root, 140, 140, 240, 150, 0, 0, 0);
+    XMapWindow(dpy, tb_wd);
+    XSync(dpy, False);
+    WAIT_UNTIL(get_window_parent(dpy, tb_wd) != root);
+    XUnmapWindow(dpy, tb_wd);
+    XSync(dpy, False);
+    WAIT_UNTIL(client_list_contains(dpy, root, a_client_list, tb_wd, &cl_count) == 0);
+    assert(XGetWindowAttributes(dpy, tb_wd, &wa) != 0);
+    assert(get_window_parent(dpy, tb_wd) == root);
+    XDestroyWindow(dpy, tb_wd);
+
+    // Detach before cleanup
+    XDeleteProperty(dpy, root, a_tb_cfg);
+    XSync(dpy, False);
+    WAIT_UNTIL(get_utf8_prop(dpy, root, a_tb_state, a_utf8, tb_state_buf, sizeof(tb_state_buf)) &&
+               strstr(tb_state_buf, "enabled=0") != NULL);
 
     XDestroyWindow(dpy, tb_csd);
     XDestroyWindow(dpy, tb_norm);

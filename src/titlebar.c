@@ -235,7 +235,7 @@ void titlebar_config_parse(const char *text, TitlebarConfig *out) {
 
 int titlebar_should_frame_client(const TitlebarConfig *cfg, const Client *c) {
     if (!cfg || !c || !cfg->enabled) return 0;
-    if (c->is_csd || c->is_fullscreen) return 0;
+    if (c->is_csd || c->is_splash || c->is_fullscreen) return 0;
     return 1;
 }
 
