@@ -69,26 +69,17 @@ void titlebar_draw(Display *dpy, Client *c, const GtkTheme *theme) {
     cairo_t *cr = cairo_create(c->titlebar_surface);
     int focused = c->is_focused;
 
-    // Blit pre-rendered Liquid Glass surface from cache
-    if (!c->titlebar_cache || c->titlebar_cache_w != width || c->titlebar_cache_focused != focused) {
-        if (c->titlebar_cache) {
-            cairo_surface_destroy(c->titlebar_cache);
-            c->titlebar_cache = NULL;
-        }
-        c->titlebar_cache = titlebar_pre_render(dpy, width, focused, theme);
-        c->titlebar_cache_w = width;
-        c->titlebar_cache_focused = focused;
-    }
-
+    // Blit pre-rendered background surface
+    cairo_surface_t *bg = titlebar_pre_render(dpy, width, focused, theme);
     cairo_set_operator(cr, CAIRO_OPERATOR_SOURCE);
-    if (c->titlebar_cache && cairo_surface_status(c->titlebar_cache) == CAIRO_STATUS_SUCCESS) {
-        cairo_set_source_surface(cr, c->titlebar_cache, 0, 0);
+    if (bg && cairo_surface_status(bg) == CAIRO_STATUS_SUCCESS) {
+        cairo_set_source_surface(cr, bg, 0, 0);
         cairo_paint(cr);
     } else {
-        // Fallback if cache creation failed
         cairo_set_source_rgb(cr, 0.12, 0.14, 0.18);
         cairo_paint(cr);
     }
+    if (bg) cairo_surface_destroy(bg);
     cairo_set_operator(cr, CAIRO_OPERATOR_OVER);
 
     // Title text (shifted to right of traffic lights, clipped to width)
@@ -254,9 +245,5 @@ void titlebar_cleanup(Client *c) {
         cairo_surface_finish(c->titlebar_surface);
         cairo_surface_destroy(c->titlebar_surface);
         c->titlebar_surface = NULL;
-    }
-    if (c->titlebar_cache) {
-        cairo_surface_destroy(c->titlebar_cache);
-        c->titlebar_cache = NULL;
     }
 }

@@ -54,9 +54,8 @@ typedef struct Client {
     int saved_fs_maximized;
     char title[256];
     cairo_surface_t *titlebar_surface;
-    cairo_surface_t *titlebar_cache;
-    int titlebar_cache_w;
-    int titlebar_cache_focused;
+    int titlebar_height;
+    int titlebar_hover_btn;
     cairo_surface_t *icon_surface;
     time_t last_unfocus_time;
     int is_focused;
@@ -114,6 +113,11 @@ Client *client_find(Client *head, Window win);
 Client *client_find_by_any(Client *head, Window win);
 Client *client_find_by_slot(Client *head, int slot);
 int client_count_tiled(Client *head);
+
+static inline Window client_outer_win(const Client *c) {
+    if (!c) return None;
+    return (c->frame != None) ? c->frame : c->win;
+}
 
 int wm_find_readable_path(const char *const *candidates, size_t count, char *out, size_t out_len);
 int wm_wait_x11_or_signal(int x11_fd, int sig_fd);

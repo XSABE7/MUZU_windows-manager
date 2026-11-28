@@ -204,6 +204,19 @@ int main(void) {
     enter_c.is_focused = 1;
     assert(wm_should_focus_on_enter(1, NotifyNormal, NotifyAncestor, 0, 0, 0, &enter_c, 1) == 0);
 
+    // Test 13: Client frame fields initialization & client_outer_win helper
+    Client *frame_head = NULL;
+    client_add(&frame_head, 601, CLIENT_FLOATING);
+    Client *fc = client_find(frame_head, 601);
+    assert(fc != NULL);
+    assert(fc->titlebar_height == 0);
+    assert(fc->titlebar_hover_btn == -1);
+    assert(client_outer_win(fc) == 601);
+    fc->frame = 9999;
+    assert(client_outer_win(fc) == 9999);
+    assert(client_outer_win(NULL) == None);
+    free_clients(&frame_head);
+
     printf("test_layout passed!\n");
     return 0;
 }
