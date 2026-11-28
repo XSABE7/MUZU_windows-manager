@@ -13,6 +13,7 @@ MUZUwm focuses strictly on core window management, EWMH/ICCCM compliance, multi-
 - **XRandR Multi-Monitor & Per-Monitor Struts:** Detects connected monitors via `XRandR` (`RRScreenChangeNotify`), calculates per-monitor insets/snap zones, and respects external panel/dock struts.
 - **Multi-Workspace Support:** Configurable workspaces (`workspace_count = 4` by default, up to 10) with `_NET_NUMBER_OF_DESKTOPS`, `_NET_CURRENT_DESKTOP`, and `_NET_WM_DESKTOP`.
 - **Borderless Client, CSD & EWMH Support:** Exposes `_NET_SUPPORTED`, `_NET_SUPPORTING_WM_CHECK`, `_NET_WM_NAME`, `_NET_ACTIVE_WINDOW`, `_NET_CLIENT_LIST`, `_NET_WORKAREA`, `_NET_FRAME_EXTENTS`, `_NET_WM_ALLOWED_ACTIONS`, `_NET_WM_STATE` (`_NET_WM_STATE_FOCUSED`, maximized, fullscreen, hidden), `WM_CHANGE_STATE`, `_NET_WM_MOVERESIZE`, `_NET_CLOSE_WINDOW`, `_NET_WM_WINDOW_TYPE`, and `WM_TRANSIENT_FOR` dialog stacking — supporting CSD/Electron/GTK titlebar controls and border dragging with direct pointer delivery on focused windows.
+- **On-Demand External SSD Titlebar Protocol (`PXMZshell`):** Borderless by default (`enabled=0`); an external desktop shell (`PXMZshell` or `xprop`) can live-toggle Server-Side Decoration titlebars, colors, typography, height, and declarative window buttons (`none`, `circle`, `symbol`, `text`) via the X11 root property `_MUZU_TITLEBAR_CONFIG` while automatically skipping CSD and fullscreen windows.
 - **Optional `Alt+Tab` / `Alt+\`` Switcher:** Built-in Cairo window switcher (including intra-app switching with `Alt+\``), toggleable via `enable_alttab = 1 | 0` in config.
 - **Toggleable Desktop Context Menu:** Right-clicking empty desktop space opens quick actions (`Terminal`, `Internet`, `Settings`). Can be disabled (`enable_desktop_menu = 0`) when using `mzshell` or another desktop shell.
 - **Terminal Settings, Updater & Unified `muzu` CLI:** Pure-black terminal TUI utilities (`muzuwm-settings` / `muzu-s`, `muzuwm-updater`) and unified `muzu` CLI (`muzu -u`, `muzu -c`, `muzu -s`, `muzu -v`, `muzu --uninstall`) supporting updates from GitHub `Stable` and `unstable`.
@@ -66,6 +67,33 @@ MUZUwm checks `~/.config/muzuwm/settings.conf`, `~/.config/muzuwm/muzuwm.conf`, 
 - `~/.config/muzuwm/shortcuts.conf` — Custom keybindings (`none` to unbind).
 - `~/.config/muzuwm/fullscreen_allowlist` — Window classes/titles to maximize automatically on map.
 - `~/.config/muzuwm/auto_allowlist` — Commands to run at WM startup.
+
+### `PXMZshell` / External Titlebar Protocol
+
+MUZUwm runs **borderless by default** (`enabled=0`). External shells such as `PXMZshell` can live-toggle and style SSD titlebars by setting the newline-delimited `UTF8_STRING` root property `_MUZU_TITLEBAR_CONFIG` (advertised in `_NET_SUPPORTED`, max 8192 bytes). Client-Side Decorated windows (`_GTK_FRAME_EXTENTS` or Motif `decorations=0`), docks, splashes, and fullscreen windows are skipped automatically, and no window buttons are drawn unless explicitly declared in `buttons`.
+
+Enable and theme titlebars live with `xprop`:
+
+```bash
+xprop -root -f _MUZU_TITLEBAR_CONFIG 8u -set _MUZU_TITLEBAR_CONFIG $'enabled=1\nheight=28\nbg_focus=#1e1e2e\nbg_unfocus=#181825\nfg_focus=#cdd6f4\nfg_unfocus=#6c7086\nborder_color=#313244\ntitle_align=left\nbutton_side=right\nbutton_style=circle\nbuttons=minimize,maximize,close\nbtn_close_color=#f38ba8\nbtn_max_color=#a6e3a1\nbtn_min_color=#f9e2af'
+```
+
+Return to borderless mode live by deleting the property (or setting `enabled=0`):
+
+```bash
+xprop -root -remove _MUZU_TITLEBAR_CONFIG
+```
+
+Supported `_MUZU_TITLEBAR_CONFIG` keys:
+- **Toggle & Layout:** `enabled` (`0`/`1`), `height` (`18`–`48`, default `28`), `show_title` (`0`/`1`), `title_align` (`left` | `center`), `font_family` (default `sans-serif`), `font_size` (`8.0`–`20.0`, default `11.0`)
+- **Theme Colors (`#RRGGBB`):** `bg_focus`, `bg_unfocus`, `fg_focus`, `fg_unfocus`, `border_color`, `btn_close_color`, `btn_max_color`, `btn_min_color`, `btn_unfocus_color`, `btn_disabled_color`
+- **Declarative Buttons:** `buttons` (comma-separated subset of `close,maximize,minimize`, empty by default), `button_side` (`left` | `right`), `button_style` (`none` | `circle` | `symbol` | `text`; defaults to `circle` when `buttons` is non-empty), `button_size` (`8`–`24`), `button_spacing` (`16`–`40`), `btn_close_label`, `btn_max_label`, `btn_min_label` (used with `button_style=text`)
+
+MUZUwm publishes live status (`enabled`, `height`, `framed_clients`) to the root property `_MUZU_TITLEBAR_STATE`:
+
+```bash
+xprop -root _MUZU_TITLEBAR_STATE
+```
 
 ---
 
@@ -148,7 +176,7 @@ bash tests/test_integration_xvfb.sh
 - `snap_preview.c` — Edge-snap preview overlay
 - `alttab.c` — Optional `Alt+Tab` / `Alt+\`` switcher HUD
 - `menu.c` — Desktop right-click menu
-- `titlebar.c` — Frame/titlebar helpers
+- `titlebar.c` — Declarative on-demand SSD titlebar config parser, hit-testing, and Cairo renderer
 
 ---
 
