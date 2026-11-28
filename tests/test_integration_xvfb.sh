@@ -164,6 +164,67 @@ static void send_key_on_root(Display *dpy, Window root, unsigned int state, KeyS
     XSync(dpy, False);
 }
 
+static int get_utf8_prop(Display *dpy, Window w, Atom prop, Atom a_utf8, char *out, size_t out_len) {
+    Atom rt;
+    int rf;
+    unsigned long rn = 0, ra = 0;
+    unsigned char *rd = NULL;
+    if (out_len > 0) out[0] = '\0';
+    if (XGetWindowProperty(dpy, w, prop, 0, 2048, False, a_utf8, &rt, &rf, &rn, &ra, &rd) == Success && rd) {
+        int ok = (rt == a_utf8 && rf == 8);
+        if (ok && out_len > 0) {
+            size_t copy = rn < out_len - 1 ? rn : out_len - 1;
+            memcpy(out, rd, copy);
+            out[copy] = '\0';
+        }
+        XFree(rd);
+        return ok;
+    }
+    return 0;
+}
+
+static int get_frame_extents_top(Display *dpy, Window w, Atom a_fe, unsigned long *out_top) {
+    Atom rt;
+    int rf;
+    unsigned long rn = 0, ra = 0;
+    unsigned char *rd = NULL;
+    if (XGetWindowProperty(dpy, w, a_fe, 0, 4, False, XA_CARDINAL, &rt, &rf, &rn, &ra, &rd) == Success && rd) {
+        int ok = (rt == XA_CARDINAL && rf == 32 && rn == 4);
+        if (ok && out_top) *out_top = ((unsigned long *)rd)[2];
+        XFree(rd);
+        return ok;
+    }
+    return 0;
+}
+
+static Window get_window_parent(Display *dpy, Window w) {
+    Window rr = None, parent = None, *ch = NULL;
+    unsigned int n = 0;
+    if (XQueryTree(dpy, w, &rr, &parent, &ch, &n)) {
+        if (ch) XFree(ch);
+        return parent;
+    }
+    return None;
+}
+
+static int atom_prop_contains(Display *dpy, Window w, Atom prop, Atom target) {
+    Atom rt;
+    int rf;
+    unsigned long rn = 0, ra = 0;
+    unsigned char *rd = NULL;
+    int found = 0;
+    if (XGetWindowProperty(dpy, w, prop, 0, 256, False, XA_ATOM, &rt, &rf, &rn, &ra, &rd) == Success && rd) {
+        if (rt == XA_ATOM && rf == 32) {
+            Atom *atoms = (Atom *)rd;
+            for (unsigned long i = 0; i < rn; i++) {
+                if (atoms[i] == target) found = 1;
+            }
+        }
+        XFree(rd);
+    }
+    return found;
+}
+
 #define WAIT_UNTIL(cond) do { \
     int _tries = 0; \
     while (!(cond) && _tries < 100) { usleep(20000); XSync(dpy, False); _tries++; } \
@@ -441,8 +502,138 @@ int main(void) {
 
     XDestroyWindow(dpy, fb);
     XDestroyWindow(dpy, fa);
-    XCloseDisplay(dpy);
     printf("PASS: Focus borders, EnterNotify, WM_TAKE_FOCUS, global XKB group, live reload, CSD protocols, and non-intercepted Ctrl+Alt+Delete verified\n");
+
+    // 10. PXMZshell on-demand SSD titlebar protocol (_MUZU_TITLEBAR_CONFIG / _MUZU_TITLEBAR_STATE)
+    Atom a_supported = XInternAtom(dpy, "_NET_SUPPORTED", False);
+    Atom a_tb_cfg = XInternAtom(dpy, "_MUZU_TITLEBAR_CONFIG", False);
+    Atom a_tb_state = XInternAtom(dpy, "_MUZU_TITLEBAR_STATE", False);
+    Atom a_gtk_fe = XInternAtom(dpy, "_GTK_FRAME_EXTENTS", False);
+    Atom a_wm_delete = XInternAtom(dpy, "WM_DELETE_WINDOW", False);
+    Atom a_max_h = XInternAtom(dpy, "_NET_WM_STATE_MAXIMIZED_HORZ", False);
+
+    assert(atom_prop_contains(dpy, root, a_supported, a_tb_cfg) == 1);
+    assert(atom_prop_contains(dpy, root, a_supported, a_tb_state) == 1);
+
+    char tb_state_buf[256] = {0};
+    WAIT_UNTIL(get_utf8_prop(dpy, root, a_tb_state, a_utf8, tb_state_buf, sizeof(tb_state_buf)) &&
+               strstr(tb_state_buf, "enabled=0") != NULL);
+
+    Window tb_norm = XCreateSimpleWindow(dpy, root, 60, 60, 300, 200, 0, 0, 0);
+    XSetWMProtocols(dpy, tb_norm, &a_wm_delete, 1);
+    XMapWindow(dpy, tb_norm);
+
+    Window tb_csd = XCreateSimpleWindow(dpy, root, 420, 60, 300, 200, 0, 0, 0);
+    unsigned long gtk_ext[4] = {12, 12, 12, 12};
+    XChangeProperty(dpy, tb_csd, a_gtk_fe, XA_CARDINAL, 32, PropModeReplace, (unsigned char *)gtk_ext, 4);
+    XMapWindow(dpy, tb_csd);
+    XSync(dpy, False);
+
+    WAIT_UNTIL(client_list_contains(dpy, root, a_client_list, tb_norm, &cl_count) &&
+               client_list_contains(dpy, root, a_client_list, tb_csd, &cl_count));
+    unsigned long fe_top = 99;
+    WAIT_UNTIL(get_frame_extents_top(dpy, tb_norm, a_frame_extents, &fe_top) && fe_top == 0);
+    WAIT_UNTIL(get_frame_extents_top(dpy, tb_csd, a_frame_extents, &fe_top) && fe_top == 0);
+
+    // Live toggle ON via _MUZU_TITLEBAR_CONFIG
+    const char *cfg_on =
+        "enabled=1\n"
+        "height=28\n"
+        "bg_focus=#1e1e2e\n"
+        "button_side=left\n"
+        "button_style=circle\n"
+        "button_spacing=24\n"
+        "buttons=close,minimize,maximize\n";
+    XChangeProperty(dpy, root, a_tb_cfg, a_utf8, 8, PropModeReplace,
+                    (const unsigned char *)cfg_on, (int)strlen(cfg_on));
+    XSync(dpy, False);
+
+    WAIT_UNTIL(get_utf8_prop(dpy, root, a_tb_state, a_utf8, tb_state_buf, sizeof(tb_state_buf)) &&
+               strstr(tb_state_buf, "enabled=1") != NULL &&
+               strstr(tb_state_buf, "height=28") != NULL &&
+               strstr(tb_state_buf, "framed_clients=1") != NULL);
+    assert(client_list_contains(dpy, root, a_client_list, tb_norm, &cl_count) == 1);
+    Window tb_frame = get_window_parent(dpy, tb_norm);
+    assert(tb_frame != None && tb_frame != root);
+    WAIT_UNTIL(get_frame_extents_top(dpy, tb_norm, a_frame_extents, &fe_top) && fe_top == 28);
+    assert(get_window_parent(dpy, tb_csd) == root);
+    assert(get_frame_extents_top(dpy, tb_csd, a_frame_extents, &fe_top) && fe_top == 0);
+
+    // Live config update (height 28 -> 34)
+    const char *cfg_34 =
+        "enabled=1\n"
+        "height=34\n"
+        "bg_focus=#11111b\n"
+        "button_side=left\n"
+        "button_style=circle\n"
+        "button_spacing=24\n"
+        "buttons=close,minimize,maximize\n";
+    XChangeProperty(dpy, root, a_tb_cfg, a_utf8, 8, PropModeReplace,
+                    (const unsigned char *)cfg_34, (int)strlen(cfg_34));
+    XSync(dpy, False);
+    WAIT_UNTIL(get_utf8_prop(dpy, root, a_tb_state, a_utf8, tb_state_buf, sizeof(tb_state_buf)) &&
+               strstr(tb_state_buf, "height=34") != NULL);
+    WAIT_UNTIL(get_frame_extents_top(dpy, tb_norm, a_frame_extents, &fe_top) && fe_top == 34);
+
+    // Fullscreen hides titlebar and restores on exit
+    send_root_client_msg(dpy, root, tb_norm, a_wm_state, 1 /* ADD */, (long)a_wm_state_fs, 0);
+    WAIT_UNTIL(get_frame_extents_top(dpy, tb_norm, a_frame_extents, &fe_top) && fe_top == 0);
+    WAIT_UNTIL(XGetWindowAttributes(dpy, tb_norm, &wa) && wa.width == 1280 && wa.height == 720);
+    send_root_client_msg(dpy, root, tb_norm, a_wm_state, 0 /* REMOVE */, (long)a_wm_state_fs, 0);
+    WAIT_UNTIL(get_frame_extents_top(dpy, tb_norm, a_frame_extents, &fe_top) && fe_top == 34);
+
+    // Declarative button clicks on frame: slot 2 (maximize) at x=68, y=17; slot 0 (close) at x=20, y=17
+    XEvent bclick;
+    memset(&bclick, 0, sizeof(bclick));
+    bclick.type = ButtonPress;
+    bclick.xbutton.display = dpy;
+    bclick.xbutton.window = tb_frame;
+    bclick.xbutton.root = root;
+    bclick.xbutton.button = Button1;
+    bclick.xbutton.x = 68;
+    bclick.xbutton.y = 17;
+    bclick.xbutton.same_screen = True;
+    XSendEvent(dpy, tb_frame, False, ButtonPressMask, &bclick);
+    XSync(dpy, False);
+    WAIT_UNTIL(atom_prop_contains(dpy, tb_norm, a_wm_state, a_max_h) == 1);
+
+    XSendEvent(dpy, tb_frame, False, ButtonPressMask, &bclick);
+    XSync(dpy, False);
+    WAIT_UNTIL(atom_prop_contains(dpy, tb_norm, a_wm_state, a_max_h) == 0);
+
+    bclick.xbutton.x = 20;
+    XSendEvent(dpy, tb_frame, False, ButtonPressMask, &bclick);
+    XSync(dpy, False);
+    int got_wm_delete = 0;
+    for (int t = 0; t < 100 && !got_wm_delete; t++) {
+        while (XPending(dpy) > 0) {
+            XEvent dev;
+            XNextEvent(dpy, &dev);
+            if (dev.type == ClientMessage &&
+                dev.xclient.window == tb_norm &&
+                dev.xclient.message_type == a_wm_protocols &&
+                (Atom)dev.xclient.data.l[0] == a_wm_delete) {
+                got_wm_delete = 1;
+            }
+        }
+        if (!got_wm_delete) { usleep(20000); XSync(dpy, False); }
+    }
+    assert(got_wm_delete == 1);
+
+    // Delete _MUZU_TITLEBAR_CONFIG -> live detach back to root, client survives in _NET_CLIENT_LIST
+    XDeleteProperty(dpy, root, a_tb_cfg);
+    XSync(dpy, False);
+    WAIT_UNTIL(get_utf8_prop(dpy, root, a_tb_state, a_utf8, tb_state_buf, sizeof(tb_state_buf)) &&
+               strstr(tb_state_buf, "enabled=0") != NULL &&
+               strstr(tb_state_buf, "framed_clients=0") != NULL);
+    assert(client_list_contains(dpy, root, a_client_list, tb_norm, &cl_count) == 1);
+    assert(get_window_parent(dpy, tb_norm) == root);
+    WAIT_UNTIL(get_frame_extents_top(dpy, tb_norm, a_frame_extents, &fe_top) && fe_top == 0);
+
+    XDestroyWindow(dpy, tb_csd);
+    XDestroyWindow(dpy, tb_norm);
+    XCloseDisplay(dpy);
+    printf("PASS: _MUZU_TITLEBAR_CONFIG live reparent/detach, CSD skip, height update, fullscreen, and button clicks verified\n");
     return 0;
 }
 EOF
@@ -505,12 +696,85 @@ echo "PASS: Duplicate WM failed fast (rc=$WM2_RC)"
 # 4. Run real X11 client scenarios
 "$TMP_DIR/x11_driver"
 
-# 5. Idle SIGTERM must terminate WM1 cleanly within 1.5s without needing an X event
+# 4b. Verify SIGTERM reparents a live framed client cleanly back to root (Review Focus #5)
+cat > "$TMP_DIR/framed_survivor.c" << 'EOF'
+#define _DEFAULT_SOURCE
+#include <assert.h>
+#include <signal.h>
+#include <stdio.h>
+#include <string.h>
+#include <unistd.h>
+#include <X11/Xlib.h>
+#include <X11/Xatom.h>
+
+static volatile sig_atomic_t stop = 0;
+static void on_sig(int s) { (void)s; stop = 1; }
+
+static Window get_parent(Display *dpy, Window w) {
+    Window rr = None, p = None, *ch = NULL;
+    unsigned int n = 0;
+    if (XQueryTree(dpy, w, &rr, &p, &ch, &n)) {
+        if (ch) XFree(ch);
+        return p;
+    }
+    return None;
+}
+
+int main(int argc, char **argv) {
+    if (argc < 2) return 2;
+    signal(SIGTERM, on_sig);
+    signal(SIGINT, on_sig);
+    Display *dpy = XOpenDisplay(NULL);
+    assert(dpy != NULL);
+    Window root = DefaultRootWindow(dpy);
+    Atom a_cfg = XInternAtom(dpy, "_MUZU_TITLEBAR_CONFIG", False);
+    Atom a_utf8 = XInternAtom(dpy, "UTF8_STRING", False);
+    const char *cfg = "enabled=1\nheight=28\nbuttons=close\n";
+    XChangeProperty(dpy, root, a_cfg, a_utf8, 8, PropModeReplace, (const unsigned char *)cfg, (int)strlen(cfg));
+    Window w = XCreateSimpleWindow(dpy, root, 50, 50, 260, 180, 0, 0, 0);
+    XMapWindow(dpy, w);
+    XSync(dpy, False);
+
+    for (int i = 0; i < 100; i++) {
+        Window p = get_parent(dpy, w);
+        if (p != None && p != root) break;
+        usleep(20000);
+        XSync(dpy, False);
+    }
+    assert(get_parent(dpy, w) != root);
+    FILE *f = fopen(argv[1], "w");
+    assert(f != NULL);
+    fprintf(f, "%lu\n", (unsigned long)w);
+    fclose(f);
+
+    while (!stop) {
+        usleep(20000);
+    }
+    // Verify window survived WM shutdown and was reparented back to root
+    XWindowAttributes wa;
+    assert(XGetWindowAttributes(dpy, w, &wa) != 0);
+    assert(get_parent(dpy, w) == root);
+    XDestroyWindow(dpy, w);
+    XCloseDisplay(dpy);
+    return 0;
+}
+EOF
+gcc -Wall -Wextra -pedantic -std=c11 -O1 "$TMP_DIR/framed_survivor.c" -o "$TMP_DIR/framed_survivor" -lX11
+"$TMP_DIR/framed_survivor" "$TMP_DIR/survivor_ready" &
+SURV_PID=$!
+for _ in $(seq 1 80); do
+    if [ -s "$TMP_DIR/survivor_ready" ]; then break; fi
+    sleep 0.05
+done
+[ -s "$TMP_DIR/survivor_ready" ] || { echo "FAIL: framed_survivor did not become framed"; kill -9 "$SURV_PID" 2>/dev/null || true; exit 1; }
+
+# 5. Idle SIGTERM must terminate WM1 cleanly within 1.5s and reparent surviving framed clients back to root
 kill -TERM "$WM1_PID"
 DEADLINE=$(( $(date +%s%N) + 1500000000 ))
 while kill -0 "$WM1_PID" 2>/dev/null; do
     if [ "$(date +%s%N)" -gt "$DEADLINE" ]; then
         echo "FAIL: WM1 hung on idle SIGTERM (XNextEvent blocking)"
+        kill -9 "$SURV_PID" 2>/dev/null || true
         exit 1
     fi
     sleep 0.05
@@ -520,6 +784,15 @@ wait "$WM1_PID"
 WM1_RC=$?
 set -e
 WM1_PID=""
+kill -TERM "$SURV_PID" 2>/dev/null || true
+set +e
+wait "$SURV_PID"
+SURV_RC=$?
+set -e
+if [ "$SURV_RC" -ne 0 ]; then
+    echo "FAIL: surviving framed client was not reparented back to root cleanly on WM shutdown (rc=$SURV_RC)"
+    exit 1
+fi
 if [ "$WM1_RC" -ne 0 ]; then
     echo "FAIL: WM1 exited with rc=$WM1_RC on SIGTERM"
     cat "$TMP_DIR/wm1.err"
@@ -530,4 +803,4 @@ if grep -qE "ERROR: AddressSanitizer|ERROR: LeakSanitizer|runtime error:" "$TMP_
     cat "$TMP_DIR/wm1.err"
     exit 1
 fi
-echo "PASS: Idle SIGTERM clean exit (< 1.5s, rc=0)"
+echo "PASS: Idle SIGTERM clean exit (< 1.5s, rc=0) and surviving framed client reparented to root"
