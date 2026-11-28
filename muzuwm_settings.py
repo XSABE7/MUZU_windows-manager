@@ -891,7 +891,7 @@ def run_tui_menu():
             menu_items = [
                 f"1. Alt+Tab Switcher     : [{'ON ' if alttab_on else 'OFF'}]",
                 f"2. Focus-Follows-Mouse  : [{'ON ' if ffm_on else 'OFF'}]",
-                f"3. Desktop Right-Click  : [{'ON ' if dmenu_on else 'OFF'}]  (Ctrl+Alt+Del always works)",
+                f"3. Desktop Right-Click  : [{'ON ' if dmenu_on else 'OFF'}]",
                 f"4. Focus Borders        : {bw}px ({fc} / {uc})",
                 f"5. Workspaces & Layout  : {ws} workspaces, master={masters}",
                 f"6. Keyboard & Language  : {layouts} ({switch_opt})",
