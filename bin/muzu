@@ -189,6 +189,7 @@ def cmd_uninstall(args):
 
     system_targets = [
         os.path.join(bindir, "muzuwm"),
+        os.path.join(bindir, "mzml"),
         os.path.join(bindir, "muzu-session"),
         os.path.join(bindir, "muzuwm-settings"),
         os.path.join(bindir, "muzuwm-updater"),

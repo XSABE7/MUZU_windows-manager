@@ -19,9 +19,12 @@ python3 -B -c "import py_compile; py_compile.compile('muzuwm_settings.py', '/tmp
 rm -f /tmp/muzuwm_settings_check.pyc /tmp/muzuwm_updater_check.pyc /tmp/muzu_cli_check.pyc
 test -f desktop/muzuwm.desktop
 
-echo "Testing DESTDIR install..."
+echo "Testing DESTDIR install (including stale legacy mzml cleanup)..."
 DEST="/tmp/muzu_test_install"
 rm -rf "$DEST"
+mkdir -p "$DEST/usr/bin"
+printf '#!/bin/sh\n' > "$DEST/usr/bin/mzml"
+chmod +x "$DEST/usr/bin/mzml"
 make install DESTDIR="$DEST" PREFIX=/usr
 
 test -x "$DEST/usr/bin/muzuwm"
@@ -39,13 +42,22 @@ test ! -e "$DEST/etc/muzuwm/rofi"
 
 "$DEST/usr/bin/muzu" --help >/dev/null
 "$DEST/usr/bin/muzu" -v >/dev/null
+printf '#!/bin/sh\n' > "$DEST/usr/bin/mzml"
+chmod +x "$DEST/usr/bin/mzml"
 "$DEST/usr/bin/muzu" --uninstall --yes --prefix "$DEST/usr" >/dev/null
 test ! -e "$DEST/usr/bin/muzuwm"
+test ! -e "$DEST/usr/bin/mzml"
 test ! -e "$DEST/usr/bin/muzu"
 test ! -e "$DEST/usr/bin/muzu-s"
 test ! -e "$DEST/usr/bin/muzuwm-updater"
 test ! -e "$DEST/usr/share/xsessions/muzuwm.desktop"
 test ! -e "$DEST/etc/muzuwm"
+
+mkdir -p "$DEST/usr/bin"
+printf '#!/bin/sh\n' > "$DEST/usr/bin/mzml"
+chmod +x "$DEST/usr/bin/mzml"
+make uninstall DESTDIR="$DEST" PREFIX=/usr
+test ! -e "$DEST/usr/bin/mzml"
 
 rm -rf "$DEST"
 echo "test_session_install passed!"

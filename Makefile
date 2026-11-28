@@ -66,6 +66,7 @@ clean:
 install: muzuwm
 	install -d $(DESTDIR)$(BINDIR)
 	install -m 755 muzuwm $(DESTDIR)$(BINDIR)/muzuwm
+	rm -f $(DESTDIR)$(BINDIR)/mzml
 	install -m 755 bin/muzu-session $(DESTDIR)$(BINDIR)/muzu-session
 	install -m 755 bin/muzu $(DESTDIR)$(BINDIR)/muzu
 	ln -sf muzu $(DESTDIR)$(BINDIR)/muzu-s
@@ -78,6 +79,7 @@ install: muzuwm
 
 uninstall:
 	rm -f $(DESTDIR)$(BINDIR)/muzuwm
+	rm -f $(DESTDIR)$(BINDIR)/mzml
 	rm -f $(DESTDIR)$(BINDIR)/muzu-session
 	rm -f $(DESTDIR)$(BINDIR)/muzu
 	rm -f $(DESTDIR)$(BINDIR)/muzu-s
