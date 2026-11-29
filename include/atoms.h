@@ -1,0 +1,60 @@
+#ifndef MUZU_ATOMS_H
+#define MUZU_ATOMS_H
+
+#include <stddef.h>
+#include <X11/Xlib.h>
+
+#define WM_ATOM_COUNT 43
+#define WM_SUPPORTED_ATOM_COUNT 38
+
+typedef struct {
+    Atom net_supported;
+    Atom net_supporting_wm_check;
+    Atom net_client_list;
+    Atom net_wm_strut;
+    Atom net_wm_strut_partial;
+    Atom net_workarea;
+    Atom net_active;
+    Atom net_wm_name;
+    Atom net_wm_window_type;
+    Atom net_wm_type_desktop;
+    Atom net_wm_type_dock;
+    Atom net_wm_type_notify;
+    Atom net_wm_type_dialog;
+    Atom net_wm_type_splash;
+    Atom net_wm_type_utility;
+    Atom net_wm_state;
+    Atom net_wm_state_fullscreen;
+    Atom net_wm_state_max_horz;
+    Atom net_wm_state_max_vert;
+    Atom net_wm_state_hidden;
+    Atom net_wm_state_focused;
+    Atom net_wm_moveresize;
+    Atom net_frame_extents;
+    Atom net_wm_allowed_actions;
+    Atom net_wm_action_move;
+    Atom net_wm_action_resize;
+    Atom net_wm_action_min;
+    Atom net_wm_action_max_h;
+    Atom net_wm_action_max_v;
+    Atom net_wm_action_fs;
+    Atom net_wm_action_close;
+    Atom net_wm_action_desk;
+    Atom net_close_window;
+    Atom net_num_desktops;
+    Atom net_cur_desktop;
+    Atom net_wm_desktop;
+    Atom wm_change_state;
+    Atom motif_wm_hints;
+    Atom gtk_frame_extents;
+    Atom utf8_string;
+    Atom muzu_reload_settings;
+    Atom muzu_titlebar_config;
+    Atom muzu_titlebar_state;
+} WmAtoms;
+
+const char *const *wm_atoms_names(size_t *out_count);
+void wm_atoms_init(Display *dpy, WmAtoms *atoms);
+int wm_atoms_get_supported_list(const WmAtoms *atoms, Atom *out, int max_count);
+
+#endif

@@ -13,10 +13,13 @@ OBJS = $(SRCS:.c=.o)
 
 all: muzuwm
 
-tests: test_struts test_titlebar test_snap_preview test_layout test_client_props test_ewmh test_monitors test_workspace test_config_rules test_menu test_alttab
+tests: test_atoms test_struts test_titlebar test_snap_preview test_layout test_client_props test_ewmh test_monitors test_workspace test_config_rules test_menu test_alttab
 
 %.o: %.c
 	$(CC) $(CFLAGS) -MMD -MP -c $< -o $@
+
+test_atoms: tests/test_atoms.c src/atoms.c
+	$(CC) $(CFLAGS) $^ -o $@ $(LIBS)
 
 test_struts: tests/test_struts.c src/struts.c
 	$(CC) $(CFLAGS) $^ -o $@ $(LIBS)
@@ -61,7 +64,7 @@ asan: LIBS += -fsanitize=address
 asan: clean all
 
 clean:
-	rm -f src/*.o src/*.d test_struts test_titlebar test_snap_preview test_layout test_client_props test_ewmh test_monitors test_workspace test_config_rules test_menu test_alttab muzuwm
+	rm -f src/*.o src/*.d test_atoms test_struts test_titlebar test_snap_preview test_layout test_client_props test_ewmh test_monitors test_workspace test_config_rules test_menu test_alttab muzuwm
 
 install: muzuwm
 	install -d $(DESTDIR)$(BINDIR)

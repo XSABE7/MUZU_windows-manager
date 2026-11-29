@@ -37,3 +37,4 @@ test_menu
 test_ewmh
 test_monitors
 test_workspace
+test_atoms
