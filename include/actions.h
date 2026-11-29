@@ -1,0 +1,43 @@
+#ifndef MUZU_ACTIONS_H
+#define MUZU_ACTIONS_H
+
+#include "wm_state.h"
+
+void wm_load_appearance_settings(WmState *st);
+void wm_apply_global_keyboard_layout(WmState *st, int force);
+void wm_cycle_global_xkb_group(WmState *st);
+void wm_launch_settings_app(void);
+void wm_spawn_launcher(void);
+void wm_spawn_terminal(void);
+void wm_desktop_menu_callback(int action_id, void *userdata);
+void wm_dismiss_desktop_menu(WmState *st);
+
+void wm_grab_client_mod_buttons(Display *d, Window w);
+void wm_update_client_focus_button_grabs(Display *d, const Client *c);
+void wm_cancel_active_drag(WmState *st);
+void wm_start_client_drag(WmState *st, Client *c, int is_resize, int resize_dir,
+                          int start_x, int start_y);
+void wm_grab_alttab_keys(WmState *st, int enable);
+void wm_start_alttab_switcher(WmState *st, int same_app_only, int reverse);
+
+int wm_get_pointer_monitor(WmState *st, int *out_px, int *out_py);
+void wm_monitor_layout_for_client(WmState *st, const Client *c, LayoutConfig *out_cfg);
+void wm_refresh_struts_and_workarea(WmState *st);
+void wm_reflow_all(WmState *st);
+
+void wm_set_focused_client(WmState *st, Client *c);
+void wm_raise_client_with_transients(WmState *st, Client *target_c);
+void wm_update_ewmh_client_list(WmState *st);
+
+void wm_activate_client(WmState *st, Client *target_c);
+void wm_switch_to_workspace(WmState *st, int target_ws);
+void wm_move_client_to_workspace(WmState *st, Client *c, int target_ws);
+void wm_minimize_client(WmState *st, Client *c);
+void wm_client_call_back_slot(WmState *st, int slot);
+void wm_toggle_maximize_client(WmState *st, Client *c);
+void wm_apply_fullscreen_client(WmState *st, Client *c, int want);
+
+void wm_client_manage(WmState *st, Window w);
+void wm_client_teardown(WmState *st, Window w);
+
+#endif
