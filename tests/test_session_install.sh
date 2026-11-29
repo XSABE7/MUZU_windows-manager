@@ -41,7 +41,9 @@ test ! -e "$DEST/etc/muzuwm/tint2rc"
 test ! -e "$DEST/etc/muzuwm/rofi"
 
 "$DEST/usr/bin/muzu" --help >/dev/null
-"$DEST/usr/bin/muzu" -v >/dev/null
+! grep -q "5\.2\.445720" bin/muzu
+VER_OUT=$("$DEST/usr/bin/muzu" -v)
+echo "$VER_OUT" | grep -q "MUZUwm 0.4.0"
 printf '#!/bin/sh\n' > "$DEST/usr/bin/mzml"
 chmod +x "$DEST/usr/bin/mzml"
 "$DEST/usr/bin/muzu" --uninstall --yes --prefix "$DEST/usr" >/dev/null
