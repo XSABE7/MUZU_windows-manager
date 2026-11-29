@@ -10,12 +10,10 @@ LIBS = $(shell pkg-config --libs cairo x11 xext xcursor xrandr fontconfig) -lm
 
 SRCS = src/wm.c src/titlebar.c src/client_props.c src/ewmh.c src/monitors.c src/workspace.c src/config_rules.c src/struts.c src/snap_preview.c src/menu.c src/alttab.c src/main.c
 OBJS = $(SRCS:.c=.o)
-MZML_SRCS = src/mzml.c src/mzml_main.c src/monitors.c src/struts.c
-MZML_OBJS = $(MZML_SRCS:.c=.o)
 
-all: muzuwm mzml
+all: muzuwm
 
-tests: test_struts test_titlebar test_snap_preview test_layout test_client_props test_ewmh test_monitors test_workspace test_config_rules test_menu test_alttab test_mzml
+tests: test_struts test_titlebar test_snap_preview test_layout test_client_props test_ewmh test_monitors test_workspace test_config_rules test_menu test_alttab
 
 %.o: %.c
 	$(CC) $(CFLAGS) -MMD -MP -c $< -o $@
@@ -53,15 +51,9 @@ test_menu: tests/test_menu.c src/menu.c
 test_alttab: tests/test_alttab.c src/alttab.c
 	$(CC) $(CFLAGS) $^ -o $@ $(LIBS)
 
-test_mzml: tests/test_mzml.c src/mzml.c
-	$(CC) $(CFLAGS) $^ -o $@ $(LIBS)
-
--include $(OBJS:.o=.d) $(MZML_OBJS:.o=.d)
+-include $(OBJS:.o=.d)
 
 muzuwm: $(OBJS)
-	$(CC) $(CFLAGS) $^ -o $@ $(LIBS)
-
-mzml: $(MZML_OBJS)
 	$(CC) $(CFLAGS) $^ -o $@ $(LIBS)
 
 asan: CFLAGS += -fsanitize=address -g -O1
@@ -69,12 +61,12 @@ asan: LIBS += -fsanitize=address
 asan: clean all
 
 clean:
-	rm -f src/*.o src/*.d test_struts test_titlebar test_snap_preview test_layout test_client_props test_ewmh test_monitors test_workspace test_config_rules test_menu test_alttab test_mzml muzuwm mzml
+	rm -f src/*.o src/*.d test_struts test_titlebar test_snap_preview test_layout test_client_props test_ewmh test_monitors test_workspace test_config_rules test_menu test_alttab muzuwm
 
-install: muzuwm mzml
+install: muzuwm
 	install -d $(DESTDIR)$(BINDIR)
 	install -m 755 muzuwm $(DESTDIR)$(BINDIR)/muzuwm
-	install -m 755 mzml $(DESTDIR)$(BINDIR)/mzml
+	rm -f $(DESTDIR)$(BINDIR)/mzml
 	install -m 755 bin/muzu-session $(DESTDIR)$(BINDIR)/muzu-session
 	install -m 755 bin/muzu $(DESTDIR)$(BINDIR)/muzu
 	ln -sf muzu $(DESTDIR)$(BINDIR)/muzu-s

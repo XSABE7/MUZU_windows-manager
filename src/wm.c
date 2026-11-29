@@ -1,6 +1,5 @@
 #include <stdio.h>
 #include <stdlib.h>
-#include <stdint.h>
 #include <unistd.h>
 #include <errno.h>
 #include <poll.h>
@@ -18,6 +17,7 @@ void client_add(Client **head, Window win, ClientMode mode) {
     c->mode = mode;
     c->snap_state = SNAP_NONE;
     c->is_csd = 0;
+    c->is_splash = 0;
     c->is_minimized = 0;
     c->is_maximized = 0;
     c->is_fullscreen = 0;
@@ -35,9 +35,8 @@ void client_add(Client **head, Window win, ClientMode mode) {
     c->saved_fs_maximized = 0;
     c->title[0] = '\0';
     c->titlebar_surface = NULL;
-    c->titlebar_cache = NULL;
-    c->titlebar_cache_w = 0;
-    c->titlebar_cache_focused = 0;
+    c->titlebar_height = 0;
+    c->titlebar_hover_btn = -1;
     c->icon_surface = NULL;
     c->last_unfocus_time = time(NULL);
     c->is_focused = 0;
@@ -75,10 +74,6 @@ void client_remove(Client **head, Window win) {
                 cairo_surface_finish(to_free->titlebar_surface);
                 cairo_surface_destroy(to_free->titlebar_surface);
                 to_free->titlebar_surface = NULL;
-            }
-            if (to_free->titlebar_cache) {
-                cairo_surface_destroy(to_free->titlebar_cache);
-                to_free->titlebar_cache = NULL;
             }
             if (to_free->icon_surface) {
                 cairo_surface_finish(to_free->icon_surface);
@@ -385,26 +380,4 @@ int wm_should_focus_on_enter(int ffm_enabled, int enter_mode, int enter_detail,
     if (!c || c->is_minimized || c->ws_hidden) return 0;
     if (c->workspace != current_ws || c->is_focused) return 0;
     return 1;
-}
-
-int wm_is_double_tap_within(Time prev_time, Time curr_time, int has_prev, unsigned long window_ms) {
-    if (!has_prev) return 0;
-    uint32_t delta = (uint32_t)curr_time - (uint32_t)prev_time;
-    return ((unsigned long)delta <= window_ms) ? 1 : 0;
-}
-
-CadAction wm_handle_cad_keypress(Time ev_time, int is_send_event,
-                                 int *cad_pending, Time *cad_first_time,
-                                 unsigned long window_ms) {
-    if (!cad_pending || !cad_first_time) return CAD_ACTION_IGNORE_REPLAY;
-    if (!is_send_event && *cad_pending && ev_time == *cad_first_time) {
-        return CAD_ACTION_IGNORE_REPLAY;
-    }
-    if (wm_is_double_tap_within(*cad_first_time, ev_time, *cad_pending, window_ms)) {
-        *cad_pending = 0;
-        return CAD_ACTION_TRIGGER_MENU;
-    }
-    *cad_pending = 1;
-    *cad_first_time = ev_time;
-    return CAD_ACTION_REPLAY_FIRST;
 }

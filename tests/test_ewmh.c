@@ -146,6 +146,27 @@ int main(void) {
     ewmh_apply_fullscreen(NULL, c, &fs_bcfg, 1);
     assert(c->is_fullscreen == 1);
     assert(c->x == 0 && c->y == 0 && c->width == 1920 && c->height == 1080);
+    ewmh_apply_fullscreen(NULL, c, &fs_bcfg, 0);
+
+    // Test 8b: Framed fullscreen preserves titlebar_height and outer frame geometry
+    c->frame = 7777;
+    c->titlebar_height = 28;
+    c->mode = CLIENT_FLOATING;
+    c->is_maximized = 0;
+    c->is_fullscreen = 0;
+    c->x = 50;
+    c->y = 60;
+    c->width = 500;
+    c->height = 428;
+    ewmh_apply_fullscreen(NULL, c, &fs_bcfg, 1);
+    assert(c->is_fullscreen == 1);
+    assert(c->x == 0 && c->y == 0 && c->width == 1920 && c->height == 1080);
+    ewmh_apply_fullscreen(NULL, c, &fs_bcfg, 0);
+    assert(c->is_fullscreen == 0);
+    assert(c->x == 50 && c->y == 60 && c->width == 500 && c->height == 428);
+    assert(c->titlebar_height == 28);
+    c->frame = None;
+    c->titlebar_height = 0;
 
     // Test 9: Null-safe EWMH extended helpers & directional _NET_WM_MOVERESIZE geometry
     ewmh_sync_client_state_ex(NULL, None, 1, 1, 0, 1);

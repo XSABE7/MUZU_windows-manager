@@ -43,6 +43,7 @@ typedef struct Client {
     ClientMode mode;
     SnapState snap_state;
     int is_csd;
+    int is_splash;
     int is_minimized;
     int is_maximized;
     int is_fullscreen;
@@ -54,9 +55,8 @@ typedef struct Client {
     int saved_fs_maximized;
     char title[256];
     cairo_surface_t *titlebar_surface;
-    cairo_surface_t *titlebar_cache;
-    int titlebar_cache_w;
-    int titlebar_cache_focused;
+    int titlebar_height;
+    int titlebar_hover_btn;
     cairo_surface_t *icon_surface;
     time_t last_unfocus_time;
     int is_focused;
@@ -115,6 +115,11 @@ Client *client_find_by_any(Client *head, Window win);
 Client *client_find_by_slot(Client *head, int slot);
 int client_count_tiled(Client *head);
 
+static inline Window client_outer_win(const Client *c) {
+    if (!c) return None;
+    return (c->frame != None) ? c->frame : c->win;
+}
+
 int wm_find_readable_path(const char *const *candidates, size_t count, char *out, size_t out_len);
 int wm_wait_x11_or_signal(int x11_fd, int sig_fd);
 int wm_drag_commit_if_grabbed(DragState *drag, Client *c, int is_resize,
@@ -127,18 +132,9 @@ void wm_compute_resize_rect(int orig_x, int orig_y, int orig_w, int orig_h,
 int wm_drag_prepare_resize(Client *c);
 int wm_drag_should_cancel(const DragState *drag, const Client *c);
 void wm_drag_reset(DragState *drag);
-typedef enum {
-    CAD_ACTION_IGNORE_REPLAY = 0,
-    CAD_ACTION_REPLAY_FIRST,
-    CAD_ACTION_TRIGGER_MENU
-} CadAction;
 
 int wm_should_focus_on_enter(int ffm_enabled, int enter_mode, int enter_detail,
                              int has_drag, int menu_visible, int alttab_visible,
                              const Client *c, int current_ws);
-int wm_is_double_tap_within(Time prev_time, Time curr_time, int has_prev, unsigned long window_ms);
-CadAction wm_handle_cad_keypress(Time ev_time, int is_send_event,
-                                 int *cad_pending, Time *cad_first_time,
-                                 unsigned long window_ms);
 
 #endif /* MUZU_WM_H */

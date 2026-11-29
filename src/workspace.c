@@ -47,13 +47,19 @@ void workspace_set_client_desktop(Display *dpy, Window win, int ws) {
 }
 
 static void map_client_windows(Display *dpy, Client *c) {
-    if (!dpy || !c || c->win == None) return;
-    XMapWindow(dpy, c->win);
+    if (!dpy || !c) return;
+    if (c->frame != None && c->win != None) {
+        XMapWindow(dpy, c->win);
+    }
+    Window target = client_outer_win(c);
+    if (target == None) return;
+    XMapWindow(dpy, target);
 }
 
 static void unmap_client_windows(Display *dpy, Client *c) {
-    if (!dpy || !c || c->win == None) return;
-    XUnmapWindow(dpy, c->win);
+    Window target = client_outer_win(c);
+    if (!dpy || target == None) return;
+    XUnmapWindow(dpy, target);
 }
 
 int workspace_switch(Display *dpy, Window root, Client *clients, LayoutConfig *cfg,

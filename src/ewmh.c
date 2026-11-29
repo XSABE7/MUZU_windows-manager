@@ -241,9 +241,14 @@ void ewmh_apply_fullscreen(Display *dpy, Client *c, LayoutConfig *cfg, int enabl
         c->height = cfg->screen_height;
 
         if (dpy && c->win != None) {
-            XSetWindowBorderWidth(dpy, c->win, 0);
-            XMoveResizeWindow(dpy, c->win, c->x, c->y, c->width, c->height);
-            XRaiseWindow(dpy, c->win);
+            Window outer = client_outer_win(c);
+            XSetWindowBorderWidth(dpy, outer, 0);
+            XMoveResizeWindow(dpy, outer, c->x, c->y, c->width, c->height);
+            if (c->frame != None) {
+                XMoveResizeWindow(dpy, c->win, 0, 0, c->width, c->height);
+                ewmh_set_frame_extents(dpy, c->win, 0, 0, 0, 0);
+            }
+            XRaiseWindow(dpy, outer);
             ewmh_sync_client_state_ex(dpy, c->win, c->is_fullscreen, c->is_maximized,
                                       c->is_minimized, c->is_focused);
         }
@@ -258,9 +263,17 @@ void ewmh_apply_fullscreen(Display *dpy, Client *c, LayoutConfig *cfg, int enabl
         c->is_maximized = c->saved_fs_maximized;
 
         if (dpy && c->win != None) {
+            Window outer = client_outer_win(c);
             int bw = (cfg->border_width > 0) ? cfg->border_width : 0;
-            XSetWindowBorderWidth(dpy, c->win, (unsigned int)bw);
-            XMoveResizeWindow(dpy, c->win, c->x, c->y, c->width, c->height);
+            XSetWindowBorderWidth(dpy, outer, (unsigned int)bw);
+            XMoveResizeWindow(dpy, outer, c->x, c->y, c->width, c->height);
+            if (c->frame != None) {
+                int th = (c->titlebar_height > 0) ? c->titlebar_height : 0;
+                int ch = c->height - th;
+                if (ch < 10) ch = 10;
+                XMoveResizeWindow(dpy, c->win, 0, th, c->width, ch);
+                ewmh_set_frame_extents(dpy, c->win, 0, 0, th, 0);
+            }
             ewmh_sync_client_state_ex(dpy, c->win, c->is_fullscreen, c->is_maximized,
                                       c->is_minimized, c->is_focused);
         }
