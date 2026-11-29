@@ -7,6 +7,7 @@ echo "================================================="
 
 echo "1. Running Unit Tests..."
 make -s tests muzuwm
+./test_atoms
 ./test_struts
 ./test_titlebar
 ./test_snap_preview

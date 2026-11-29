@@ -165,7 +165,11 @@ bash tests/test_integration_xvfb.sh
 
 ## Codebase (`src/`)
 
-- `main.c` — `poll()`-driven X11 event loop, signal/child lifecycle, EWMH/ICCCM properties, key/mouse bindings, desktop menu
+- `main.c` — Signals, X11 startup/shutdown lifecycle, existing-window discovery, and `poll()` event loop
+- `atoms.c` — Single-roundtrip `XInternAtoms()` cache (`WmAtoms`) and `_NET_SUPPORTED` builder
+- `frame.c` — SSD frame attach/detach, border/geometry sync, synthetic `ConfigureNotify`, and `_MUZU_TITLEBAR_CONFIG` reload
+- `actions.c` — Client lifecycle, focus/grabs/drag, layout reflow, workspace actions, overlays, and XKB/app spawning
+- `events.c` — X11 and `XRandR` event dispatch handlers
 - `wm.c` — Client tracking and layout/snap geometry
 - `client_props.c` — `WM_NORMAL_HINTS`, `_NET_WM_WINDOW_TYPE`, `WM_TRANSIENT_FOR`, CSD, and fullscreen capability checks
 - `ewmh.c` — EWMH `ClientMessage` state resolution, fullscreen transitions, and active window/desktop helpers

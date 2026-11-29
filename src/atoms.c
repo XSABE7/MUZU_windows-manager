@@ -1,0 +1,170 @@
+#include <stdio.h>
+#include <string.h>
+#include "atoms.h"
+
+static const char *const ATOM_NAMES[WM_ATOM_COUNT] = {
+    "_NET_SUPPORTED",
+    "_NET_SUPPORTING_WM_CHECK",
+    "_NET_CLIENT_LIST",
+    "_NET_WM_STRUT",
+    "_NET_WM_STRUT_PARTIAL",
+    "_NET_WORKAREA",
+    "_NET_ACTIVE_WINDOW",
+    "_NET_WM_NAME",
+    "_NET_WM_WINDOW_TYPE",
+    "_NET_WM_WINDOW_TYPE_DESKTOP",
+    "_NET_WM_WINDOW_TYPE_DOCK",
+    "_NET_WM_WINDOW_TYPE_NOTIFICATION",
+    "_NET_WM_WINDOW_TYPE_DIALOG",
+    "_NET_WM_WINDOW_TYPE_SPLASH",
+    "_NET_WM_WINDOW_TYPE_UTILITY",
+    "_NET_WM_STATE",
+    "_NET_WM_STATE_FULLSCREEN",
+    "_NET_WM_STATE_MAXIMIZED_HORZ",
+    "_NET_WM_STATE_MAXIMIZED_VERT",
+    "_NET_WM_STATE_HIDDEN",
+    "_NET_WM_STATE_FOCUSED",
+    "_NET_WM_MOVERESIZE",
+    "_NET_FRAME_EXTENTS",
+    "_NET_WM_ALLOWED_ACTIONS",
+    "_NET_WM_ACTION_MOVE",
+    "_NET_WM_ACTION_RESIZE",
+    "_NET_WM_ACTION_MINIMIZE",
+    "_NET_WM_ACTION_MAXIMIZE_HORZ",
+    "_NET_WM_ACTION_MAXIMIZE_VERT",
+    "_NET_WM_ACTION_FULLSCREEN",
+    "_NET_WM_ACTION_CLOSE",
+    "_NET_WM_ACTION_CHANGE_DESKTOP",
+    "_NET_CLOSE_WINDOW",
+    "_NET_NUMBER_OF_DESKTOPS",
+    "_NET_CURRENT_DESKTOP",
+    "_NET_WM_DESKTOP",
+    "WM_CHANGE_STATE",
+    "_MOTIF_WM_HINTS",
+    "_GTK_FRAME_EXTENTS",
+    "UTF8_STRING",
+    "_MUZU_RELOAD_SETTINGS",
+    "_MUZU_TITLEBAR_CONFIG",
+    "_MUZU_TITLEBAR_STATE"
+};
+
+const char *const *wm_atoms_names(size_t *out_count) {
+    if (out_count) *out_count = WM_ATOM_COUNT;
+    return ATOM_NAMES;
+}
+
+void wm_atoms_init(Display *dpy, WmAtoms *atoms) {
+    if (!atoms) return;
+    memset(atoms, 0, sizeof(*atoms));
+    if (!dpy) return;
+
+    char bufs[WM_ATOM_COUNT][48];
+    char *ptrs[WM_ATOM_COUNT];
+    Atom tmp[WM_ATOM_COUNT];
+    memset(tmp, 0, sizeof(tmp));
+
+    for (int i = 0; i < WM_ATOM_COUNT; i++) {
+        snprintf(bufs[i], sizeof(bufs[i]), "%s", ATOM_NAMES[i]);
+        ptrs[i] = bufs[i];
+    }
+
+    if (!XInternAtoms(dpy, ptrs, WM_ATOM_COUNT, False, tmp)) {
+        return;
+    }
+
+    int idx = 0;
+    atoms->net_supported = tmp[idx++];
+    atoms->net_supporting_wm_check = tmp[idx++];
+    atoms->net_client_list = tmp[idx++];
+    atoms->net_wm_strut = tmp[idx++];
+    atoms->net_wm_strut_partial = tmp[idx++];
+    atoms->net_workarea = tmp[idx++];
+    atoms->net_active = tmp[idx++];
+    atoms->net_wm_name = tmp[idx++];
+    atoms->net_wm_window_type = tmp[idx++];
+    atoms->net_wm_type_desktop = tmp[idx++];
+    atoms->net_wm_type_dock = tmp[idx++];
+    atoms->net_wm_type_notify = tmp[idx++];
+    atoms->net_wm_type_dialog = tmp[idx++];
+    atoms->net_wm_type_splash = tmp[idx++];
+    atoms->net_wm_type_utility = tmp[idx++];
+    atoms->net_wm_state = tmp[idx++];
+    atoms->net_wm_state_fullscreen = tmp[idx++];
+    atoms->net_wm_state_max_horz = tmp[idx++];
+    atoms->net_wm_state_max_vert = tmp[idx++];
+    atoms->net_wm_state_hidden = tmp[idx++];
+    atoms->net_wm_state_focused = tmp[idx++];
+    atoms->net_wm_moveresize = tmp[idx++];
+    atoms->net_frame_extents = tmp[idx++];
+    atoms->net_wm_allowed_actions = tmp[idx++];
+    atoms->net_wm_action_move = tmp[idx++];
+    atoms->net_wm_action_resize = tmp[idx++];
+    atoms->net_wm_action_min = tmp[idx++];
+    atoms->net_wm_action_max_h = tmp[idx++];
+    atoms->net_wm_action_max_v = tmp[idx++];
+    atoms->net_wm_action_fs = tmp[idx++];
+    atoms->net_wm_action_close = tmp[idx++];
+    atoms->net_wm_action_desk = tmp[idx++];
+    atoms->net_close_window = tmp[idx++];
+    atoms->net_num_desktops = tmp[idx++];
+    atoms->net_cur_desktop = tmp[idx++];
+    atoms->net_wm_desktop = tmp[idx++];
+    atoms->wm_change_state = tmp[idx++];
+    atoms->motif_wm_hints = tmp[idx++];
+    atoms->gtk_frame_extents = tmp[idx++];
+    atoms->utf8_string = tmp[idx++];
+    atoms->muzu_reload_settings = tmp[idx++];
+    atoms->muzu_titlebar_config = tmp[idx++];
+    atoms->muzu_titlebar_state = tmp[idx++];
+}
+
+int wm_atoms_get_supported_list(const WmAtoms *a, Atom *out, int max_count) {
+    if (!a || !out || max_count <= 0) return 0;
+
+    const Atom list[WM_SUPPORTED_ATOM_COUNT] = {
+        a->net_supported,
+        a->net_supporting_wm_check,
+        a->net_client_list,
+        a->net_wm_strut,
+        a->net_wm_strut_partial,
+        a->net_workarea,
+        a->net_active,
+        a->net_wm_name,
+        a->net_wm_window_type,
+        a->net_wm_type_desktop,
+        a->net_wm_type_dock,
+        a->net_wm_type_notify,
+        a->net_wm_type_dialog,
+        a->net_wm_type_splash,
+        a->net_wm_type_utility,
+        a->net_wm_state,
+        a->net_wm_state_fullscreen,
+        a->net_wm_state_max_horz,
+        a->net_wm_state_max_vert,
+        a->net_wm_state_hidden,
+        a->net_wm_state_focused,
+        a->net_wm_moveresize,
+        a->net_frame_extents,
+        a->net_wm_allowed_actions,
+        a->net_wm_action_move,
+        a->net_wm_action_resize,
+        a->net_wm_action_min,
+        a->net_wm_action_max_h,
+        a->net_wm_action_max_v,
+        a->net_wm_action_fs,
+        a->net_wm_action_close,
+        a->net_wm_action_desk,
+        a->net_close_window,
+        a->net_num_desktops,
+        a->net_cur_desktop,
+        a->net_wm_desktop,
+        a->muzu_titlebar_config,
+        a->muzu_titlebar_state
+    };
+
+    int n = (max_count < WM_SUPPORTED_ATOM_COUNT) ? max_count : WM_SUPPORTED_ATOM_COUNT;
+    for (int i = 0; i < n; i++) {
+        out[i] = list[i];
+    }
+    return n;
+}

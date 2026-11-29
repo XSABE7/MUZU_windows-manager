@@ -1,0 +1,766 @@
+#include <stdint.h>
+#include <stdlib.h>
+#include <string.h>
+#include <X11/Xlib.h>
+#include <X11/keysym.h>
+#include <X11/Xatom.h>
+#include <X11/Xutil.h>
+#include <X11/extensions/Xrandr.h>
+#include "events.h"
+#include "actions.h"
+#include "frame.h"
+#include "client_props.h"
+#include "ewmh.h"
+#include "workspace.h"
+
+static Client *find_focused_in_current_ws(WmState *st) {
+    for (Client *c = st->clients; c; c = c->next) {
+        if (c->is_focused && !c->is_minimized && c->workspace == st->cfg.current_workspace) {
+            return c;
+        }
+    }
+    return NULL;
+}
+
+static void handle_key_press(WmState *st, XEvent *ev) {
+    st->last_x_time = ev->xkey.time;
+
+    if (st->alttab.is_visible) {
+        KeySym sym = XLookupKeysym(&ev->xkey, 0);
+        if (sym == XK_Escape) {
+            XUngrabKeyboard(st->dpy, CurrentTime);
+            alttab_hide(st->dpy, &st->alttab);
+            return;
+        }
+        if (sym == XK_Tab) {
+            if (ev->xkey.state & ShiftMask) alttab_select_prev(&st->alttab);
+            else alttab_select_next(&st->alttab);
+            alttab_render(st->dpy, &st->alttab);
+            return;
+        }
+        if (sym == XK_grave || sym == XK_asciitilde) {
+            if (ev->xkey.state & ShiftMask) alttab_select_prev_win(&st->alttab);
+            else alttab_select_next_win(&st->alttab);
+            alttab_render(st->dpy, &st->alttab);
+            return;
+        }
+        if (sym == XK_Left) {
+            alttab_select_prev(&st->alttab);
+            alttab_render(st->dpy, &st->alttab);
+            return;
+        }
+        if (sym == XK_Right) {
+            alttab_select_next(&st->alttab);
+            alttab_render(st->dpy, &st->alttab);
+            return;
+        }
+        if (sym == XK_Return || sym == XK_KP_Enter) {
+            XUngrabKeyboard(st->dpy, CurrentTime);
+            Window sel_win = alttab_get_selected_window(&st->alttab);
+            alttab_hide(st->dpy, &st->alttab);
+            if (sel_win != None) {
+                Client *target_c = client_find_by_any(st->clients, sel_win);
+                wm_activate_client(st, target_c);
+            }
+            return;
+        }
+    }
+
+    if (st->desktop_menu.is_visible) {
+        KeySym sym = XLookupKeysym(&ev->xkey, 0);
+        if (sym == XK_Escape) {
+            wm_dismiss_desktop_menu(st);
+            return;
+        }
+    }
+
+    KeySym sym = XLookupKeysym(&ev->xkey, 0);
+    unsigned int mods = ev->xkey.state & (Mod1Mask | Mod4Mask | ControlMask | ShiftMask);
+
+    if (st->alttab_enabled && (ev->xkey.state & Mod1Mask) &&
+        (sym == XK_Tab || sym == XK_grave || sym == XK_asciitilde)) {
+        if (st->desktop_menu.is_visible) {
+            wm_dismiss_desktop_menu(st);
+        }
+        int same_app = (sym == XK_grave || sym == XK_asciitilde);
+        wm_start_alttab_switcher(st, same_app, (ev->xkey.state & ShiftMask) != 0);
+        return;
+    }
+
+    // Super + 1..0: Call back / focus window slot 1-10
+    if ((mods & Mod4Mask) && !(mods & (Mod1Mask | ControlMask | ShiftMask))) {
+        int slot = 0;
+        if (sym >= XK_1 && sym <= XK_9) {
+            slot = (int)(sym - XK_1 + 1);
+        } else if (sym == XK_0) {
+            slot = 10;
+        }
+        if (slot > 0) {
+            wm_client_call_back_slot(st, slot);
+            return;
+        }
+
+        // Super + X / M / Z on focused window
+        Client *focused_win = find_focused_in_current_ws(st);
+        if (sym == XK_x || sym == XK_X) {
+            if (focused_win) {
+                client_close(st->dpy, focused_win->win);
+                return;
+            }
+        } else if (sym == XK_m || sym == XK_M) {
+            if (focused_win && focused_win->can_fullscreen && !focused_win->is_fullscreen) {
+                wm_toggle_maximize_client(st, focused_win);
+                return;
+            }
+        } else if (sym == XK_z || sym == XK_Z) {
+            if (focused_win) {
+                wm_minimize_client(st, focused_win);
+                return;
+            }
+        }
+    }
+
+    const ShortcutBinding *b = shortcuts_match_event(&st->sc, ev->xkey.state, sym);
+    if (!b) return;
+    Client *focused = find_focused_in_current_ws(st);
+
+    switch (b->type) {
+        case SHORTCUT_ACT_TILE_LEFT:
+            if (focused && focused->can_fullscreen) {
+                focused->mode = CLIENT_TILED;
+                focused->snap_state = SNAP_LEFT;
+                wm_reflow_all(st);
+            }
+            break;
+        case SHORTCUT_ACT_TILE_RIGHT:
+            if (focused && focused->can_fullscreen) {
+                focused->mode = CLIENT_TILED;
+                focused->snap_state = SNAP_RIGHT;
+                wm_reflow_all(st);
+            }
+            break;
+        case SHORTCUT_ACT_MAXIMIZE:
+            if (focused && focused->can_fullscreen && !focused->is_fullscreen) {
+                wm_toggle_maximize_client(st, focused);
+            }
+            break;
+        case SHORTCUT_ACT_FULLSCREEN:
+            if (focused && focused->can_fullscreen) {
+                wm_apply_fullscreen_client(st, focused, !focused->is_fullscreen);
+            }
+            break;
+        case SHORTCUT_ACT_FLOAT:
+            if (focused) {
+                focused->mode = CLIENT_FLOATING;
+                focused->snap_state = SNAP_NONE;
+                wm_reflow_all(st);
+            }
+            break;
+        case SHORTCUT_ACT_CLOSE:
+            if (focused) client_close(st->dpy, focused->win);
+            break;
+        case SHORTCUT_ACT_MINIMIZE:
+            if (focused) wm_minimize_client(st, focused);
+            break;
+        case SHORTCUT_ACT_WS_SWITCH:
+            wm_switch_to_workspace(st, b->target_ws);
+            break;
+        case SHORTCUT_ACT_WS_MOVE:
+            if (focused) wm_move_client_to_workspace(st, focused, b->target_ws);
+            break;
+        case SHORTCUT_ACT_WS_NEXT:
+            wm_switch_to_workspace(st, (st->cfg.current_workspace + 1) % st->num_workspaces);
+            break;
+        case SHORTCUT_ACT_WS_PREV:
+            wm_switch_to_workspace(st, (st->cfg.current_workspace + st->num_workspaces - 1) % st->num_workspaces);
+            break;
+        case SHORTCUT_ACT_LAUNCHER:
+            wm_spawn_launcher();
+            break;
+        case SHORTCUT_ACT_LAYOUT_NEXT:
+            wm_cycle_global_xkb_group(st);
+            break;
+        case SHORTCUT_ACT_EXEC:
+            if (strcmp(b->exec_cmd, "wezterm") == 0) {
+                wm_spawn_terminal();
+            } else {
+                config_spawn_command(b->exec_cmd);
+            }
+            break;
+        default:
+            break;
+    }
+}
+
+static void handle_key_release(WmState *st, XEvent *ev) {
+    st->last_x_time = ev->xkey.time;
+    KeySym rsym = XLookupKeysym(&ev->xkey, 0);
+    if (st->alttab.is_visible && (rsym == XK_Alt_L || rsym == XK_Alt_R ||
+                                  rsym == XK_Meta_L || rsym == XK_Meta_R)) {
+        XUngrabKeyboard(st->dpy, CurrentTime);
+        Window sel_win = alttab_get_selected_window(&st->alttab);
+        alttab_hide(st->dpy, &st->alttab);
+        if (sel_win != None) {
+            Client *target_c = client_find_by_any(st->clients, sel_win);
+            wm_activate_client(st, target_c);
+        }
+    }
+}
+
+static void handle_map_request(WmState *st, XEvent *ev) {
+    Window w = ev->xmaprequest.window;
+    if (w == st->desktop_menu.win || w == st->snap_preview.win ||
+        (st->alttab.win != None && w == st->alttab.win)) {
+        XMapWindow(st->dpy, w);
+        return;
+    }
+    StrutPartial sp;
+    if (strut_read_window_property(st->dpy, w, &sp)) {
+        strut_list_add_or_update(&st->strut_list, w, &sp);
+        XSelectInput(st->dpy, w, PropertyChangeMask | StructureNotifyMask);
+        wm_refresh_struts_and_workarea(st);
+        XMapWindow(st->dpy, w);
+        wm_reflow_all(st);
+    } else {
+        wm_client_manage(st, w);
+    }
+}
+
+static void handle_configure_request(WmState *st, XEvent *ev) {
+    XConfigureRequestEvent *cre = &ev->xconfigurerequest;
+    Client *c = client_find(st->clients, cre->window);
+    if (ewmh_allows_client_configure(c)) {
+        if (cre->value_mask & CWX) c->x = cre->x;
+        if (cre->value_mask & CWY) c->y = cre->y;
+        if (cre->value_mask & CWWidth) c->width = cre->width > 10 ? cre->width : 10;
+        if (cre->value_mask & CWHeight) {
+            int req_h = cre->height > 10 ? cre->height : 10;
+            c->height = (c->frame != None) ? (req_h + c->titlebar_height) : req_h;
+        }
+        wm_client_sync_geometry(st, c);
+        if (c->frame != None) {
+            wm_send_synthetic_configure_notify(st, c);
+        }
+    } else if (c) {
+        wm_send_synthetic_configure_notify(st, c);
+    } else {
+        XWindowChanges wc;
+        wc.x = cre->x; wc.y = cre->y;
+        wc.width = cre->width; wc.height = cre->height;
+        wc.border_width = cre->border_width;
+        wc.sibling = cre->above;
+        wc.stack_mode = cre->detail;
+        XConfigureWindow(st->dpy, cre->window, cre->value_mask, &wc);
+    }
+}
+
+static void handle_unmap_or_destroy(WmState *st, XEvent *ev) {
+    Window w = (ev->type == DestroyNotify) ? ev->xdestroywindow.window : ev->xunmap.window;
+    if (w == st->desktop_menu.win || w == st->snap_preview.win ||
+        (st->alttab.win != None && w == st->alttab.win)) {
+        return;
+    }
+    Client *c = client_find_by_any(st->clients, w);
+    if (c) {
+        if (c->frame != None && w == c->frame) {
+            return;
+        }
+        if (ev->type == UnmapNotify &&
+            (c->is_minimized || c->ws_hidden || c->workspace != st->cfg.current_workspace)) {
+            return;
+        }
+        wm_client_teardown(st, c->win);
+        if (st->alttab.is_visible) {
+            alttab_populate_workspace(st->dpy, &st->alttab, st->clients, st->cfg.current_workspace);
+            if (st->alttab.app_count == 0) {
+                XUngrabKeyboard(st->dpy, CurrentTime);
+                alttab_hide(st->dpy, &st->alttab);
+            } else {
+                if (st->alttab.selected_idx >= st->alttab.app_count) {
+                    st->alttab.selected_idx = st->alttab.app_count - 1;
+                }
+                alttab_render(st->dpy, &st->alttab);
+            }
+        }
+    } else {
+        strut_list_remove(&st->strut_list, w);
+        wm_refresh_struts_and_workarea(st);
+        wm_reflow_all(st);
+    }
+}
+
+static void handle_property_notify(WmState *st, XEvent *ev) {
+    st->last_x_time = ev->xproperty.time;
+    Atom atom = ev->xproperty.atom;
+    Window w = ev->xproperty.window;
+
+    if (w == st->root && atom == st->atoms.muzu_titlebar_config) {
+        wm_reload_titlebar_config(st);
+    } else if (w == st->root && atom == st->atoms.muzu_reload_settings) {
+        st->cfg.master_count = config_get_master_count();
+        int new_ws_count = config_get_workspace_count();
+        if (new_ws_count != st->num_workspaces) {
+            st->num_workspaces = new_ws_count;
+            for (Client *curr = st->clients; curr; curr = curr->next) {
+                if (curr->workspace >= st->num_workspaces) {
+                    curr->workspace = st->num_workspaces - 1;
+                    workspace_set_client_desktop(st->dpy, curr->win, curr->workspace);
+                    if (curr->workspace == st->cfg.current_workspace && curr->ws_hidden) {
+                        curr->ws_hidden = 0;
+                        if (!curr->is_minimized) {
+                            if (curr->frame != None && curr->win != None) {
+                                XMapWindow(st->dpy, curr->win);
+                            }
+                            if (client_outer_win(curr) != None) {
+                                XMapWindow(st->dpy, client_outer_win(curr));
+                            }
+                        }
+                    }
+                }
+            }
+            if (st->cfg.current_workspace >= st->num_workspaces) {
+                wm_switch_to_workspace(st, st->num_workspaces - 1);
+            } else {
+                workspace_publish_ewmh(st->dpy, st->root, st->num_workspaces, st->cfg.current_workspace);
+            }
+            wm_refresh_struts_and_workarea(st);
+        }
+        int new_alttab = config_is_alttab_enabled();
+        if (new_alttab != st->alttab_enabled) {
+            st->alttab_enabled = new_alttab;
+            wm_grab_alttab_keys(st, st->alttab_enabled);
+            if (!st->alttab_enabled && st->alttab.is_visible) {
+                XUngrabKeyboard(st->dpy, CurrentTime);
+                alttab_hide(st->dpy, &st->alttab);
+            }
+        }
+        wm_load_appearance_settings(st);
+        wm_apply_global_keyboard_layout(st, 0);
+        for (Client *curr = st->clients; curr; curr = curr->next) {
+            wm_apply_client_border(st, curr, st->cfg.border_width);
+        }
+        wm_reflow_all(st);
+    } else if (atom == st->atoms.net_wm_strut || atom == st->atoms.net_wm_strut_partial) {
+        StrutPartial sp;
+        if (strut_read_window_property(st->dpy, w, &sp)) {
+            strut_list_add_or_update(&st->strut_list, w, &sp);
+        } else {
+            strut_list_remove(&st->strut_list, w);
+        }
+        wm_refresh_struts_and_workarea(st);
+        wm_reflow_all(st);
+    } else {
+        Client *c = client_find_by_any(st->clients, w);
+        if (c) {
+            if (atom == XA_WM_NAME || atom == st->atoms.net_wm_name) {
+                client_get_title(st->dpy, c->win, c->title, sizeof(c->title));
+                if (c->frame != None && !c->is_fullscreen) {
+                    titlebar_draw(st->dpy, c, &st->tb_cfg);
+                }
+            } else if (atom == XA_WM_NORMAL_HINTS) {
+                c->can_fullscreen = client_supports_fullscreen(st->dpy, c->win);
+                if (c->frame != None && !c->is_fullscreen) {
+                    titlebar_draw(st->dpy, c, &st->tb_cfg);
+                }
+            } else if (w == c->win &&
+                       (atom == st->atoms.motif_wm_hints || atom == st->atoms.gtk_frame_extents)) {
+                int new_csd = client_is_csd(st->dpy, c->win);
+                if (new_csd != c->is_csd) {
+                    c->is_csd = new_csd;
+                    if (c->is_csd && c->frame != None) {
+                        wm_client_detach_frame(st, c, 1);
+                        wm_reflow_all(st);
+                        wm_publish_titlebar_state(st);
+                    } else if (!c->is_csd && c->frame == None &&
+                               titlebar_should_frame_client(&st->tb_cfg, c)) {
+                        wm_client_attach_frame(st, c);
+                        wm_reflow_all(st);
+                        wm_publish_titlebar_state(st);
+                    }
+                }
+            }
+        }
+    }
+}
+
+static void show_desktop_menu_at(WmState *st, int x_root, int y_root, int dismiss_on_fail) {
+    int m = monitor_find_for_point(st->monitors, st->monitor_count, x_root, y_root);
+    int mx_end = (st->monitor_count > 0) ? (st->monitors[m].x + st->monitors[m].width) : st->total_screen_w;
+    int my_end = (st->monitor_count > 0) ? (st->monitors[m].y + st->monitors[m].height) : st->total_screen_h;
+    menu_show(st->dpy, &st->desktop_menu, x_root, y_root, mx_end, my_end);
+    if (XGrabPointer(st->dpy, st->root, True, ButtonPressMask | PointerMotionMask,
+                     GrabModeAsync, GrabModeAsync, None, None, CurrentTime) != GrabSuccess) {
+        if (dismiss_on_fail) {
+            wm_dismiss_desktop_menu(st);
+        } else {
+            menu_hide(st->dpy, &st->desktop_menu);
+        }
+    }
+}
+
+static void handle_button_press(WmState *st, XEvent *ev) {
+    st->last_x_time = ev->xbutton.time;
+    if (st->alttab.is_visible) {
+        XUngrabKeyboard(st->dpy, CurrentTime);
+        alttab_hide(st->dpy, &st->alttab);
+    }
+
+    if (st->desktop_menu.is_visible) {
+        if (ev->xbutton.window == st->desktop_menu.win) {
+            menu_handle_click(st->dpy, &st->desktop_menu, ev->xbutton.button, ev->xbutton.x, ev->xbutton.y);
+            wm_dismiss_desktop_menu(st);
+        } else {
+            wm_dismiss_desktop_menu(st);
+            if (ev->xbutton.button == Button3 && st->desktop_menu_enabled) {
+                show_desktop_menu_at(st, ev->xbutton.x_root, ev->xbutton.y_root, 1);
+            }
+        }
+        return;
+    }
+
+    if (ev->xbutton.window == st->root && ev->xbutton.button == Button3) {
+        if (st->desktop_menu_enabled) {
+            show_desktop_menu_at(st, ev->xbutton.x_root, ev->xbutton.y_root, 0);
+        }
+        return;
+    }
+
+    Client *c = client_find_by_any(st->clients, ev->xbutton.window);
+    if (!c) return;
+
+    wm_set_focused_client(st, c);
+    wm_raise_client_with_transients(st, c);
+
+    if (c->frame != None && ev->xbutton.window == c->frame) {
+        if ((ev->xbutton.state & Mod4Mask) && ewmh_can_drag_client(c)) {
+            if (ev->xbutton.button == Button1) {
+                wm_start_client_drag(st, c, 0, WM_MOVERESIZE_MOVE,
+                                     ev->xbutton.x_root, ev->xbutton.y_root);
+            } else if (ev->xbutton.button == Button3 && c->can_fullscreen) {
+                wm_start_client_drag(st, c, 1, WM_MOVERESIZE_SIZE_BOTTOMRIGHT,
+                                     ev->xbutton.x_root, ev->xbutton.y_root);
+            }
+        } else if (ev->xbutton.button == Button1 && !c->is_fullscreen &&
+                   ev->xbutton.subwindow == None) {
+            TitlebarAction act = titlebar_hit_test(&st->tb_cfg, ev->xbutton.x, ev->xbutton.y,
+                                                   c->width, c);
+            if (act == TITLEBAR_CLICK_CLOSE) {
+                client_close(st->dpy, c->win);
+            } else if (act == TITLEBAR_CLICK_MAXIMIZE) {
+                wm_toggle_maximize_client(st, c);
+            } else if (act == TITLEBAR_CLICK_MINIMIZE) {
+                wm_minimize_client(st, c);
+            } else if (act == TITLEBAR_CLICK_DRAG) {
+                int is_dbl = (ev->xbutton.time != CurrentTime &&
+                              st->tb_last_click_win == c->frame &&
+                              (unsigned long)((uint32_t)ev->xbutton.time - (uint32_t)st->tb_last_click_time) <= TITLEBAR_DBLCLICK_MS);
+                if (is_dbl && c->can_fullscreen) {
+                    st->tb_last_click_win = None;
+                    wm_toggle_maximize_client(st, c);
+                } else {
+                    st->tb_last_click_win = c->frame;
+                    st->tb_last_click_time = ev->xbutton.time;
+                    wm_start_client_drag(st, c, 0, WM_MOVERESIZE_MOVE,
+                                         ev->xbutton.x_root, ev->xbutton.y_root);
+                }
+            }
+        }
+    } else if (ev->xbutton.window == c->win) {
+        if ((ev->xbutton.state & Mod4Mask) && ewmh_can_drag_client(c)) {
+            if (ev->xbutton.button == Button1) {
+                wm_start_client_drag(st, c, 0, WM_MOVERESIZE_MOVE,
+                                     ev->xbutton.x_root, ev->xbutton.y_root);
+            } else if (ev->xbutton.button == Button3 && c->can_fullscreen) {
+                wm_start_client_drag(st, c, 1, WM_MOVERESIZE_SIZE_BOTTOMRIGHT,
+                                     ev->xbutton.x_root, ev->xbutton.y_root);
+            }
+        } else {
+            XAllowEvents(st->dpy, ReplayPointer, ev->xbutton.time);
+        }
+    }
+}
+
+static void handle_leave_notify(WmState *st, XEvent *ev) {
+    st->last_x_time = ev->xcrossing.time;
+    Client *c = client_find_by_any(st->clients, ev->xcrossing.window);
+    if (c && c->frame != None && ev->xcrossing.window == c->frame &&
+        c->titlebar_hover_btn != -1) {
+        c->titlebar_hover_btn = -1;
+        if (!c->is_fullscreen) {
+            titlebar_draw(st->dpy, c, &st->tb_cfg);
+        }
+    }
+}
+
+static void handle_enter_notify(WmState *st, XEvent *ev) {
+    st->last_x_time = ev->xcrossing.time;
+    Client *c = client_find_by_any(st->clients, ev->xcrossing.window);
+    if (wm_should_focus_on_enter(st->focus_follows_mouse_enabled,
+                                 ev->xcrossing.mode,
+                                 ev->xcrossing.detail,
+                                 st->drag.client != NULL,
+                                 st->desktop_menu.is_visible,
+                                 st->alttab.is_visible,
+                                 c,
+                                 st->cfg.current_workspace)) {
+        wm_set_focused_client(st, c);
+    }
+}
+
+static void handle_motion_notify(WmState *st, XEvent *ev) {
+    st->last_x_time = ev->xmotion.time;
+    if (st->desktop_menu.is_visible) {
+        if (ev->xmotion.window == st->desktop_menu.win) {
+            menu_handle_motion(st->dpy, &st->desktop_menu, ev->xmotion.x, ev->xmotion.y);
+        } else if (st->desktop_menu.hover_idx != -1) {
+            st->desktop_menu.hover_idx = -1;
+            menu_render(st->dpy, &st->desktop_menu);
+        }
+        return;
+    }
+
+    if (st->drag.client) {
+        int dx = ev->xmotion.x_root - st->drag.start_x;
+        int dy = ev->xmotion.y_root - st->drag.start_y;
+        if (st->drag.is_resize) {
+            if (wm_drag_prepare_resize(st->drag.client)) {
+                ewmh_sync_client_state_ex(st->dpy, st->drag.client->win, st->drag.client->is_fullscreen,
+                                          st->drag.client->is_maximized, st->drag.client->is_minimized,
+                                          st->drag.client->is_focused);
+                wm_reflow_all(st);
+            }
+            int min_h = 60 + ((st->drag.client->frame != None) ? st->drag.client->titlebar_height : 0);
+            int nx = st->drag.client->x, ny = st->drag.client->y;
+            int nw = st->drag.client->width, nh = st->drag.client->height;
+            wm_compute_resize_rect(st->drag.orig_x, st->drag.orig_y, st->drag.orig_w, st->drag.orig_h,
+                                   dx, dy, st->drag.resize_dir, 100, min_h,
+                                   &nx, &ny, &nw, &nh);
+            st->drag.client->x = nx;
+            st->drag.client->y = ny;
+            st->drag.client->width = nw;
+            st->drag.client->height = nh;
+            wm_client_sync_geometry(st, st->drag.client);
+            if (st->drag.client->frame != None) {
+                wm_send_synthetic_configure_notify(st, st->drag.client);
+            }
+        } else if (abs(dx) > 4 || abs(dy) > 4) {
+            if (ewmh_begin_move_clears_maximized(st->drag.client)) {
+                ewmh_sync_client_state_ex(st->dpy, st->drag.client->win, st->drag.client->is_fullscreen,
+                                          st->drag.client->is_maximized, st->drag.client->is_minimized,
+                                          st->drag.client->is_focused);
+            }
+            if (st->drag.client->mode == CLIENT_TILED) {
+                st->drag.client->mode = CLIENT_FLOATING;
+                st->drag.client->snap_state = SNAP_NONE;
+                wm_reflow_all(st);
+            }
+            st->drag.client->x = st->drag.orig_x + dx;
+            st->drag.client->y = st->drag.orig_y + dy;
+            XMoveWindow(st->dpy, client_outer_win(st->drag.client),
+                        st->drag.client->x, st->drag.client->y);
+            if (st->drag.client->frame != None) {
+                wm_send_synthetic_configure_notify(st, st->drag.client);
+            }
+
+            if (st->drag.client->can_fullscreen) {
+                int m = monitor_find_for_point(st->monitors, st->monitor_count,
+                                               ev->xmotion.x_root, ev->xmotion.y_root);
+                Monitor mon = (st->monitor_count > 0) ? st->monitors[m]
+                    : (Monitor){ 0, 0, st->total_screen_w, st->total_screen_h,
+                                 st->cfg.left_inset, st->cfg.right_inset,
+                                 st->cfg.top_inset, st->cfg.bottom_inset, 1 };
+                SnapState snap = snap_preview_detect_zone_in_monitor(
+                    ev->xmotion.x_root, ev->xmotion.y_root,
+                    mon.x, mon.y, mon.width, mon.height,
+                    mon.top_inset, SNAP_THRESHOLD);
+                snap_preview_update_in_monitor(
+                    st->dpy, &st->snap_preview, snap,
+                    mon.x, mon.y, mon.width, mon.height,
+                    mon.left_inset, mon.right_inset, mon.top_inset, mon.bottom_inset);
+            } else {
+                snap_preview_hide(st->dpy, &st->snap_preview);
+            }
+        }
+    } else {
+        Client *hc = client_find_by_any(st->clients, ev->xmotion.window);
+        if (hc && hc->frame != None && ev->xmotion.window == hc->frame &&
+            !hc->is_fullscreen && ev->xmotion.subwindow == None) {
+            int hidx = titlebar_button_index_at(&st->tb_cfg, ev->xmotion.x, ev->xmotion.y, hc->width);
+            if (hidx != hc->titlebar_hover_btn) {
+                hc->titlebar_hover_btn = hidx;
+                titlebar_draw(st->dpy, hc, &st->tb_cfg);
+            }
+        }
+    }
+}
+
+static void handle_button_release(WmState *st, XEvent *ev) {
+    st->last_x_time = ev->xbutton.time;
+    if (st->desktop_menu.is_visible) return;
+    if (!st->drag.client) return;
+
+    XUngrabPointer(st->dpy, CurrentTime);
+    if (st->drag.is_resize) {
+        st->drag.is_resize = 0;
+    } else {
+        SnapState snap = st->snap_preview.current_snap;
+        snap_preview_hide(st->dpy, &st->snap_preview);
+
+        if (st->drag.client->can_fullscreen) {
+            int m = monitor_find_for_point(st->monitors, st->monitor_count,
+                                           ev->xbutton.x_root, ev->xbutton.y_root);
+            if (snap == SNAP_TOP) {
+                wm_toggle_maximize_client(st, st->drag.client);
+            } else if (snap == SNAP_LEFT || snap == SNAP_RIGHT) {
+                if (st->monitor_count > 0) {
+                    st->drag.client->x = st->monitors[m].x + st->monitors[m].left_inset;
+                    st->drag.client->y = st->monitors[m].y + st->monitors[m].top_inset;
+                    st->drag.client->width = 100;
+                    st->drag.client->height = 100;
+                }
+                st->drag.client->mode = CLIENT_TILED;
+                st->drag.client->snap_state = snap;
+                wm_reflow_all(st);
+            }
+        }
+    }
+    st->drag.client = NULL;
+    st->drag.is_resize = 0;
+}
+
+static void handle_expose(WmState *st, XEvent *ev) {
+    if (st->alttab.is_visible && ev->xexpose.window == st->alttab.win) {
+        alttab_render(st->dpy, &st->alttab);
+        return;
+    }
+    if (st->desktop_menu.is_visible && ev->xexpose.window == st->desktop_menu.win) {
+        menu_render(st->dpy, &st->desktop_menu);
+        return;
+    }
+    Client *ec = client_find_by_any(st->clients, ev->xexpose.window);
+    if (ec && ec->frame != None && ev->xexpose.window == ec->frame && !ec->is_fullscreen) {
+        titlebar_draw(st->dpy, ec, &st->tb_cfg);
+    }
+}
+
+static void handle_client_message(WmState *st, XEvent *ev) {
+    XClientMessageEvent *cm = &ev->xclient;
+    if (cm->message_type == st->atoms.net_active) {
+        Client *c = client_find_by_any(st->clients, cm->window);
+        if (c) wm_activate_client(st, c);
+    } else if (cm->message_type == st->atoms.net_wm_state) {
+        Client *c = client_find_by_any(st->clients, cm->window);
+        if (!c) return;
+        EwmhStateFlags flags = ewmh_parse_state_atoms(
+            (Atom)cm->data.l[1], (Atom)cm->data.l[2],
+            st->atoms.net_wm_state_fullscreen, st->atoms.net_wm_state_max_horz,
+            st->atoms.net_wm_state_max_vert, st->atoms.net_wm_state_hidden);
+        long action = cm->data.l[0];
+        if (flags.has_fullscreen) {
+            int want = ewmh_resolve_state_action(action, c->is_fullscreen);
+            if (want != c->is_fullscreen) {
+                wm_apply_fullscreen_client(st, c, want);
+                c = client_find_by_any(st->clients, cm->window);
+                if (!c) return;
+            }
+        }
+        if ((flags.has_max_horz || flags.has_max_vert) &&
+            c->can_fullscreen && !c->is_fullscreen) {
+            int want = ewmh_resolve_state_action(action, c->is_maximized);
+            if (want != c->is_maximized) {
+                wm_toggle_maximize_client(st, c);
+            }
+        }
+        if (flags.has_hidden) {
+            int want = ewmh_resolve_state_action(action, c->is_minimized);
+            if (want != c->is_minimized) {
+                if (want) wm_minimize_client(st, c);
+                else wm_activate_client(st, c);
+            }
+        }
+    } else if (cm->message_type == st->atoms.wm_change_state) {
+        Client *c = client_find_by_any(st->clients, cm->window);
+        if (c) {
+            long state_req = cm->data.l[0];
+            if (state_req == IconicState && !c->is_minimized) {
+                wm_minimize_client(st, c);
+            } else if (state_req == NormalState && c->is_minimized) {
+                wm_activate_client(st, c);
+            }
+        }
+    } else if (cm->message_type == st->atoms.net_wm_moveresize) {
+        Client *c = client_find_by_any(st->clients, cm->window);
+        if (!c) return;
+        int dir = (int)cm->data.l[2];
+        if (dir == WM_MOVERESIZE_CANCEL) {
+            if (wm_drag_should_cancel(&st->drag, c)) {
+                wm_cancel_active_drag(st);
+            }
+        } else if (ewmh_can_drag_client(c)) {
+            int sx = (int)cm->data.l[0];
+            int sy = (int)cm->data.l[1];
+            if (sx == 0 && sy == 0) {
+                Window qrr = None, qcr = None;
+                int qwx = 0, qwy = 0;
+                unsigned int qmask = 0;
+                XQueryPointer(st->dpy, st->root, &qrr, &qcr, &sx, &sy, &qwx, &qwy, &qmask);
+            }
+            if (dir == WM_MOVERESIZE_MOVE) {
+                wm_set_focused_client(st, c);
+                wm_raise_client_with_transients(st, c);
+                wm_start_client_drag(st, c, 0, WM_MOVERESIZE_MOVE, sx, sy);
+            } else if (dir >= WM_MOVERESIZE_SIZE_TOPLEFT &&
+                       dir <= WM_MOVERESIZE_SIZE_LEFT && c->can_fullscreen) {
+                wm_set_focused_client(st, c);
+                wm_raise_client_with_transients(st, c);
+                wm_start_client_drag(st, c, 1, dir, sx, sy);
+            }
+        }
+    } else if (cm->message_type == st->atoms.net_close_window) {
+        Client *c = client_find_by_any(st->clients, cm->window);
+        if (c) client_close(st->dpy, c->win);
+    } else if (cm->message_type == st->atoms.net_cur_desktop) {
+        int target_ws = ewmh_parse_desktop_index(cm->data.l[0], st->num_workspaces);
+        if (target_ws >= 0) wm_switch_to_workspace(st, target_ws);
+    } else if (cm->message_type == st->atoms.net_wm_desktop) {
+        int target_ws = ewmh_parse_desktop_index(cm->data.l[0], st->num_workspaces);
+        if (target_ws >= 0) {
+            Client *c = client_find_by_any(st->clients, cm->window);
+            if (c) wm_move_client_to_workspace(st, c, target_ws);
+        }
+    }
+}
+
+static void handle_randr_event(WmState *st, XEvent *ev) {
+    XRRUpdateConfiguration(ev);
+    st->total_screen_w = DisplayWidth(st->dpy, st->screen);
+    st->total_screen_h = DisplayHeight(st->dpy, st->screen);
+    st->monitor_count = monitors_query_xrandr(st->dpy, st->root, st->monitors, MAX_MONITORS);
+    wm_refresh_struts_and_workarea(st);
+    wm_reflow_all(st);
+}
+
+void wm_handle_event(WmState *st, XEvent *ev) {
+    if (!st || !ev) return;
+    switch (ev->type) {
+        case KeyPress:         handle_key_press(st, ev); break;
+        case KeyRelease:       handle_key_release(st, ev); break;
+        case MapRequest:       handle_map_request(st, ev); break;
+        case ConfigureRequest: handle_configure_request(st, ev); break;
+        case DestroyNotify:
+        case UnmapNotify:      handle_unmap_or_destroy(st, ev); break;
+        case PropertyNotify:   handle_property_notify(st, ev); break;
+        case ButtonPress:      handle_button_press(st, ev); break;
+        case LeaveNotify:      handle_leave_notify(st, ev); break;
+        case EnterNotify:      handle_enter_notify(st, ev); break;
+        case MotionNotify:     handle_motion_notify(st, ev); break;
+        case ButtonRelease:    handle_button_release(st, ev); break;
+        case Expose:           handle_expose(st, ev); break;
+        case ClientMessage:    handle_client_message(st, ev); break;
+        default:
+            if (st->has_xrandr && ev->type == st->rr_event_base + RRScreenChangeNotify) {
+                handle_randr_event(st, ev);
+            }
+            break;
+    }
+}

@@ -25,7 +25,7 @@ trap cleanup EXIT INT TERM
 
 CFLAGS=$(pkg-config --cflags cairo x11 xext xcursor xrandr fontconfig)
 LIBS="$(pkg-config --libs cairo x11 xext xcursor xrandr fontconfig) -lm"
-SRCS="src/wm.c src/titlebar.c src/client_props.c src/ewmh.c src/monitors.c src/workspace.c src/config_rules.c src/struts.c src/snap_preview.c src/menu.c src/alttab.c src/main.c"
+SRCS="src/wm.c src/atoms.c src/titlebar.c src/client_props.c src/ewmh.c src/monitors.c src/workspace.c src/config_rules.c src/struts.c src/snap_preview.c src/menu.c src/alttab.c src/frame.c src/actions.c src/events.c src/main.c"
 
 echo "Building ASan+UBSan muzuwm in $TMP_DIR..."
 gcc -Wall -Wextra -pedantic -std=c11 -O1 -g -fsanitize=address,undefined -Iinclude \

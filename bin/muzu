@@ -9,7 +9,7 @@ import shutil
 import subprocess
 import sys
 
-BASE_VERSION = "5.2.445720"
+BASE_VERSION = "0.4.0"
 CONFIG_DIR = os.path.expanduser("~/.config/muzuwm")
 CACHE_DIR = os.path.expanduser("~/.cache/muzuwm")
 STATE_FILE = os.path.join(CONFIG_DIR, "update_state.json")
