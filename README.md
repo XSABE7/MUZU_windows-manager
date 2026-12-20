@@ -2,7 +2,9 @@
 
 Lightweight, floating-by-default X11 Window Manager written in C11 (`Xlib`, `Xext`, `Xcursor`, `Xrandr`, `Cairo`).
 
-MUZUwm focuses strictly on core window management, EWMH/ICCCM compliance, multi-monitor snapping, multi-workspace support, and external shell/panel interoperability (`_NET_WM_STRUT_PARTIAL`, `_NET_WORKAREA`, `_NET_CLIENT_LIST`, `_NET_CLIENT_LIST_STACKING`). Desktop panels, app launchers, docks, and compositors are intentionally kept out of the WM core — optional GPU window animations are provided via an external `picom` config (`config/picom.conf`) while keeping Fluid LDE UI/notification animations decoupled.
+MUZUwm focuses strictly on core window management, EWMH/ICCCM compliance, multi-monitor snapping, multi-workspace support, and external shell/panel interoperability (`_NET_WM_STRUT_PARTIAL`, `_NET_WORKAREA`, `_NET_CLIENT_LIST`, `_NET_CLIENT_LIST_STACKING`). Desktop panels, app launchers, docks, and compositors are intentionally kept out of the WM core — optional GPU window animations are provided via an external `picom` config (`config/picom.conf`) while keeping UI/notification animations decoupled.
+
+A full desktop environment is planned to layer on top of MUZUwm in the future: **Fluid LDE — Fast, Lean, Unique, IDeal Light Desktop Environment**.
 
 See [Changelog.md](Changelog.md) for release notes and readiness status, and [doc-for-dev/](doc-for-dev/) for maintainer rules and guidelines (TH / EN).
 
@@ -18,9 +20,9 @@ See [Changelog.md](Changelog.md) for release notes and readiness status, and [do
 - **ICCCM Resize Limits & Workarea Clamping:** Honors application `WM_NORMAL_HINTS` (`PMinSize`, `PMaxSize`, `PBaseSize`, `PResizeInc`) when specified, falls back to configurable `min_window_width` / `min_window_height` (default `100x100`) when `PMinSize` is omitted, and clamps interactive resizing and `ConfigureRequest` inside all four edges of the active monitor workarea.
 - **Optional `picom` v12.5+ Compositor & `_MUZU_WS_SLIDE`:** Ships a minimal v12.5+/v13-compatible `config/picom.conf` (fade-only app animations + horizontal `_MUZU_WS_SLIDE` workspace slide illusion, excluding Fluid LDE/panels/menus/notifications from `picom` animations). `muzu-session` launches `picom` optionally when installed (`enable_compositor = 1 | 0`, or `MUZU_ENABLE_COMPOSITOR=0` env override).
 - **Built-in Clean Log Out:** Exit cleanly back to the display manager without killing Xorg via the desktop right-click menu (`Log Out`) or **`Super + Shift + e`** (`logout` / `exit` / `quit` shortcut action).
-- **On-Demand External SSD Titlebar Protocol (`PXMZshell`):** Borderless by default (`enabled=0`); an external desktop shell (`PXMZshell` or `xprop`) can live-toggle Server-Side Decoration titlebars, colors, typography, height, and declarative window buttons (`none`, `circle`, `symbol`, `text`) via the X11 root property `_MUZU_TITLEBAR_CONFIG` while automatically skipping CSD and fullscreen windows.
+- **On-Demand External SSD Titlebar Protocol:** Borderless by default (`enabled=0`); an external desktop environment/shell (such as **Fluid LDE** or `xprop`) can live-toggle Server-Side Decoration titlebars, colors, typography, height, and declarative window buttons (`none`, `circle`, `symbol`, `text`) via the X11 root property `_MUZU_TITLEBAR_CONFIG` while automatically skipping CSD and fullscreen windows.
 - **Optional `Alt+Tab` / `Alt+\`` Switcher:** Built-in Cairo window switcher (including intra-app switching with `Alt+\``), toggleable via `enable_alttab = 1 | 0` in config.
-- **Toggleable Desktop Context Menu:** Right-clicking empty desktop space opens quick actions (`Terminal`, `Internet`, `Settings`). Can be disabled (`enable_desktop_menu = 0`) when using `mzshell` or another desktop shell.
+- **Toggleable Desktop Context Menu:** Right-clicking empty desktop space opens quick actions (`Terminal`, `Internet`, `Settings`, `Log Out`). Can be disabled (`enable_desktop_menu = 0`) when using **Fluid LDE** or another desktop shell.
 - **Terminal Settings, Updater & Unified `muzu` CLI:** Pure-black terminal TUI utilities (`muzuwm-settings` / `muzu-s`, `muzuwm-updater`) and unified `muzu` CLI (`muzu -u`, `muzu -c`, `muzu -s`, `muzu -v`, `muzu --uninstall`) supporting updates from GitHub `Stable` and `unstable`.
 - **Configurable Rules & Shortcuts:** Per-class `fullscreen_allowlist`, startup `auto_allowlist`, `shortcuts.conf`, and `muzuwm.conf` / `settings.conf`.
 
@@ -77,9 +79,9 @@ MUZUwm checks `~/.config/muzuwm/settings.conf`, `~/.config/muzuwm/muzuwm.conf`, 
 - `~/.config/muzuwm/fullscreen_allowlist` — Window classes/titles to maximize automatically on map.
 - `~/.config/muzuwm/auto_allowlist` — Commands to run at WM startup.
 
-### `PXMZshell` / External Titlebar Protocol
+### External Titlebar Protocol
 
-MUZUwm runs **borderless by default** (`enabled=0`). External shells such as `PXMZshell` can live-toggle and style SSD titlebars by setting the newline-delimited `UTF8_STRING` root property `_MUZU_TITLEBAR_CONFIG` (advertised in `_NET_SUPPORTED`, max 8192 bytes). Client-Side Decorated windows (`_GTK_FRAME_EXTENTS` or Motif `decorations=0`), docks, splashes, and fullscreen windows are skipped automatically, and no window buttons are drawn unless explicitly declared in `buttons`.
+MUZUwm runs **borderless by default** (`enabled=0`). External desktop environments and shells (such as **Fluid LDE**) can live-toggle and style SSD titlebars by setting the newline-delimited `UTF8_STRING` root property `_MUZU_TITLEBAR_CONFIG` (advertised in `_NET_SUPPORTED`, max 8192 bytes). Client-Side Decorated windows (`_GTK_FRAME_EXTENTS` or Motif `decorations=0`), docks, splashes, and fullscreen windows are skipped automatically, and no window buttons are drawn unless explicitly declared in `buttons`.
 
 Enable and theme titlebars live with `xprop`:
 
