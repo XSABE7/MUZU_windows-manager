@@ -283,10 +283,18 @@ static void handle_unmap_or_destroy(WmState *st, XEvent *ev) {
         if (c->frame != None && w == c->frame) {
             return;
         }
-        if (ev->type == UnmapNotify &&
-            (c->is_minimized || c->ws_hidden ||
-             (!c->is_sticky && c->workspace != st->cfg.current_workspace))) {
-            return;
+        if (ev->type == UnmapNotify) {
+            if (!ev->xunmap.send_event && ev->xunmap.event != c->win) {
+                return;
+            }
+            if (!ev->xunmap.send_event && c->ignore_unmap > 0) {
+                c->ignore_unmap--;
+                return;
+            }
+            if (c->is_minimized || c->ws_hidden ||
+                (!c->is_sticky && c->workspace != st->cfg.current_workspace)) {
+                return;
+            }
         }
         wm_client_teardown(st, c->win);
         if (st->alttab.is_visible) {
@@ -451,9 +459,13 @@ static void handle_property_notify(WmState *st, XEvent *ev) {
             } else if (w == c->win && atom == XA_WM_HINTS) {
                 int urgent = ewmh_window_has_urgency_hint(st->dpy, c->win);
                 int want = ewmh_should_mark_attention(c, urgent);
-                if (want != (int)c->demands_attention) {
-                    c->demands_attention = (unsigned int)want;
-                    ewmh_sync_client_state_all(st->dpy, c);
+                if (want != (int)c->is_urgent) {
+                    int prev_eff = (c->demands_attention || c->is_urgent);
+                    c->is_urgent = (unsigned int)want;
+                    int next_eff = (c->demands_attention || c->is_urgent);
+                    if (prev_eff != next_eff) {
+                        ewmh_sync_client_state_all(st->dpy, c);
+                    }
                 }
             } else if (w == c->win &&
                        (atom == st->atoms.motif_wm_hints || atom == st->atoms.gtk_frame_extents)) {
@@ -809,7 +821,10 @@ static void handle_client_message(WmState *st, XEvent *ev) {
                     c->ws_hidden = 1;
                     if (!c->is_minimized) {
                         Window outer = client_outer_win(c);
-                        if (outer != None) XUnmapWindow(st->dpy, outer);
+                        if (outer != None) {
+                            if (c->frame == None) c->ignore_unmap++;
+                            XUnmapWindow(st->dpy, outer);
+                        }
                     }
                     if (c->is_focused) {
                         Client *next_focus = NULL;
@@ -828,10 +843,17 @@ static void handle_client_message(WmState *st, XEvent *ev) {
             }
         }
         if (ext.has_demands_attention) {
-            int raw_want = ewmh_resolve_state_action(action, c->demands_attention);
+            int cur_eff = (c->demands_attention || c->is_urgent);
+            int raw_want = ewmh_resolve_state_action(action, cur_eff);
             int want = ewmh_should_mark_attention(c, raw_want);
-            if (want != (int)c->demands_attention) {
-                c->demands_attention = (unsigned int)want;
+            if (!want) {
+                if (cur_eff) {
+                    c->demands_attention = 0;
+                    c->is_urgent = 0;
+                    state_changed = 1;
+                }
+            } else if (!c->demands_attention) {
+                c->demands_attention = 1;
                 state_changed = 1;
             }
         }
@@ -900,10 +922,31 @@ static void handle_client_message(WmState *st, XEvent *ev) {
         int target_ws = ewmh_parse_desktop_index(cm->data.l[0], st->num_workspaces);
         if (target_ws >= 0) wm_switch_to_workspace(st, target_ws);
     } else if (cm->message_type == st->atoms.net_wm_desktop) {
-        int target_ws = ewmh_parse_desktop_index(cm->data.l[0], st->num_workspaces);
-        if (target_ws >= 0) {
-            Client *c = client_find_by_any(st->clients, cm->window);
-            if (c) wm_move_client_to_workspace(st, c, target_ws);
+        Client *c = client_find_by_any(st->clients, cm->window);
+        if (!c) return;
+        if (ewmh_is_sticky_desktop_value(cm->data.l[0])) {
+            if (!c->is_sticky) {
+                c->is_sticky = 1;
+                workspace_set_client_sticky(st->dpy, c->win, 1, c->workspace);
+                workspace_set_slide_hint(st->dpy, client_outer_win(c), NULL);
+                if (c->ws_hidden) {
+                    c->ws_hidden = 0;
+                    if (!c->is_minimized) {
+                        if (c->frame != None && c->win != None) {
+                            XMapWindow(st->dpy, c->win);
+                        }
+                        Window outer = client_outer_win(c);
+                        if (outer != None) XMapWindow(st->dpy, outer);
+                        wm_restack_layers(st);
+                    }
+                }
+                ewmh_sync_client_state_all(st->dpy, c);
+            }
+        } else {
+            int target_ws = ewmh_parse_desktop_index(cm->data.l[0], st->num_workspaces);
+            if (target_ws >= 0) {
+                wm_move_client_to_workspace(st, c, target_ws);
+            }
         }
     }
 }

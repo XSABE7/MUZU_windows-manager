@@ -37,7 +37,13 @@ done
 
 if [ "$ENABLE_COMP" = "1" ] && command -v picom >/dev/null 2>&1; then
     _uid=$(id -u)
-    if ! pgrep -u "$_uid" -x picom >/dev/null 2>&1 && ! pgrep -u "$_uid" -x picom.bin >/dev/null 2>&1; then
+    _running=0
+    if command -v pgrep >/dev/null 2>&1; then
+        if pgrep -u "$_uid" -x picom >/dev/null 2>&1 || pgrep -u "$_uid" -x picom.bin >/dev/null 2>&1; then
+            _running=1
+        fi
+    fi
+    if [ "$_running" = "0" ]; then
         PICOM_CONF=""
         if [ -r "${HOME}/.config/muzuwm/picom.conf" ]; then
             PICOM_CONF="${HOME}/.config/muzuwm/picom.conf"

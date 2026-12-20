@@ -7,6 +7,7 @@
 #include "frame.h"
 #include "actions.h"
 #include "ewmh.h"
+#include "workspace.h"
 
 void wm_apply_client_border(WmState *st, const Client *c, int bw) {
     if (!st || !st->dpy || !c || c->win == None) return;
@@ -235,6 +236,7 @@ void wm_client_detach_frame(WmState *st, Client *c, int restore_floating_height)
 
     wm_apply_client_border(st, c, st->current_border_width);
     ewmh_set_frame_extents(d, c->win, 0, 0, 0, 0);
+    workspace_set_slide_hint(d, c->win, NULL);
     wm_send_synthetic_configure_notify(st, c);
 }
 

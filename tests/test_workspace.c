@@ -105,6 +105,15 @@ int main(void) {
     assert(cs->workspace == 2);
     assert(cs->ws_hidden == 0);
 
+    // Moving a non-sticky client away must skip minimized clients for next_focus
+    cfg.current_workspace = 0;
+    c1->workspace = 0; c1->is_minimized = 0; c1->ws_hidden = 0;
+    c2->workspace = 0; c2->is_minimized = 1; c2->ws_hidden = 0;
+    cs->is_sticky = 0; cs->workspace = 1; cs->ws_hidden = 1;
+    next_focus = c2;
+    assert(workspace_move_client(NULL, c1, head, &cfg, 2, 4, &next_focus) == 1);
+    assert(next_focus == NULL);
+
     workspace_set_client_sticky(NULL, None, 1, 0);
     workspace_set_client_sticky(NULL, None, 0, 2);
 

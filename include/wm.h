@@ -70,8 +70,10 @@ typedef struct Client {
     unsigned int is_below : 1;
     unsigned int is_sticky : 1;
     unsigned int demands_attention : 1;
+    unsigned int is_urgent : 1;
     unsigned int skip_taskbar : 1;
     unsigned int skip_pager : 1;
+    unsigned int ignore_unmap;
     char title[128];
 } Client;
 

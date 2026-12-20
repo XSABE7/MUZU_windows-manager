@@ -93,6 +93,9 @@ static void map_client_windows(Display *dpy, Client *c) {
 static void unmap_client_windows(Display *dpy, Client *c) {
     Window target = client_outer_win(c);
     if (!dpy || target == None) return;
+    if (c->frame == None) {
+        c->ignore_unmap++;
+    }
     XUnmapWindow(dpy, target);
 }
 

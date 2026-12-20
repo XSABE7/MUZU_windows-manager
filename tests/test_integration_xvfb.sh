@@ -1037,6 +1037,42 @@ int main(void) {
     wait_sync(dpy);
     assert(!prop_has_atom(dpy, w_a, a_state, a_attn));
 
+    /* Unrelated WM_HINTS update without XUrgencyHint must NOT clear EWMH DEMANDS_ATTENTION */
+    send_cm(dpy, root, w_b, a_active, 2, 0, 0);
+    wait_sync(dpy);
+    send_cm(dpy, root, w_a, a_state, 1, (long)a_attn, 0);
+    wait_sync(dpy);
+    assert(prop_has_atom(dpy, w_a, a_state, a_attn));
+    hints.flags = InputHint;
+    hints.input = True;
+    XSetWMHints(dpy, w_a, &hints);
+    wait_sync(dpy);
+    assert(prop_has_atom(dpy, w_a, a_state, a_attn));
+    send_cm(dpy, root, w_a, a_active, 2, 0, 0);
+    wait_sync(dpy);
+    assert(!prop_has_atom(dpy, w_a, a_state, a_attn));
+
+    /* _NET_WM_DESKTOP = 0xFFFFFFFF ClientMessage marks window sticky */
+    send_cm(dpy, root, w_a, a_state, 0, (long)a_sticky, 0);
+    wait_sync(dpy);
+    send_cm(dpy, root, w_a, a_desktop, 0xFFFFFFFFL, 0, 0);
+    wait_sync(dpy);
+    assert(prop_has_atom(dpy, w_a, a_state, a_sticky));
+    assert(get_card(dpy, w_a, a_desktop, &desk) && (desk & 0xFFFFFFFFUL) == 0xFFFFFFFFUL);
+
+    /* Transient dialog spawned by sticky window on non-origin workspace inherits sticky */
+    send_cm(dpy, root, root, a_cur_desk, 1, 0, 0);
+    wait_sync(dpy);
+    Window w_sdlg = XCreateSimpleWindow(dpy, root, 110, 110, 140, 90, 0, 0, 0);
+    XSetTransientForHint(dpy, w_sdlg, w_a);
+    XMapWindow(dpy, w_sdlg);
+    wait_sync(dpy);
+    assert(prop_has_atom(dpy, w_sdlg, a_state, a_sticky));
+    assert(XGetWindowAttributes(dpy, w_sdlg, &wa) != 0 && wa.map_state == IsViewable);
+    XDestroyWindow(dpy, w_sdlg);
+    send_cm(dpy, root, root, a_cur_desk, 0, 0, 0);
+    wait_sync(dpy);
+
     /* 8. _MUZU_WS_SLIDE direction hints on workspace switch & clear on minimize */
     Atom a_ws_slide = XInternAtom(dpy, "_MUZU_WS_SLIDE", False);
     Atom a_wm_change = XInternAtom(dpy, "WM_CHANGE_STATE", False);
@@ -1078,8 +1114,12 @@ int main(void) {
         XFree(d);
     }
 
-    /* Minimizing w_a deletes _MUZU_WS_SLIDE */
+    /* Minimizing w_a deletes _MUZU_WS_SLIDE, and switching workspaces while minimized keeps it unset */
     send_cm(dpy, root, w_a, a_wm_change, IconicState, 0, 0);
+    wait_sync(dpy);
+    send_cm(dpy, root, root, a_cur_desk, 1, 0, 0);
+    wait_sync(dpy);
+    send_cm(dpy, root, root, a_cur_desk, 0, 0, 0);
     wait_sync(dpy);
     {
         Atom t; int f; unsigned long n, af; unsigned char *d = NULL;

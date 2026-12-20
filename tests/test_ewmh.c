@@ -43,7 +43,8 @@ int main(void) {
     client_add(&head, 501, CLIENT_TILED);
     Client *c = client_find(head, 501);
     assert(c->is_above == 0 && c->is_below == 0 && c->is_sticky == 0 &&
-           c->demands_attention == 0 && c->skip_taskbar == 0 && c->skip_pager == 0);
+           c->demands_attention == 0 && c->is_urgent == 0 &&
+           c->skip_taskbar == 0 && c->skip_pager == 0 && c->ignore_unmap == 0);
     c->x = 0;
     c->y = 32;
     c->width = 960;
@@ -288,6 +289,15 @@ int main(void) {
     assert(t_list[0] == &normal1);
     assert(t_list[1] == tp);
     assert(t_list[2] == tc);
+
+    // Test 12: Sticky desktop value helper handles both 32-bit 0xFFFFFFFF and LP64 sign-extended -1
+    assert(ewmh_is_sticky_desktop_value(0xFFFFFFFFL) == 1);
+    assert(ewmh_is_sticky_desktop_value(-1L) == 1);
+    assert(ewmh_is_sticky_desktop_value(0L) == 0);
+    assert(ewmh_is_sticky_desktop_value(3L) == 0);
+    assert(ewmh_is_sticky_desktop_value(0x100000000L) == 0);
+    assert(ewmh_window_has_sticky_desktop(NULL, None) == 0);
+
     client_remove(&t_head, 701);
     client_remove(&t_head, 702);
     client_remove(&t_head, 703);

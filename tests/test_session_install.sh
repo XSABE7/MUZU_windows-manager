@@ -9,7 +9,9 @@ sh -n bin/muzu-session
 bash -n bin/muzu-session
 
 echo "Testing session script handles missing optional tools without legacy warnings..."
-ERR_OUT=$(DISPLAY="" PATH="/nonexistent" /bin/sh -c "bin/muzu-session 2>&1" || true)
+EMPTY_HOME=$(mktemp -d)
+ERR_OUT=$(HOME="$EMPTY_HOME" DISPLAY="" PATH="/nonexistent" /bin/sh -c "bin/muzu-session 2>&1" || true)
+rm -rf "$EMPTY_HOME"
 ! echo "$ERR_OUT" | grep -qE "tint2|picom|rofi|plank"
 
 echo "Checking config existence..."

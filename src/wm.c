@@ -48,8 +48,10 @@ void client_add(Client **head, Window win, ClientMode mode) {
     c->is_below = 0;
     c->is_sticky = 0;
     c->demands_attention = 0;
+    c->is_urgent = 0;
     c->skip_taskbar = 0;
     c->skip_pager = 0;
+    c->ignore_unmap = 0;
     c->transient_for = None;
 
     int used_slots[16] = {0};

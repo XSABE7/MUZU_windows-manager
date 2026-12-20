@@ -62,6 +62,12 @@ void ewmh_read_initial_ext_states(Display *dpy, Client *c);
 // Check ICCCM WM_HINTS XUrgencyHint on win
 int ewmh_window_has_urgency_hint(Display *dpy, Window win);
 
+// Returns 1 if raw _NET_WM_DESKTOP value represents sticky/all-desktops (0xFFFFFFFF or LP64 -1)
+int ewmh_is_sticky_desktop_value(long raw);
+
+// Check whether win has _NET_WM_DESKTOP == 0xFFFFFFFF prior to mapping
+int ewmh_window_has_sticky_desktop(Display *dpy, Window win);
+
 // Publish _NET_WM_STATE on a client window reflecting fullscreen/maximized/hidden flags
 void ewmh_sync_client_state(Display *dpy, Window win, int is_fullscreen, int is_maximized, int is_minimized);
 

@@ -31,6 +31,7 @@ typedef struct {
     Atom net_action_desk;
     Atom wm_state;
     Atom net_active;
+    Atom net_wm_desktop;
 } EwmhAtoms;
 
 static EwmhAtoms g_ewmh_atoms;
@@ -62,6 +63,7 @@ static const EwmhAtoms *ewmh_atoms(Display *dpy) {
         g_ewmh_atoms.net_action_desk = XInternAtom(dpy, "_NET_WM_ACTION_CHANGE_DESKTOP", False);
         g_ewmh_atoms.wm_state = XInternAtom(dpy, "WM_STATE", False);
         g_ewmh_atoms.net_active = XInternAtom(dpy, "_NET_ACTIVE_WINDOW", False);
+        g_ewmh_atoms.net_wm_desktop = XInternAtom(dpy, "_NET_WM_DESKTOP", False);
     }
     return &g_ewmh_atoms;
 }
@@ -192,7 +194,7 @@ void ewmh_sync_client_state_all(Display *dpy, const Client *c) {
     if (c->is_above) atoms[count++] = at->net_wm_state_above;
     if (c->is_below && !c->is_above) atoms[count++] = at->net_wm_state_below;
     if (c->is_sticky) atoms[count++] = at->net_wm_state_sticky;
-    if (c->demands_attention) atoms[count++] = at->net_wm_state_demands_attention;
+    if (c->demands_attention || c->is_urgent) atoms[count++] = at->net_wm_state_demands_attention;
     if (c->skip_taskbar) atoms[count++] = at->net_wm_state_skip_taskbar;
     if (c->skip_pager) atoms[count++] = at->net_wm_state_skip_pager;
 
@@ -211,6 +213,30 @@ int ewmh_window_has_urgency_hint(Display *dpy, Window win) {
     int urgent = (hints->flags & XUrgencyHint) ? 1 : 0;
     XFree(hints);
     return urgent;
+}
+
+int ewmh_is_sticky_desktop_value(long raw) {
+    return (raw == 0xFFFFFFFFL || raw == -1L) ? 1 : 0;
+}
+
+int ewmh_window_has_sticky_desktop(Display *dpy, Window win) {
+    if (!dpy || win == None) return 0;
+    const EwmhAtoms *at = ewmh_atoms(dpy);
+    Atom actual_type;
+    int actual_format;
+    unsigned long nitems, bytes_after;
+    unsigned char *prop = NULL;
+    int sticky = 0;
+
+    if (XGetWindowProperty(dpy, win, at->net_wm_desktop, 0, 1L, False,
+                           XA_CARDINAL, &actual_type, &actual_format,
+                           &nitems, &bytes_after, &prop) == Success && prop) {
+        if (actual_type == XA_CARDINAL && actual_format == 32 && nitems >= 1) {
+            sticky = ewmh_is_sticky_desktop_value(((const long *)prop)[0]);
+        }
+        XFree(prop);
+    }
+    return sticky;
 }
 
 void ewmh_read_initial_ext_states(Display *dpy, Client *c) {
@@ -250,8 +276,11 @@ void ewmh_read_initial_ext_states(Display *dpy, Client *c) {
 
     ewmh_apply_layer_state(c, want_above, want_below);
 
+    if (ewmh_window_has_sticky_desktop(dpy, c->win)) {
+        c->is_sticky = 1;
+    }
     if (ewmh_window_has_urgency_hint(dpy, c->win)) {
-        c->demands_attention = (unsigned int)ewmh_should_mark_attention(c, 1);
+        c->is_urgent = (unsigned int)ewmh_should_mark_attention(c, 1);
     }
 }
 

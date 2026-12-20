@@ -257,12 +257,14 @@ void wm_set_focused_client(WmState *st, Client *c) {
     Display *d = st->dpy;
     for (Client *curr = st->clients; curr; curr = curr->next) {
         int was_focused = curr->is_focused;
-        int had_attention = curr->demands_attention;
+        int had_attention = (curr->demands_attention || curr->is_urgent);
         curr->is_focused = (curr == c);
-        if (curr == c && curr->demands_attention) {
+        if (curr == c && had_attention) {
             curr->demands_attention = 0;
+            curr->is_urgent = 0;
         }
-        if (was_focused != curr->is_focused || had_attention != curr->demands_attention) {
+        int has_attention = (curr->demands_attention || curr->is_urgent);
+        if (was_focused != curr->is_focused || had_attention != has_attention) {
             if (was_focused != curr->is_focused) {
                 wm_update_client_focus_button_grabs(d, curr);
             }
@@ -508,17 +510,16 @@ void wm_activate_client(WmState *st, Client *target_c) {
 
     if (target_c->is_minimized) {
         target_c->is_minimized = 0;
+        ewmh_set_wm_state(st->dpy, target_c->win, NormalState);
+        ewmh_sync_client_state_all(st->dpy, target_c);
         if (target_c->frame != None && target_c->win != None) {
             XMapWindow(st->dpy, target_c->win);
         }
         Window outer = client_outer_win(target_c);
         if (outer != None) {
-            if (!switched) {
-                workspace_set_slide_hint(st->dpy, outer, NULL);
-            }
+            workspace_set_slide_hint(st->dpy, outer, NULL);
             XMapWindow(st->dpy, outer);
         }
-        ewmh_set_wm_state(st->dpy, target_c->win, NormalState);
         wm_raise_client_with_transients(st, target_c);
         wm_set_focused_client(st, target_c);
         ewmh_sync_client_state_all(st->dpy, target_c);
@@ -555,7 +556,7 @@ void wm_move_client_to_workspace(WmState *st, Client *c, int target_ws) {
     Client *next_focus = NULL;
     if (workspace_move_client(st->dpy, c, st->clients, &st->cfg,
                               target_ws, st->num_workspaces, &next_focus)) {
-        if (c->workspace != st->cfg.current_workspace) {
+        if (!c->is_sticky && c->workspace != st->cfg.current_workspace) {
             wm_set_focused_client(st, next_focus);
         } else {
             wm_set_focused_client(st, c);
@@ -570,15 +571,20 @@ void wm_minimize_client(WmState *st, Client *c) {
     if (wm_drag_should_cancel(&st->drag, c)) {
         wm_cancel_active_drag(st);
     }
+    int was_focused = c->is_focused;
     c->is_minimized = 1;
+    c->is_focused = 0;
+    ewmh_set_wm_state(st->dpy, c->win, IconicState);
+    ewmh_sync_client_state_all(st->dpy, c);
     Window outer = client_outer_win(c);
     if (outer != None) {
         workspace_set_slide_hint(st->dpy, outer, NULL);
+        if (c->frame == None) {
+            c->ignore_unmap++;
+        }
         XUnmapWindow(st->dpy, outer);
     }
-    ewmh_set_wm_state(st->dpy, c->win, IconicState);
-    if (c->is_focused) {
-        c->is_focused = 0;
+    if (was_focused) {
         wm_update_client_focus_button_grabs(st->dpy, c);
         Client *next_focus = NULL;
         for (Client *curr = st->clients; curr; curr = curr->next) {
@@ -590,7 +596,6 @@ void wm_minimize_client(WmState *st, Client *c) {
         }
         wm_set_focused_client(st, next_focus);
     }
-    ewmh_sync_client_state_all(st->dpy, c);
     wm_reflow_all(st);
 }
 
@@ -862,7 +867,11 @@ void wm_client_manage(WmState *st, Window w) {
     ewmh_set_frame_extents(d, w, 0, 0, 0, 0);
     ewmh_set_allowed_actions(d, w, can_fs);
     ewmh_set_wm_state(d, w, NormalState);
+    workspace_set_slide_hint(d, w, NULL);
     ewmh_read_initial_ext_states(d, c);
+    if (parent && parent->is_sticky) {
+        c->is_sticky = 1;
+    }
 
     workspace_set_client_sticky(d, w, c->is_sticky, c->workspace);
     if (!c->is_sticky && c->workspace != st->cfg.current_workspace) {
@@ -885,8 +894,11 @@ void wm_client_manage(WmState *st, Window w) {
             wm_client_attach_frame(st, c);
         }
         if (client_find(st->clients, w)) {
+            int was_focused = c->is_focused;
             wm_set_focused_client(st, c);
-            ewmh_sync_client_state_all(d, c);
+            if (was_focused == c->is_focused) {
+                ewmh_sync_client_state_all(d, c);
+            }
         }
     }
     wm_restack_layers(st);
