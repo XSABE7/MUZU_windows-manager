@@ -37,11 +37,9 @@ void client_add(Client **head, Window win, ClientMode mode) {
     c->saved_fs_snap = SNAP_NONE;
     c->saved_fs_maximized = 0;
     c->title[0] = '\0';
-    c->titlebar_surface = NULL;
     c->titlebar_height = 0;
     c->titlebar_hover_btn = -1;
     c->icon_surface = NULL;
-    c->last_unfocus_time = time(NULL);
     c->is_focused = 0;
     c->can_fullscreen = 1;
     c->workspace = 0;
@@ -73,11 +71,6 @@ void client_remove(Client **head, Window win) {
         if ((*curr)->win == win || ((*curr)->frame != None && (*curr)->frame == win)) {
             Client *to_free = *curr;
             *curr = (*curr)->next;
-            if (to_free->titlebar_surface) {
-                cairo_surface_finish(to_free->titlebar_surface);
-                cairo_surface_destroy(to_free->titlebar_surface);
-                to_free->titlebar_surface = NULL;
-            }
             if (to_free->icon_surface) {
                 cairo_surface_finish(to_free->icon_surface);
                 cairo_surface_destroy(to_free->icon_surface);
@@ -323,24 +316,33 @@ void wm_compute_resize_rect(int orig_x, int orig_y, int orig_w, int orig_h,
                           dir == WM_MOVERESIZE_SIZE_BOTTOM ||
                           dir == WM_MOVERESIZE_SIZE_BOTTOMLEFT);
 
+    const long max_dim = 16384L;
     if (resizes_left) {
-        int right = orig_x + orig_w;
-        nx = orig_x + dx;
-        if (right - nx < min_w) nx = right - min_w;
-        nw = right - nx;
+        long right = (long)orig_x + (long)orig_w;
+        long cand_x = (long)orig_x + (long)dx;
+        if (right - cand_x < (long)min_w) cand_x = right - (long)min_w;
+        if (right - cand_x > max_dim) cand_x = right - max_dim;
+        nx = (int)cand_x;
+        nw = (int)(right - cand_x);
     } else if (resizes_right) {
-        nw = orig_w + dx;
-        if (nw < min_w) nw = min_w;
+        long cand_w = (long)orig_w + (long)dx;
+        if (cand_w < (long)min_w) cand_w = (long)min_w;
+        if (cand_w > max_dim) cand_w = max_dim;
+        nw = (int)cand_w;
     }
 
     if (resizes_top) {
-        int bottom = orig_y + orig_h;
-        ny = orig_y + dy;
-        if (bottom - ny < min_h) ny = bottom - min_h;
-        nh = bottom - ny;
+        long bottom = (long)orig_y + (long)orig_h;
+        long cand_y = (long)orig_y + (long)dy;
+        if (bottom - cand_y < (long)min_h) cand_y = bottom - (long)min_h;
+        if (bottom - cand_y > max_dim) cand_y = bottom - max_dim;
+        ny = (int)cand_y;
+        nh = (int)(bottom - cand_y);
     } else if (resizes_bottom) {
-        nh = orig_h + dy;
-        if (nh < min_h) nh = min_h;
+        long cand_h = (long)orig_h + (long)dy;
+        if (cand_h < (long)min_h) cand_h = (long)min_h;
+        if (cand_h > max_dim) cand_h = max_dim;
+        nh = (int)cand_h;
     }
 
     if (out_x) *out_x = nx;

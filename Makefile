@@ -8,8 +8,8 @@ XSESSIONSDIR ?= $(DATADIR)/xsessions
 
 CC ?= gcc
 CFLAGS ?= -Wall -Wextra -pedantic -std=c11 -O2
-CFLAGS += -Iinclude $(shell pkg-config --cflags cairo x11 xext xcursor xrandr fontconfig)
-LIBS = $(shell pkg-config --libs cairo x11 xext xcursor xrandr fontconfig) -lm
+CFLAGS += -Iinclude $(shell pkg-config --cflags cairo x11 xrandr)
+LIBS = $(shell pkg-config --libs cairo x11 xrandr)
 
 SRCS = src/wm.c src/atoms.c src/titlebar.c src/client_props.c src/ewmh.c src/monitors.c src/workspace.c src/config_rules.c src/struts.c src/snap_preview.c src/menu.c src/alttab.c src/frame.c src/actions.c src/events.c src/main.c
 OBJS = $(SRCS:.c=.o)
@@ -70,28 +70,28 @@ clean:
 	rm -f src/*.o src/*.d test_atoms test_struts test_titlebar test_snap_preview test_layout test_client_props test_ewmh test_monitors test_workspace test_config_rules test_menu test_alttab muzuwm
 
 install: muzuwm
-	install -d $(DESTDIR)$(BINDIR)
-	install -m 755 muzuwm $(DESTDIR)$(BINDIR)/muzuwm
-	rm -f $(DESTDIR)$(BINDIR)/mzml
-	install -m 755 bin/muzu-session $(DESTDIR)$(BINDIR)/muzu-session
-	install -m 755 bin/muzu $(DESTDIR)$(BINDIR)/muzu
-	ln -sf muzu $(DESTDIR)$(BINDIR)/muzu-s
-	install -m 755 muzuwm_settings.py $(DESTDIR)$(BINDIR)/muzuwm-settings
-	install -m 755 muzuwm_updater.py $(DESTDIR)$(BINDIR)/muzuwm-updater
-	install -d $(DESTDIR)$(XSESSIONSDIR)
-	install -m 644 desktop/muzuwm.desktop $(DESTDIR)$(XSESSIONSDIR)/muzuwm.desktop
-	install -d $(DESTDIR)/etc/muzuwm
-	install -m 644 config/muzuwm.conf $(DESTDIR)/etc/muzuwm/muzuwm.conf
+	install -d "$(DESTDIR)$(BINDIR)"
+	install -m 755 muzuwm "$(DESTDIR)$(BINDIR)/muzuwm"
+	rm -f -- "$(DESTDIR)$(BINDIR)/mzml"
+	install -m 755 bin/muzu-session "$(DESTDIR)$(BINDIR)/muzu-session"
+	install -m 755 bin/muzu "$(DESTDIR)$(BINDIR)/muzu"
+	ln -sf muzu "$(DESTDIR)$(BINDIR)/muzu-s"
+	install -m 755 muzuwm_settings.py "$(DESTDIR)$(BINDIR)/muzuwm-settings"
+	install -m 755 muzuwm_updater.py "$(DESTDIR)$(BINDIR)/muzuwm-updater"
+	install -d "$(DESTDIR)$(XSESSIONSDIR)"
+	install -m 644 desktop/muzuwm.desktop "$(DESTDIR)$(XSESSIONSDIR)/muzuwm.desktop"
+	install -d "$(DESTDIR)/etc/muzuwm"
+	install -m 644 config/muzuwm.conf "$(DESTDIR)/etc/muzuwm/muzuwm.conf"
 
 uninstall:
-	rm -f $(DESTDIR)$(BINDIR)/muzuwm
-	rm -f $(DESTDIR)$(BINDIR)/mzml
-	rm -f $(DESTDIR)$(BINDIR)/muzu-session
-	rm -f $(DESTDIR)$(BINDIR)/muzu
-	rm -f $(DESTDIR)$(BINDIR)/muzu-s
-	rm -f $(DESTDIR)$(BINDIR)/muzuwm-settings
-	rm -f $(DESTDIR)$(BINDIR)/muzuwm-updater
-	rm -f $(DESTDIR)$(XSESSIONSDIR)/muzuwm.desktop
-	rm -rf $(DESTDIR)/etc/muzuwm
+	rm -f -- "$(DESTDIR)$(BINDIR)/muzuwm"
+	rm -f -- "$(DESTDIR)$(BINDIR)/mzml"
+	rm -f -- "$(DESTDIR)$(BINDIR)/muzu-session"
+	rm -f -- "$(DESTDIR)$(BINDIR)/muzu"
+	rm -f -- "$(DESTDIR)$(BINDIR)/muzu-s"
+	rm -f -- "$(DESTDIR)$(BINDIR)/muzuwm-settings"
+	rm -f -- "$(DESTDIR)$(BINDIR)/muzuwm-updater"
+	rm -f -- "$(DESTDIR)$(XSESSIONSDIR)/muzuwm.desktop"
+	rm -rf -- "$(DESTDIR)/etc/muzuwm"
 
 .PHONY: all tests clean asan install uninstall

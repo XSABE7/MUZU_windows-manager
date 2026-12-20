@@ -32,7 +32,8 @@ typedef struct {
     cairo_surface_t *surface;
     int is_visible;
     int x, y, width, height;
-    AltTabApp apps[ALTTAB_MAX_APPS];
+    AltTabApp *apps;
+    int app_capacity;
     int app_count;
     int selected_idx;
     const GtkTheme *theme;

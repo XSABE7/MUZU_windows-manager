@@ -203,8 +203,8 @@ void client_get_title(Display *dpy, Window win, char *out_buf, size_t maxlen) {
     unsigned long nitems, bytes_after;
     unsigned char *prop = NULL;
 
-    // 1. Try _NET_WM_NAME (UTF-8)
-    if (XGetWindowProperty(dpy, win, at->net_wm_name, 0, (~0L), False,
+    // 1. Try _NET_WM_NAME (UTF-8), capped to 1024 bytes (256 32-bit words)
+    if (XGetWindowProperty(dpy, win, at->net_wm_name, 0, 256L, False,
                            at->utf8_string, &actual_type, &actual_format,
                            &nitems, &bytes_after, &prop) == Success && prop) {
         int ok = client_copy_utf8_prop(out_buf, maxlen, prop, nitems, actual_type, actual_format, at->utf8_string);
@@ -214,14 +214,21 @@ void client_get_title(Display *dpy, Window win, char *out_buf, size_t maxlen) {
 
     // 2. Try WM_NAME (ICCCM)
     XTextProperty text_prop;
-    if (XGetWMName(dpy, win, &text_prop) && text_prop.value && text_prop.nitems > 0) {
-        client_sanitize_title(out_buf, maxlen, (const char *)text_prop.value);
+    memset(&text_prop, 0, sizeof(text_prop));
+    if (XGetWMName(dpy, win, &text_prop)) {
+        int ok = 0;
+        if (text_prop.value && text_prop.nitems > 0 && text_prop.format == 8) {
+            ok = client_copy_utf8_prop(out_buf, maxlen, text_prop.value,
+                                       text_prop.nitems, text_prop.encoding,
+                                       text_prop.format, None);
+        }
         if (text_prop.value) XFree(text_prop.value);
-        return;
+        if (ok) return;
     }
 
     // 3. Try WM_CLASS
     XClassHint ch;
+    memset(&ch, 0, sizeof(ch));
     if (XGetClassHint(dpy, win, &ch)) {
         if (ch.res_name && ch.res_name[0] != '\0') {
             client_sanitize_title(out_buf, maxlen, ch.res_name);
@@ -290,7 +297,7 @@ WindowType client_get_window_type(Display *dpy, Window win) {
     unsigned char *prop = NULL;
     WindowType result = has_transient ? WIN_TYPE_DIALOG : WIN_TYPE_NORMAL;
 
-    if (XGetWindowProperty(dpy, win, at->net_wm_window_type, 0, (~0L), False,
+    if (XGetWindowProperty(dpy, win, at->net_wm_window_type, 0, 32L, False,
                            XA_ATOM, &actual_type, &actual_format,
                            &nitems, &bytes_after, &prop) == Success && prop) {
         if (actual_type == XA_ATOM && actual_format == 32 && nitems > 0) {
@@ -367,8 +374,8 @@ int client_is_csd(Display *dpy, Window win) {
     unsigned long nitems, bytes_after;
     unsigned char *prop = NULL;
 
-    // 1. Check _MOTIF_WM_HINTS
-    if (XGetWindowProperty(dpy, win, at->motif_hints, 0, (~0L), False,
+    // 1. Check _MOTIF_WM_HINTS (5 32-bit fields)
+    if (XGetWindowProperty(dpy, win, at->motif_hints, 0, 5L, False,
                            AnyPropertyType, &actual_type, &actual_format,
                            &nitems, &bytes_after, &prop) == Success && prop) {
         if (nitems >= 3 && actual_format == 32) {
@@ -386,7 +393,7 @@ int client_is_csd(Display *dpy, Window win) {
     if (XGetWindowProperty(dpy, win, at->gtk_frame_extents, 0, 4, False,
                            XA_CARDINAL, &actual_type, &actual_format,
                            &nitems, &bytes_after, &prop) == Success && prop) {
-        if (nitems == 4 && actual_format == 32) {
+        if (actual_type == XA_CARDINAL && nitems == 4 && actual_format == 32) {
             unsigned long *extents = (unsigned long *)prop;
             if (extents[0] > 0 || extents[1] > 0 || extents[2] > 0 || extents[3] > 0) {
                 XFree(prop);

@@ -63,6 +63,10 @@ typedef struct WmState {
     TitlebarConfig tb_cfg;
     Window tb_last_click_win;
     Time tb_last_click_time;
+    unsigned long long last_tb_reload_ms;
+    unsigned long long last_settings_reload_ms;
+    unsigned int pending_tb_reload : 1;
+    unsigned int pending_settings_reload : 1;
 } WmState;
 
 #endif

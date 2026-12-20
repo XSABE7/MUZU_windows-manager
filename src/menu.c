@@ -39,7 +39,33 @@ static void draw_rounded_rect(cairo_t *cr, double x, double y, double w, double 
     cairo_close_path(cr);
 }
 
+static int menu_ensure_window(Display *dpy, Menu *menu) {
+    if (!dpy || !menu) return 0;
+    if (menu->win != None) return 1;
+    int screen = DefaultScreen(dpy);
+    Window root = RootWindow(dpy, screen);
+
+    XSetWindowAttributes attrs;
+    memset(&attrs, 0, sizeof(attrs));
+    attrs.override_redirect = True;
+    attrs.background_pixel = 0x16161a;
+    attrs.event_mask = ExposureMask | ButtonPressMask | ButtonReleaseMask |
+                       PointerMotionMask | StructureNotifyMask | KeyPressMask;
+
+    menu->win = XCreateWindow(dpy, root, 0, 0, (unsigned int)menu->width, (unsigned int)menu->height, 0,
+                              CopyFromParent, InputOutput, CopyFromParent,
+                              CWOverrideRedirect | CWBackPixel | CWEventMask, &attrs);
+    if (menu->win == None) return 0;
+
+    Atom net_wm_type = XInternAtom(dpy, "_NET_WM_WINDOW_TYPE", False);
+    Atom net_wm_popup = XInternAtom(dpy, "_NET_WM_WINDOW_TYPE_POPUP_MENU", False);
+    XChangeProperty(dpy, menu->win, net_wm_type, XA_ATOM, 32,
+                    PropModeReplace, (unsigned char *)&net_wm_popup, 1);
+    return 1;
+}
+
 void menu_init(Display *dpy, Menu *menu, const GtkTheme *theme, MenuCallback cb, void *userdata) {
+    (void)dpy;
     if (!menu) return;
     memset(menu, 0, sizeof(Menu));
     menu->theme = theme;
@@ -48,30 +74,6 @@ void menu_init(Display *dpy, Menu *menu, const GtkTheme *theme, MenuCallback cb,
     menu->hover_idx = -1;
     menu->width = MENU_MIN_WIDTH;
     menu->height = MENU_PADDING_Y * 2;
-
-    if (dpy) {
-        int screen = DefaultScreen(dpy);
-        Window root = RootWindow(dpy, screen);
-
-        XSetWindowAttributes attrs;
-        attrs.override_redirect = True;
-        attrs.background_pixel = 0x16161a;
-        attrs.event_mask = ExposureMask | ButtonPressMask | ButtonReleaseMask |
-                           PointerMotionMask | StructureNotifyMask | KeyPressMask;
-
-        menu->win = XCreateWindow(dpy, root, 0, 0, menu->width, menu->height, 0,
-                                  CopyFromParent, InputOutput, CopyFromParent,
-                                  CWOverrideRedirect | CWBackPixel | CWEventMask, &attrs);
-
-        Atom net_wm_type = XInternAtom(dpy, "_NET_WM_WINDOW_TYPE", False);
-        Atom net_wm_popup = XInternAtom(dpy, "_NET_WM_WINDOW_TYPE_POPUP_MENU", False);
-        XChangeProperty(dpy, menu->win, net_wm_type, XA_ATOM, 32,
-                        PropModeReplace, (unsigned char *)&net_wm_popup, 1);
-
-        menu->surface = cairo_xlib_surface_create(dpy, menu->win,
-                                                 DefaultVisual(dpy, screen),
-                                                 menu->width, menu->height);
-    }
 }
 
 void menu_cleanup(Menu *menu) {
@@ -180,9 +182,18 @@ void menu_show(Display *dpy, Menu *menu, int cursor_x, int cursor_y, int screen_
     menu->is_visible = 1;
     menu->hover_idx = -1;
 
-    if (dpy && menu->win) {
-        XMoveResizeWindow(dpy, menu->win, menu->x, menu->y, menu->width, menu->height);
-        if (menu->surface) {
+    if (dpy && menu_ensure_window(dpy, menu)) {
+        int screen = DefaultScreen(dpy);
+        XMoveResizeWindow(dpy, menu->win, menu->x, menu->y, (unsigned int)menu->width, (unsigned int)menu->height);
+        if (!menu->surface) {
+            menu->surface = cairo_xlib_surface_create(dpy, menu->win,
+                                                      DefaultVisual(dpy, screen),
+                                                      menu->width, menu->height);
+            if (menu->surface && cairo_surface_status(menu->surface) != CAIRO_STATUS_SUCCESS) {
+                cairo_surface_destroy(menu->surface);
+                menu->surface = NULL;
+            }
+        } else {
             cairo_xlib_surface_set_size(menu->surface, menu->width, menu->height);
         }
         XMapRaised(dpy, menu->win);
@@ -196,6 +207,11 @@ void menu_hide(Display *dpy, Menu *menu) {
     if (!menu) return;
     menu->is_visible = 0;
     menu->hover_idx = -1;
+    if (menu->surface) {
+        cairo_surface_finish(menu->surface);
+        cairo_surface_destroy(menu->surface);
+        menu->surface = NULL;
+    }
     if (dpy && menu->win) {
         XUnmapWindow(dpy, menu->win);
         XFlush(dpy);

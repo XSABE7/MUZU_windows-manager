@@ -33,7 +33,7 @@ typedef struct {
     KeySym keysym;
     ShortcutActionType type;
     int target_ws;
-    char exec_cmd[256];
+    char exec_cmd[128];
 } ShortcutBinding;
 
 typedef struct {

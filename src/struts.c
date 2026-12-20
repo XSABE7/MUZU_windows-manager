@@ -108,7 +108,7 @@ int strut_read_window_property(Display *dpy, Window win, StrutPartial *out_strut
     if (XGetWindowProperty(dpy, win, at->net_wm_strut_partial, 0, 12, False,
                            XA_CARDINAL, &actual_type, &actual_format,
                            &nitems, &bytes_after, &prop) == Success && prop) {
-        if (nitems >= 12 && actual_format == 32) {
+        if (actual_type == XA_CARDINAL && nitems >= 12 && actual_format == 32) {
             const unsigned long *v = (const unsigned long *)prop;
             out_strut->left = strut_clamp_value(v[0]);
             out_strut->right = strut_clamp_value(v[1]);
@@ -132,7 +132,7 @@ int strut_read_window_property(Display *dpy, Window win, StrutPartial *out_strut
     if (XGetWindowProperty(dpy, win, at->net_wm_strut, 0, 4, False,
                            XA_CARDINAL, &actual_type, &actual_format,
                            &nitems, &bytes_after, &prop) == Success && prop) {
-        if (nitems >= 4 && actual_format == 32) {
+        if (actual_type == XA_CARDINAL && nitems >= 4 && actual_format == 32) {
             const unsigned long *v = (const unsigned long *)prop;
             out_strut->left = strut_clamp_value(v[0]);
             out_strut->right = strut_clamp_value(v[1]);

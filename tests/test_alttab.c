@@ -31,7 +31,7 @@ int main(void) {
     strncpy(c4.title, "Mozilla Firefox", sizeof(c4.title) - 1);
 
     // App 3: Editor (12 windows - Review Focus 2: dots capping test)
-    Client editor_clients[12];
+    Client editor_clients[12] = {0};
     for (int i = 0; i < 12; i++) {
         editor_clients[i].win = 300 + i;
         snprintf(editor_clients[i].title, sizeof(editor_clients[i].title), "VS Code %d", i + 1);

@@ -55,7 +55,6 @@ void wm_launch_settings_app(void) {
     const char *candidates[] = {
         local_py[0] ? local_py : NULL,
         local_bin[0] ? local_bin : NULL,
-        "./muzuwm_settings.py",
         "/usr/local/bin/muzuwm-settings",
         "/usr/bin/muzuwm-settings",
         NULL
@@ -597,7 +596,8 @@ void wm_update_ewmh_client_list(WmState *st) {
         XDeleteProperty(st->dpy, st->root, st->atoms.net_client_list);
         return;
     }
-    Window *wins = malloc((size_t)count * sizeof(Window));
+    Window stack_wins[64];
+    Window *wins = (count <= 64) ? stack_wins : malloc((size_t)count * sizeof(Window));
     if (!wins) return;
     int i = 0;
     for (Client *c = st->clients; c; c = c->next) {
@@ -605,7 +605,9 @@ void wm_update_ewmh_client_list(WmState *st) {
     }
     XChangeProperty(st->dpy, st->root, st->atoms.net_client_list, XA_WINDOW, 32, PropModeReplace,
                     (unsigned char *)wins, count);
-    free(wins);
+    if (wins != stack_wins) {
+        free(wins);
+    }
 }
 
 void wm_toggle_maximize_client(WmState *st, Client *c) {

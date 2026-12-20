@@ -11,8 +11,21 @@ import os
 import sys
 import subprocess
 import glob
+import re
+import shutil
+import tempfile
 import time
 import tarfile
+
+_XKB_TOKEN_RE = re.compile(r"^[A-Za-z0-9][A-Za-z0-9_,:+-]{0,127}$")
+_ALLOWED_BACKUP_FILES = frozenset({
+    "settings.conf",
+    "auto_allowlist",
+    "shortcuts.conf",
+    "wallpaper.png",
+})
+_MAX_WALLPAPER_BYTES = 64 * 1024 * 1024
+_MAX_BACKUP_MEMBER_BYTES = 64 * 1024 * 1024
 
 CONFIG_DIR = os.path.expanduser("~/.config/muzuwm")
 SETTINGS_FILE = os.path.join(CONFIG_DIR, "settings.conf")
@@ -48,15 +61,58 @@ DEFAULT_SHORTCUT_LINES = [
 class ConfigManager:
     @staticmethod
     def ensure_dirs():
-        os.makedirs(CONFIG_DIR, exist_ok=True)
-        os.makedirs(BACKUP_DIR, exist_ok=True)
+        os.makedirs(CONFIG_DIR, mode=0o700, exist_ok=True)
+        os.makedirs(BACKUP_DIR, mode=0o700, exist_ok=True)
+        for d in (CONFIG_DIR, BACKUP_DIR):
+            try:
+                os.chmod(d, 0o700)
+            except OSError:
+                pass
         for f in [SETTINGS_FILE, AUTOSTART_FILE, SHORTCUTS_FILE]:
             if not os.path.exists(f):
                 try:
-                    with open(f, "a", encoding="utf-8"):
-                        pass
-                except Exception:
+                    fd = os.open(f, os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600)
+                    os.close(fd)
+                except FileExistsError:
                     pass
+                except OSError:
+                    pass
+
+    @staticmethod
+    def _sanitize_single_line(val):
+        return str(val).replace("\r", " ").replace("\n", " ").strip()
+
+    @staticmethod
+    def _validate_xkb_token(val, allow_empty=False):
+        s = ConfigManager._sanitize_single_line(val)
+        if not s:
+            if allow_empty:
+                return ""
+            raise ValueError("XKB value cannot be empty")
+        if not _XKB_TOKEN_RE.match(s):
+            raise ValueError(f"Invalid XKB parameter: {s!r}")
+        return s
+
+    @staticmethod
+    def _atomic_write_text(filepath, content):
+        ConfigManager.ensure_dirs()
+        parent = os.path.dirname(os.path.abspath(filepath))
+        tmp_path = None
+        try:
+            with tempfile.NamedTemporaryFile(
+                mode="w", encoding="utf-8", dir=parent, prefix=".muzu_tmp_", delete=False
+            ) as f:
+                tmp_path = f.name
+                os.chmod(tmp_path, 0o600)
+                f.write(content)
+            os.replace(tmp_path, filepath)
+        except Exception:
+            if tmp_path and os.path.exists(tmp_path):
+                try:
+                    os.unlink(tmp_path)
+                except OSError:
+                    pass
+            raise
 
     @staticmethod
     def get_key(filepath, key, fallback=""):
@@ -78,6 +134,11 @@ class ConfigManager:
     @staticmethod
     def set_key(filepath, key, value):
         ConfigManager.ensure_dirs()
+        clean_key = ConfigManager._sanitize_single_line(key)
+        if not clean_key or "=" in clean_key:
+            raise ValueError(f"Invalid config key: {key!r}")
+        clean_val = ConfigManager._sanitize_single_line(value)
+
         lines = []
         found = False
         if os.path.exists(filepath):
@@ -92,8 +153,8 @@ class ConfigManager:
             stripped = line.strip()
             if stripped and not stripped.startswith("#") and "=" in stripped:
                 k, _ = stripped.split("=", 1)
-                if k.strip() == key.strip():
-                    new_lines.append(f"{key}={value}\n")
+                if k.strip() == clean_key:
+                    new_lines.append(f"{clean_key}={clean_val}\n")
                     found = True
                     continue
             new_lines.append(line)
@@ -101,17 +162,9 @@ class ConfigManager:
         if not found:
             if new_lines and not new_lines[-1].endswith("\n"):
                 new_lines.append("\n")
-            new_lines.append(f"{key}={value}\n")
+            new_lines.append(f"{clean_key}={clean_val}\n")
 
-        temp_path = f"{filepath}.tmp.{os.getpid()}"
-        try:
-            with open(temp_path, "w", encoding="utf-8") as f:
-                f.writelines(new_lines)
-            os.replace(temp_path, filepath)
-        except Exception as e:
-            if os.path.exists(temp_path):
-                os.remove(temp_path)
-            raise e
+        ConfigManager._atomic_write_text(filepath, "".join(new_lines))
 
     @staticmethod
     def read_lines(filepath, skip_comments=False):
@@ -132,12 +185,8 @@ class ConfigManager:
 
     @staticmethod
     def write_lines(filepath, lines):
-        ConfigManager.ensure_dirs()
-        temp_path = f"{filepath}.tmp.{os.getpid()}"
-        with open(temp_path, "w", encoding="utf-8") as f:
-            for l in lines:
-                f.write(l.strip() + "\n")
-        os.replace(temp_path, filepath)
+        cleaned = [ConfigManager._sanitize_single_line(l) + "\n" for l in lines]
+        ConfigManager._atomic_write_text(filepath, "".join(cleaned))
 
     @staticmethod
     def reload_muzuwm_settings():
@@ -274,16 +323,23 @@ class ConfigManager:
 
     @staticmethod
     def apply_keyboard_settings(layouts, option):
-        ConfigManager.set_key(SETTINGS_FILE, "keyboard_layouts", layouts)
-        ConfigManager.set_key(SETTINGS_FILE, "layout_switch_option", option)
+        clean_layouts = ConfigManager._validate_xkb_token(layouts, allow_empty=False)
+        raw_opt = ConfigManager._sanitize_single_line(option)
+        if raw_opt in ("", "none", "super_space"):
+            clean_option = raw_opt or "none"
+        else:
+            clean_option = ConfigManager._validate_xkb_token(raw_opt, allow_empty=False)
+
+        ConfigManager.set_key(SETTINGS_FILE, "keyboard_layouts", clean_layouts)
+        ConfigManager.set_key(SETTINGS_FILE, "layout_switch_option", clean_option)
 
         xkb_opt = ""
-        if option == "super_space":
+        if clean_option == "super_space":
             xkb_opt = "grp:win_space_toggle"
-        elif option and option != "none":
-            xkb_opt = option
+        elif clean_option and clean_option != "none":
+            xkb_opt = clean_option
 
-        cmd = ["setxkbmap", "-layout", layouts, "-option", ""]
+        cmd = ["setxkbmap", "-layout", clean_layouts, "-option", ""]
         if xkb_opt:
             cmd += ["-option", xkb_opt]
 
@@ -348,16 +404,40 @@ class ConfigManager:
 
     @staticmethod
     def set_wallpaper_image(image_path):
-        if not os.path.exists(image_path):
+        if not os.path.isfile(image_path):
+            return False
+        try:
+            if os.path.getsize(image_path) > _MAX_WALLPAPER_BYTES:
+                return False
+        except OSError:
             return False
         ConfigManager.ensure_dirs()
+        tmp_path = None
         shutil_copy = False
         try:
-            with open(image_path, "rb") as src, open(WALLPAPER_FILE, "wb") as dst:
-                dst.write(src.read())
+            with open(image_path, "rb") as src, tempfile.NamedTemporaryFile(
+                mode="wb", dir=CONFIG_DIR, prefix=".wallpaper_", delete=False
+            ) as dst:
+                tmp_path = dst.name
+                os.chmod(tmp_path, 0o600)
+                total = 0
+                while True:
+                    chunk = src.read(65536)
+                    if not chunk:
+                        break
+                    total += len(chunk)
+                    if total > _MAX_WALLPAPER_BYTES:
+                        raise ValueError("Wallpaper file exceeds maximum allowed size")
+                    dst.write(chunk)
+            os.replace(tmp_path, WALLPAPER_FILE)
+            tmp_path = None
             shutil_copy = True
         except Exception:
-            pass
+            if tmp_path and os.path.exists(tmp_path):
+                try:
+                    os.unlink(tmp_path)
+                except OSError:
+                    pass
         if shutil_copy:
             ConfigManager.reload_muzuwm_wallpaper()
         return shutil_copy
@@ -386,8 +466,58 @@ class ConfigManager:
     def restore_backup(archive_path):
         if not os.path.isfile(archive_path):
             return False
+        ConfigManager.ensure_dirs()
+        base_abs = os.path.realpath(CONFIG_DIR)
         with tarfile.open(archive_path, "r:gz") as tar:
-            tar.extractall(CONFIG_DIR)
+            members = tar.getmembers()
+            for member in members:
+                # Reject symlinks, hardlinks, devices, FIFOs, and directories
+                if not member.isreg() or member.issym() or member.islnk():
+                    raise ValueError(f"Unsafe non-regular entry in backup: {member.name!r}")
+                norm = os.path.normpath(member.name)
+                if (
+                    os.path.isabs(member.name)
+                    or norm != os.path.basename(norm)
+                    or norm not in _ALLOWED_BACKUP_FILES
+                ):
+                    raise ValueError(f"Disallowed file in backup archive: {member.name!r}")
+                if member.size < 0 or member.size > _MAX_BACKUP_MEMBER_BYTES:
+                    raise ValueError(f"Backup entry too large: {member.name!r}")
+                dest_abs = os.path.realpath(os.path.join(base_abs, norm))
+                if os.path.commonpath([base_abs, dest_abs]) != base_abs:
+                    raise ValueError(f"Path traversal detected in backup: {member.name!r}")
+
+            for member in members:
+                norm = os.path.basename(os.path.normpath(member.name))
+                dest_path = os.path.join(base_abs, norm)
+                src_f = tar.extractfile(member)
+                if src_f is None:
+                    continue
+                tmp_path = None
+                try:
+                    with src_f, tempfile.NamedTemporaryFile(
+                        mode="wb", dir=base_abs, prefix=".restore_", delete=False
+                    ) as dst:
+                        tmp_path = dst.name
+                        os.chmod(tmp_path, 0o600)
+                        total = 0
+                        while True:
+                            chunk = src_f.read(65536)
+                            if not chunk:
+                                break
+                            total += len(chunk)
+                            if total > _MAX_BACKUP_MEMBER_BYTES:
+                                raise ValueError("Backup entry exceeded size limit")
+                            dst.write(chunk)
+                    os.replace(tmp_path, dest_path)
+                    tmp_path = None
+                finally:
+                    if tmp_path and os.path.exists(tmp_path):
+                        try:
+                            os.unlink(tmp_path)
+                        except OSError:
+                            pass
+
         ConfigManager.reload_muzuwm_settings()
         ConfigManager.reload_muzuwm_wallpaper()
         return True

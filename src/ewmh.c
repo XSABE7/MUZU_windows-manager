@@ -159,7 +159,7 @@ int ewmh_window_has_maximized_state(Display *dpy, Window win) {
     unsigned char *prop = NULL;
     int found = 0;
 
-    if (XGetWindowProperty(dpy, win, at->net_wm_state, 0, (~0L), False,
+    if (XGetWindowProperty(dpy, win, at->net_wm_state, 0, 32L, False,
                            XA_ATOM, &actual_type, &actual_format,
                            &nitems, &bytes_after, &prop) == Success && prop) {
         if (ewmh_atoms_contain(prop, nitems, actual_type, actual_format, at->net_wm_state_max_h) ||
@@ -214,7 +214,7 @@ int ewmh_window_has_fullscreen_state(Display *dpy, Window win) {
     unsigned char *prop = NULL;
     int found = 0;
 
-    if (XGetWindowProperty(dpy, win, at->net_wm_state, 0, (~0L), False,
+    if (XGetWindowProperty(dpy, win, at->net_wm_state, 0, 32L, False,
                            XA_ATOM, &actual_type, &actual_format,
                            &nitems, &bytes_after, &prop) == Success && prop) {
         found = ewmh_atoms_contain(prop, nitems, actual_type, actual_format, at->net_wm_state_fs);

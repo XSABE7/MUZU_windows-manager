@@ -1,9 +1,11 @@
 // this for MUZU made in 2026-11-29 by peachyx86SABE7, Fix and verify by Gemini 4 Hydorgen and  peachyX86SABE7
 // MODIFINE AND PR ARE OPEN WITH APPOVE BY peachyX86SABE7 ONLY
 
+#define _POSIX_C_SOURCE 200809L
 #include <stdint.h>
 #include <stdlib.h>
 #include <string.h>
+#include <time.h>
 #include <X11/Xlib.h>
 #include <X11/keysym.h>
 #include <X11/Xatom.h>
@@ -15,6 +17,12 @@
 #include "client_props.h"
 #include "ewmh.h"
 #include "workspace.h"
+
+static unsigned long long monotonic_ms(void) {
+    struct timespec ts;
+    if (clock_gettime(CLOCK_MONOTONIC, &ts) != 0) return 0ULL;
+    return (unsigned long long)ts.tv_sec * 1000ULL + (unsigned long long)(ts.tv_nsec / 1000000L);
+}
 
 static Client *find_focused_in_current_ws(WmState *st) {
     for (Client *c = st->clients; c; c = c->next) {
@@ -235,9 +243,15 @@ static void handle_configure_request(WmState *st, XEvent *ev) {
     if (ewmh_allows_client_configure(c)) {
         if (cre->value_mask & CWX) c->x = cre->x;
         if (cre->value_mask & CWY) c->y = cre->y;
-        if (cre->value_mask & CWWidth) c->width = cre->width > 10 ? cre->width : 10;
+        if (cre->value_mask & CWWidth) {
+            int req_w = cre->width > 10 ? cre->width : 10;
+            if (req_w > 16384) req_w = 16384;
+            c->width = req_w;
+        }
         if (cre->value_mask & CWHeight) {
             int req_h = cre->height > 10 ? cre->height : 10;
+            int max_h = 16384 - ((c->frame != None) ? c->titlebar_height : 0);
+            if (req_h > max_h) req_h = max_h;
             c->height = (c->frame != None) ? (req_h + c->titlebar_height) : req_h;
         }
         wm_client_sync_geometry(st, c);
@@ -292,57 +306,123 @@ static void handle_unmap_or_destroy(WmState *st, XEvent *ev) {
     }
 }
 
+static void apply_settings_reload(WmState *st) {
+    st->cfg.master_count = config_get_master_count();
+    int new_ws_count = config_get_workspace_count();
+    if (new_ws_count != st->num_workspaces) {
+        st->num_workspaces = new_ws_count;
+        for (Client *curr = st->clients; curr; curr = curr->next) {
+            if (curr->workspace >= st->num_workspaces) {
+                curr->workspace = st->num_workspaces - 1;
+                workspace_set_client_desktop(st->dpy, curr->win, curr->workspace);
+                if (curr->workspace == st->cfg.current_workspace && curr->ws_hidden) {
+                    curr->ws_hidden = 0;
+                    if (!curr->is_minimized) {
+                        if (curr->frame != None && curr->win != None) {
+                            XMapWindow(st->dpy, curr->win);
+                        }
+                        if (client_outer_win(curr) != None) {
+                            XMapWindow(st->dpy, client_outer_win(curr));
+                        }
+                    }
+                }
+            }
+        }
+        if (st->cfg.current_workspace >= st->num_workspaces) {
+            wm_switch_to_workspace(st, st->num_workspaces - 1);
+        } else {
+            workspace_publish_ewmh(st->dpy, st->root, st->num_workspaces, st->cfg.current_workspace);
+        }
+        wm_refresh_struts_and_workarea(st);
+    }
+    int new_alttab = config_is_alttab_enabled();
+    if (new_alttab != st->alttab_enabled) {
+        st->alttab_enabled = new_alttab;
+        wm_grab_alttab_keys(st, st->alttab_enabled);
+        if (!st->alttab_enabled && st->alttab.is_visible) {
+            XUngrabKeyboard(st->dpy, CurrentTime);
+            alttab_hide(st->dpy, &st->alttab);
+        }
+    }
+    wm_load_appearance_settings(st);
+    wm_apply_global_keyboard_layout(st, 0);
+    for (Client *curr = st->clients; curr; curr = curr->next) {
+        wm_apply_client_border(st, curr, st->cfg.border_width);
+    }
+    wm_reflow_all(st);
+}
+
+int wm_next_reload_timeout_ms(const WmState *st) {
+    if (!st || (!st->pending_tb_reload && !st->pending_settings_reload)) {
+        return -1;
+    }
+    unsigned long long now_ms = monotonic_ms();
+    int best = -1;
+    if (st->pending_tb_reload) {
+        int rem = 0;
+        if (st->last_tb_reload_ms != 0 && now_ms >= st->last_tb_reload_ms &&
+            (now_ms - st->last_tb_reload_ms) < 100ULL) {
+            rem = (int)(100ULL - (now_ms - st->last_tb_reload_ms));
+        }
+        best = (best < 0 || rem < best) ? rem : best;
+    }
+    if (st->pending_settings_reload) {
+        int rem = 0;
+        if (st->last_settings_reload_ms != 0 && now_ms >= st->last_settings_reload_ms &&
+            (now_ms - st->last_settings_reload_ms) < 100ULL) {
+            rem = (int)(100ULL - (now_ms - st->last_settings_reload_ms));
+        }
+        best = (best < 0 || rem < best) ? rem : best;
+    }
+    return best;
+}
+
+void wm_flush_pending_reloads(WmState *st) {
+    if (!st || (!st->pending_tb_reload && !st->pending_settings_reload)) {
+        return;
+    }
+    unsigned long long now_ms = monotonic_ms();
+    if (st->pending_tb_reload &&
+        (st->last_tb_reload_ms == 0 || now_ms < st->last_tb_reload_ms ||
+         (now_ms - st->last_tb_reload_ms) >= 100ULL)) {
+        st->pending_tb_reload = 0;
+        st->last_tb_reload_ms = now_ms;
+        wm_reload_titlebar_config(st);
+    }
+    if (st->pending_settings_reload &&
+        (st->last_settings_reload_ms == 0 || now_ms < st->last_settings_reload_ms ||
+         (now_ms - st->last_settings_reload_ms) >= 100ULL)) {
+        st->pending_settings_reload = 0;
+        st->last_settings_reload_ms = now_ms;
+        apply_settings_reload(st);
+    }
+}
+
 static void handle_property_notify(WmState *st, XEvent *ev) {
     st->last_x_time = ev->xproperty.time;
     Atom atom = ev->xproperty.atom;
     Window w = ev->xproperty.window;
 
     if (w == st->root && atom == st->atoms.muzu_titlebar_config) {
+        unsigned long long now_ms = monotonic_ms();
+        if (st->last_tb_reload_ms != 0 && now_ms >= st->last_tb_reload_ms &&
+            (now_ms - st->last_tb_reload_ms) < 100ULL) {
+            st->pending_tb_reload = 1;
+            return;
+        }
+        st->pending_tb_reload = 0;
+        st->last_tb_reload_ms = now_ms;
         wm_reload_titlebar_config(st);
     } else if (w == st->root && atom == st->atoms.muzu_reload_settings) {
-        st->cfg.master_count = config_get_master_count();
-        int new_ws_count = config_get_workspace_count();
-        if (new_ws_count != st->num_workspaces) {
-            st->num_workspaces = new_ws_count;
-            for (Client *curr = st->clients; curr; curr = curr->next) {
-                if (curr->workspace >= st->num_workspaces) {
-                    curr->workspace = st->num_workspaces - 1;
-                    workspace_set_client_desktop(st->dpy, curr->win, curr->workspace);
-                    if (curr->workspace == st->cfg.current_workspace && curr->ws_hidden) {
-                        curr->ws_hidden = 0;
-                        if (!curr->is_minimized) {
-                            if (curr->frame != None && curr->win != None) {
-                                XMapWindow(st->dpy, curr->win);
-                            }
-                            if (client_outer_win(curr) != None) {
-                                XMapWindow(st->dpy, client_outer_win(curr));
-                            }
-                        }
-                    }
-                }
-            }
-            if (st->cfg.current_workspace >= st->num_workspaces) {
-                wm_switch_to_workspace(st, st->num_workspaces - 1);
-            } else {
-                workspace_publish_ewmh(st->dpy, st->root, st->num_workspaces, st->cfg.current_workspace);
-            }
-            wm_refresh_struts_and_workarea(st);
+        unsigned long long now_ms = monotonic_ms();
+        if (st->last_settings_reload_ms != 0 && now_ms >= st->last_settings_reload_ms &&
+            (now_ms - st->last_settings_reload_ms) < 100ULL) {
+            st->pending_settings_reload = 1;
+            return;
         }
-        int new_alttab = config_is_alttab_enabled();
-        if (new_alttab != st->alttab_enabled) {
-            st->alttab_enabled = new_alttab;
-            wm_grab_alttab_keys(st, st->alttab_enabled);
-            if (!st->alttab_enabled && st->alttab.is_visible) {
-                XUngrabKeyboard(st->dpy, CurrentTime);
-                alttab_hide(st->dpy, &st->alttab);
-            }
-        }
-        wm_load_appearance_settings(st);
-        wm_apply_global_keyboard_layout(st, 0);
-        for (Client *curr = st->clients; curr; curr = curr->next) {
-            wm_apply_client_border(st, curr, st->cfg.border_width);
-        }
-        wm_reflow_all(st);
+        st->pending_settings_reload = 0;
+        st->last_settings_reload_ms = now_ms;
+        apply_settings_reload(st);
     } else if (atom == st->atoms.net_wm_strut || atom == st->atoms.net_wm_strut_partial) {
         StrutPartial sp;
         if (strut_read_window_property(st->dpy, w, &sp)) {

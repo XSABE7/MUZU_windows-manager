@@ -7,5 +7,7 @@
 #include "wm_state.h"
 
 void wm_handle_event(WmState *st, XEvent *ev);
+int wm_next_reload_timeout_ms(const WmState *st);
+void wm_flush_pending_reloads(WmState *st);
 
 #endif

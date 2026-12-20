@@ -21,7 +21,7 @@ echo "========================================================"
 echo " Starting nested X11 server (Xephyr $RES) on DISPLAY=:2..."
 echo " Usage: ./run-xephyr.sh [resolution] (e.g. ./run-xephyr.sh 800x600)"
 echo "========================================================"
-Xephyr -br -ac -noreset -screen "$RES" :2 &
+Xephyr -br -noreset -screen "$RES" :2 &
 XEPHYR_PID=$!
 sleep 1
 

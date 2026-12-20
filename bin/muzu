@@ -8,6 +8,7 @@ MUZUwm Unified CLI (`muzu` / `muzu-s`)
 
 import json
 import os
+import re
 import shutil
 import subprocess
 import sys
@@ -16,6 +17,26 @@ BASE_VERSION = "0.4.0"
 CONFIG_DIR = os.path.expanduser("~/.config/muzuwm")
 CACHE_DIR = os.path.expanduser("~/.cache/muzuwm")
 STATE_FILE = os.path.join(CONFIG_DIR, "update_state.json")
+
+_SAFE_PREFIX_RE = re.compile(r"^/[A-Za-z0-9._/+@-]+$")
+_FORBIDDEN_PREFIXES = frozenset({
+    "/", "/bin", "/boot", "/dev", "/etc", "/home", "/lib", "/lib64",
+    "/proc", "/root", "/run", "/sbin", "/sys", "/tmp", "/usr/bin", "/var",
+})
+
+
+def _validate_prefix(prefix):
+    if not prefix or not isinstance(prefix, str):
+        raise ValueError("Install prefix cannot be empty.")
+    raw = prefix.strip()
+    if any(ch in raw for ch in ("\r", "\n", "\0", " ", "\t", "$", "`", ";", "&", "|")):
+        raise ValueError(f"Unsafe characters in prefix: {raw!r}")
+    if ".." in raw.split("/"):
+        raise ValueError(f"Path traversal not allowed in prefix: {raw!r}")
+    norm = os.path.normpath(raw)
+    if norm in _FORBIDDEN_PREFIXES or not _SAFE_PREFIX_RE.match(norm):
+        raise ValueError(f"Refusing unsafe install prefix: {raw!r}")
+    return norm
 
 
 def _find_tool(binary_name, repo_script_name):
@@ -187,7 +208,11 @@ def cmd_uninstall(args):
             sys.exit(2)
         i += 1
 
-    prefix = _detect_prefix(explicit_prefix)
+    try:
+        prefix = _validate_prefix(_detect_prefix(explicit_prefix))
+    except ValueError as exc:
+        print(f"Error: {exc}", file=sys.stderr)
+        sys.exit(2)
     bindir = os.path.join(prefix, "bin")
 
     system_targets = [
@@ -260,7 +285,7 @@ def cmd_uninstall(args):
                 purge = True
 
     if existing_sys:
-        rm_cmd = ["rm", "-rf"] + existing_sys
+        rm_cmd = ["rm", "-rf", "--"] + existing_sys
         if _needs_root(existing_sys):
             if shutil.which("sudo"):
                 rm_cmd = ["sudo"] + rm_cmd
