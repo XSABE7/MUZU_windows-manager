@@ -21,6 +21,7 @@ make -s tests muzuwm
 ./test_config_rules
 ./test_menu
 ./test_alttab
+./test_bsp
 bash tests/test_session_install.sh
 echo "--> All Unit Tests & Verification Passed!"
 
