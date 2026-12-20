@@ -23,6 +23,12 @@ void workspace_set_client_desktop(Display *dpy, Window win, int ws);
 // Publish _NET_WM_DESKTOP as WORKSPACE_ALL when sticky, else fallback_ws
 void workspace_set_client_sticky(Display *dpy, Window win, int is_sticky, int fallback_ws);
 
+// Return _MUZU_WS_SLIDE direction string for workspace switch, or NULL if invalid/no-op
+const char *workspace_slide_hint(int old_ws, int target_ws, int is_incoming);
+
+// Set (or delete when hint is NULL/empty) _MUZU_WS_SLIDE on win
+void workspace_set_slide_hint(Display *dpy, Window win, const char *hint);
+
 // Switch active workspace, hiding inactive-workspace clients and showing target-workspace clients
 int workspace_switch(Display *dpy, Window root, Client *clients, LayoutConfig *cfg,
                      int target_ws, int num_ws, Client **out_focus);

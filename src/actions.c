@@ -513,6 +513,9 @@ void wm_activate_client(WmState *st, Client *target_c) {
         }
         Window outer = client_outer_win(target_c);
         if (outer != None) {
+            if (!switched) {
+                workspace_set_slide_hint(st->dpy, outer, NULL);
+            }
             XMapWindow(st->dpy, outer);
         }
         ewmh_set_wm_state(st->dpy, target_c->win, NormalState);
@@ -570,6 +573,7 @@ void wm_minimize_client(WmState *st, Client *c) {
     c->is_minimized = 1;
     Window outer = client_outer_win(c);
     if (outer != None) {
+        workspace_set_slide_hint(st->dpy, outer, NULL);
         XUnmapWindow(st->dpy, outer);
     }
     ewmh_set_wm_state(st->dpy, c->win, IconicState);

@@ -3,6 +3,7 @@
 
 #include <assert.h>
 #include <stdio.h>
+#include <string.h>
 #include "wm.h"
 #include "workspace.h"
 
@@ -106,6 +107,18 @@ int main(void) {
 
     workspace_set_client_sticky(NULL, None, 1, 0);
     workspace_set_client_sticky(NULL, None, 0, 2);
+
+    // Test 5: _MUZU_WS_SLIDE direction mapping and null safety
+    assert(strcmp(workspace_slide_hint(0, 1, 0), "slide_out_left") == 0);
+    assert(strcmp(workspace_slide_hint(0, 1, 1), "slide_in_right") == 0);
+    assert(strcmp(workspace_slide_hint(2, 1, 0), "slide_out_right") == 0);
+    assert(strcmp(workspace_slide_hint(2, 1, 1), "slide_in_left") == 0);
+    assert(workspace_slide_hint(1, 1, 0) == NULL);
+    assert(workspace_slide_hint(1, 1, 1) == NULL);
+    assert(workspace_slide_hint(-1, 1, 0) == NULL);
+    assert(workspace_slide_hint(1, -1, 1) == NULL);
+    workspace_set_slide_hint(NULL, None, "slide_out_left");
+    workspace_set_slide_hint(NULL, None, NULL);
 
     free_clients(&head);
     printf("test_workspace passed!\n");
