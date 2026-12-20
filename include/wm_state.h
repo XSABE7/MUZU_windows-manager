@@ -13,6 +13,8 @@
 #include "snap_preview.h"
 #include "menu.h"
 #include "alttab.h"
+#include "bsp.h"
+#include "workspace.h"
 
 #define ROOT_EVENT_MASK (SubstructureRedirectMask | SubstructureNotifyMask | \
                          StructureNotifyMask | ButtonPressMask | KeyPressMask | PropertyChangeMask)
@@ -35,6 +37,10 @@ typedef struct WmState {
     LayoutConfig cfg;
     int num_workspaces;
     StrutList *strut_list;
+
+    int tiling_mode_enabled;
+    ClientMode new_window_behavior;
+    BspTree bsp_trees[MAX_WORKSPACE_COUNT];
 
     Client *clients;
     DragState drag;

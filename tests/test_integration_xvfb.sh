@@ -28,7 +28,7 @@ trap cleanup EXIT INT TERM
 
 CFLAGS=$(pkg-config --cflags cairo x11 xext xcursor xrandr fontconfig)
 LIBS="$(pkg-config --libs cairo x11 xext xcursor xrandr fontconfig) -lm"
-SRCS="src/wm.c src/atoms.c src/client_props.c src/ewmh.c src/monitors.c src/workspace.c src/config_rules.c src/struts.c src/snap_preview.c src/menu.c src/alttab.c src/frame.c src/actions.c src/events.c src/main.c"
+SRCS="src/wm.c src/atoms.c src/client_props.c src/ewmh.c src/monitors.c src/workspace.c src/config_rules.c src/struts.c src/snap_preview.c src/menu.c src/alttab.c src/bsp.c src/frame.c src/actions.c src/events.c src/main.c"
 
 echo "Building ASan+UBSan muzuwm in $TMP_DIR..."
 gcc -Wall -Wextra -pedantic -std=c11 -O1 -g -fsanitize=address,undefined -Iinclude \
@@ -1090,6 +1090,244 @@ int main(void) {
 EOF
 gcc -Wall -Wextra -pedantic -std=c11 -O1 "$TMP_DIR/rules_check.c" -o "$TMP_DIR/rules_check" -lX11
 "$TMP_DIR/rules_check"
+
+# 4c. Verify Super+F1 BSP tiling mode, Ctrl+Shift+Arrow free move, exit keeps geometry,
+#     and float-like-tile placement with new_window_behavior = float
+cat > "$TMP_DIR/tiling_mode_check.c" << 'EOF'
+#define _DEFAULT_SOURCE
+#include <assert.h>
+#include <stdio.h>
+#include <stdlib.h>
+#include <string.h>
+#include <unistd.h>
+#include <X11/Xlib.h>
+#include <X11/Xatom.h>
+#include <X11/keysym.h>
+
+static int get_window_prop(Display *dpy, Window w, Atom prop, Window *out) {
+    Atom type;
+    int fmt;
+    unsigned long n, after;
+    unsigned char *data = NULL;
+    if (XGetWindowProperty(dpy, w, prop, 0, 1, False, XA_WINDOW, &type, &fmt, &n, &after, &data) == Success && data) {
+        int ok = (type == XA_WINDOW && fmt == 32 && n >= 1);
+        if (ok) *out = ((Window *)data)[0];
+        XFree(data);
+        return ok;
+    }
+    return 0;
+}
+
+static void send_cm(Display *dpy, Window root, Window w, Atom type, long l0, long l1, long l2) {
+    XEvent ev;
+    memset(&ev, 0, sizeof(ev));
+    ev.xclient.type = ClientMessage;
+    ev.xclient.window = w;
+    ev.xclient.message_type = type;
+    ev.xclient.format = 32;
+    ev.xclient.data.l[0] = l0;
+    ev.xclient.data.l[1] = l1;
+    ev.xclient.data.l[2] = l2;
+    XSendEvent(dpy, root, False, SubstructureRedirectMask | SubstructureNotifyMask, &ev);
+    XSync(dpy, False);
+}
+
+static int has_snap_preview_visible(Display *dpy, Window root) {
+    Window rr = None, pr = None, *children = NULL;
+    unsigned int n = 0;
+    int found = 0;
+    Atom a_opacity = XInternAtom(dpy, "_NET_WM_WINDOW_OPACITY", False);
+    if (!XQueryTree(dpy, root, &rr, &pr, &children, &n) || !children) return 0;
+    for (unsigned int i = 0; i < n; i++) {
+        XWindowAttributes wa;
+        if (!XGetWindowAttributes(dpy, children[i], &wa) ||
+            wa.map_state != IsViewable || !wa.override_redirect) continue;
+        Atom rt; int rf; unsigned long rn, ra; unsigned char *rdata = NULL;
+        if (XGetWindowProperty(dpy, children[i], a_opacity, 0, 1, False, XA_CARDINAL,
+                               &rt, &rf, &rn, &ra, &rdata) == Success && rdata) {
+            if (rt == XA_CARDINAL && rf == 32 && rn >= 1) found = 1;
+            XFree(rdata);
+        }
+        if (found) break;
+    }
+    XFree(children);
+    return found;
+}
+
+static void send_key_on_root(Display *dpy, Window root, unsigned int state, KeySym sym, unsigned long time_ms) {
+    XEvent ev;
+    memset(&ev, 0, sizeof(ev));
+    ev.type = KeyPress;
+    ev.xkey.display = dpy;
+    ev.xkey.window = root;
+    ev.xkey.root = root;
+    ev.xkey.subwindow = None;
+    ev.xkey.time = time_ms;
+    ev.xkey.state = state;
+    ev.xkey.keycode = XKeysymToKeycode(dpy, sym);
+    ev.xkey.same_screen = True;
+    XSendEvent(dpy, root, False, KeyPressMask, &ev);
+    XSync(dpy, False);
+}
+
+#define WAIT_UNTIL(cond) do { \
+    int _tries = 0; \
+    while (!(cond) && _tries < 100) { usleep(20000); XSync(dpy, False); _tries++; } \
+    assert(cond); \
+} while (0)
+
+int main(void) {
+    const char *home_dir = getenv("HOME");
+    assert(home_dir != NULL);
+
+    Display *dpy = XOpenDisplay(NULL);
+    assert(dpy != NULL);
+    Window root = DefaultRootWindow(dpy);
+
+    Atom a_reload = XInternAtom(dpy, "_MUZU_RELOAD_SETTINGS", False);
+    Atom a_active = XInternAtom(dpy, "_NET_ACTIVE_WINDOW", False);
+
+    /* Configure border_width=2, new_window_behavior=float, focus_follows_mouse=0 */
+    char cfg_path[512];
+    snprintf(cfg_path, sizeof(cfg_path), "%s/.config/muzuwm/settings.conf", home_dir);
+    FILE *sf = fopen(cfg_path, "w");
+    assert(sf != NULL);
+    fprintf(sf,
+            "border_width=2\n"
+            "new_window_behavior=float\n"
+            "focus_follows_mouse=0\n"
+            "enable_desktop_menu=0\n");
+    fclose(sf);
+
+    usleep(150000);
+    unsigned long rel_val = 3;
+    XChangeProperty(dpy, root, a_reload, XA_CARDINAL, 32, PropModeReplace, (unsigned char *)&rel_val, 1);
+    XSync(dpy, False);
+    usleep(150000);
+
+    XWindowAttributes wa1, wa2, wa3;
+
+    /* 1. Float-like-tile placement with new_window_behavior = float */
+    Window f1 = XCreateSimpleWindow(dpy, root, 30, 30, 250, 180, 0, 0, 0);
+    XMapWindow(dpy, f1);
+    XSync(dpy, False);
+    WAIT_UNTIL(XGetWindowAttributes(dpy, f1, &wa1) &&
+               wa1.x == 0 && wa1.y == 0 && wa1.width == 1276 && wa1.height == 716);
+
+    Window f2 = XCreateSimpleWindow(dpy, root, 60, 60, 250, 180, 0, 0, 0);
+    XMapWindow(dpy, f2);
+    XSync(dpy, False);
+    WAIT_UNTIL(XGetWindowAttributes(dpy, f2, &wa2) &&
+               wa2.x == 640 && wa2.y == 0 && wa2.width == 636 && wa2.height == 716);
+    /* f1 must NOT be locked or resized by f2 mapping in float mode */
+    assert(XGetWindowAttributes(dpy, f1, &wa1));
+    assert(wa1.x == 0 && wa1.y == 0 && wa1.width == 1276 && wa1.height == 716);
+
+    /* f2 must remain CLIENT_FLOATING (free to move/resize via ConfigureRequest) */
+    XMoveResizeWindow(dpy, f2, 100, 120, 420, 310);
+    XSync(dpy, False);
+    WAIT_UNTIL(XGetWindowAttributes(dpy, f2, &wa2) &&
+               wa2.x == 100 && wa2.y == 120 && wa2.width == 420 && wa2.height == 310);
+
+    /* 2. Entering tiling mode (Super+F1) arranges windows via BSP tree */
+    send_key_on_root(dpy, root, Mod4Mask, XK_F1, 20000UL);
+    WAIT_UNTIL(XGetWindowAttributes(dpy, f1, &wa1) && XGetWindowAttributes(dpy, f2, &wa2) &&
+               wa1.x == 0 && wa1.y == 0 && wa1.width == 636 && wa1.height == 716 &&
+               wa2.x == 640 && wa2.y == 0 && wa2.width == 636 && wa2.height == 716);
+
+    /* 3. Focus f1 and send Ctrl+Shift+Right -> moves f1 freely by +32px */
+    Window active = None;
+    send_cm(dpy, root, f1, a_active, 2, 0, 0);
+    WAIT_UNTIL(get_window_prop(dpy, root, a_active, &active) && active == f1);
+
+    send_key_on_root(dpy, root, ControlMask | ShiftMask, XK_Right, 20100UL);
+    WAIT_UNTIL(XGetWindowAttributes(dpy, f1, &wa1) &&
+               wa1.x == 32 && wa1.y == 0 && wa1.width == 636 && wa1.height == 716);
+    assert(XGetWindowAttributes(dpy, f2, &wa2));
+    assert(wa2.x == 640 && wa2.y == 0 && wa2.width == 636 && wa2.height == 716);
+
+    /* 4. Exiting tiling mode (Super+F1) leaves all windows at their exact current geometry */
+    send_key_on_root(dpy, root, Mod4Mask, XK_F1, 20200UL);
+    usleep(120000);
+    XSync(dpy, False);
+    assert(XGetWindowAttributes(dpy, f1, &wa1));
+    assert(XGetWindowAttributes(dpy, f2, &wa2));
+    assert(wa1.x == 32 && wa1.y == 0 && wa1.width == 636 && wa1.height == 716);
+    assert(wa2.x == 640 && wa2.y == 0 && wa2.width == 636 && wa2.height == 716);
+
+    /* 5. Re-enter tiling mode, add f3 (BSP split), destroy f3 -> f2 expands back */
+    send_key_on_root(dpy, root, Mod4Mask, XK_F1, 20300UL);
+    WAIT_UNTIL(XGetWindowAttributes(dpy, f1, &wa1) && XGetWindowAttributes(dpy, f2, &wa2) &&
+               wa1.x == 0 && wa1.y == 0 && wa1.width == 636 && wa1.height == 716 &&
+               wa2.x == 640 && wa2.y == 0 && wa2.width == 636 && wa2.height == 716);
+
+    Window f3 = XCreateSimpleWindow(dpy, root, 90, 90, 200, 150, 0, 0, 0);
+    XMapWindow(dpy, f3);
+    XSync(dpy, False);
+    WAIT_UNTIL(XGetWindowAttributes(dpy, f2, &wa2) && XGetWindowAttributes(dpy, f3, &wa3) &&
+               wa2.x == 640 && wa2.y == 0 && wa2.width == 636 && wa2.height == 356 &&
+               wa3.x == 640 && wa3.y == 360 && wa3.width == 636 && wa3.height == 356);
+
+    XDestroyWindow(dpy, f3);
+    XSync(dpy, False);
+    WAIT_UNTIL(XGetWindowAttributes(dpy, f2, &wa2) &&
+               wa2.x == 640 && wa2.y == 0 && wa2.width == 636 && wa2.height == 716);
+
+    /* Exit tiling mode and verify Drag-to-Tile snap preview via real pointer warp + _NET_WM_MOVERESIZE */
+    send_key_on_root(dpy, root, Mod4Mask, XK_F1, 20400UL);
+    usleep(80000);
+    XSync(dpy, False);
+
+    /* Move f1 back to center before drag test */
+    XMoveResizeWindow(dpy, f1, 200, 100, 400, 300);
+    XSync(dpy, False);
+    WAIT_UNTIL(XGetWindowAttributes(dpy, f1, &wa1) && wa1.x == 200 && wa1.y == 100);
+
+    /* Verify drag-to-tile snap preview using real pointer warps + _NET_WM_MOVERESIZE */
+    Atom a_mr = XInternAtom(dpy, "_NET_WM_MOVERESIZE", False);
+    XWarpPointer(dpy, None, root, 0, 0, 0, 0, 300, 200);
+    XSync(dpy, False);
+    usleep(40000);
+    send_cm(dpy, root, f1, a_mr, 300, 200, 8 /* _NET_WM_MOVERESIZE_MOVE */);
+    usleep(60000);
+    /* Plain warp without Shift in float mode must NOT show snap preview */
+    XWarpPointer(dpy, None, root, 0, 0, 0, 0, 5, 360);
+    XSync(dpy, False);
+    usleep(80000);
+    assert(has_snap_preview_visible(dpy, root) == 0);
+    send_cm(dpy, root, f1, a_mr, 0, 0, 11 /* _NET_WM_MOVERESIZE_CANCEL */);
+    usleep(60000);
+
+    /* In tiling mode, dragging f1 with plain Super (no Shift) MUST show snap preview at screen edge */
+    send_key_on_root(dpy, root, Mod4Mask, XK_F1, 20500UL);
+    WAIT_UNTIL(XGetWindowAttributes(dpy, f1, &wa1) &&
+               wa1.x == 0 && wa1.y == 0 && wa1.width == 636 && wa1.height == 716);
+    XWarpPointer(dpy, None, root, 0, 0, 0, 0, 300, 200);
+    XSync(dpy, False);
+    usleep(40000);
+    send_cm(dpy, root, f1, a_mr, 300, 200, 8 /* _NET_WM_MOVERESIZE_MOVE */);
+    usleep(60000);
+    XWarpPointer(dpy, None, root, 0, 0, 0, 0, 1275, 360);
+    XSync(dpy, False);
+    WAIT_UNTIL(has_snap_preview_visible(dpy, root) == 1);
+    send_cm(dpy, root, f1, a_mr, 0, 0, 11 /* _NET_WM_MOVERESIZE_CANCEL */);
+    WAIT_UNTIL(has_snap_preview_visible(dpy, root) == 0);
+
+    /* Exit tiling mode cleanly */
+    send_key_on_root(dpy, root, Mod4Mask, XK_F1, 20600UL);
+    usleep(80000);
+    XSync(dpy, False);
+
+    XDestroyWindow(dpy, f2);
+    XDestroyWindow(dpy, f1);
+    XSync(dpy, False);
+    XCloseDisplay(dpy);
+    printf("PASS: Super+F1 BSP tiling mode, Ctrl+Shift+Arrow free move, exit geometry preservation, and float-like-tile placement verified\n");
+    return 0;
+}
+EOF
+gcc -Wall -Wextra -pedantic -std=c11 -O1 "$TMP_DIR/tiling_mode_check.c" -o "$TMP_DIR/tiling_mode_check" -lX11
+"$TMP_DIR/tiling_mode_check"
 
 # 5. Idle SIGTERM must terminate WM1 cleanly within 1.5s
 kill -TERM "$WM1_PID"

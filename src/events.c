@@ -131,6 +131,15 @@ static void handle_key_press(WmState *st, XEvent *ev) {
         }
     }
 
+    if (st->tiling_mode_enabled && mods == ControlMask && (sym == XK_Left || sym == XK_Right)) {
+        Client *focused_ctrl = find_focused_in_current_ws(st);
+        if (focused_ctrl && focused_ctrl->can_fullscreen) {
+            wm_bsp_place_client_snap(st, focused_ctrl, (sym == XK_Left) ? SNAP_LEFT : SNAP_RIGHT);
+            wm_reflow_all(st);
+        }
+        return;
+    }
+
     const ShortcutBinding *b = shortcuts_match_event(&st->sc, ev->xkey.state, sym);
     if (!b) return;
     Client *focused = find_focused_in_current_ws(st);
@@ -138,15 +147,13 @@ static void handle_key_press(WmState *st, XEvent *ev) {
     switch (b->type) {
         case SHORTCUT_ACT_TILE_LEFT:
             if (focused && focused->can_fullscreen) {
-                focused->mode = CLIENT_TILED;
-                focused->snap_state = SNAP_LEFT;
+                wm_bsp_place_client_snap(st, focused, SNAP_LEFT);
                 wm_reflow_all(st);
             }
             break;
         case SHORTCUT_ACT_TILE_RIGHT:
             if (focused && focused->can_fullscreen) {
-                focused->mode = CLIENT_TILED;
-                focused->snap_state = SNAP_RIGHT;
+                wm_bsp_place_client_snap(st, focused, SNAP_RIGHT);
                 wm_reflow_all(st);
             }
             break;
@@ -162,10 +169,26 @@ static void handle_key_press(WmState *st, XEvent *ev) {
             break;
         case SHORTCUT_ACT_FLOAT:
             if (focused) {
+                wm_bsp_remove_client(st, focused);
                 focused->mode = CLIENT_FLOATING;
                 focused->snap_state = SNAP_NONE;
                 wm_reflow_all(st);
             }
+            break;
+        case SHORTCUT_ACT_TOGGLE_TILING_MODE:
+            wm_toggle_tiling_mode(st);
+            break;
+        case SHORTCUT_ACT_FREE_MOVE_LEFT:
+            if (st->tiling_mode_enabled && focused) wm_free_move_client(st, focused, -32, 0);
+            break;
+        case SHORTCUT_ACT_FREE_MOVE_RIGHT:
+            if (st->tiling_mode_enabled && focused) wm_free_move_client(st, focused, 32, 0);
+            break;
+        case SHORTCUT_ACT_FREE_MOVE_UP:
+            if (st->tiling_mode_enabled && focused) wm_free_move_client(st, focused, 0, -32);
+            break;
+        case SHORTCUT_ACT_FREE_MOVE_DOWN:
+            if (st->tiling_mode_enabled && focused) wm_free_move_client(st, focused, 0, 32);
             break;
         case SHORTCUT_ACT_CLOSE:
             if (focused) client_close(st->dpy, focused->win);
@@ -375,7 +398,16 @@ static void apply_settings_reload(WmState *st) {
         st->num_workspaces = new_ws_count;
         for (Client *curr = st->clients; curr; curr = curr->next) {
             if (curr->workspace >= st->num_workspaces) {
+                int old_ws = curr->workspace;
                 curr->workspace = st->num_workspaces - 1;
+                if (old_ws >= 0 && old_ws < MAX_WORKSPACE_COUNT) {
+                    bsp_tree_remove(&st->bsp_trees[old_ws], curr->win);
+                }
+                if (st->tiling_mode_enabled && curr->mode == CLIENT_TILED &&
+                    !curr->is_minimized && !curr->is_fullscreen && !curr->is_maximized &&
+                    curr->workspace >= 0 && curr->workspace < MAX_WORKSPACE_COUNT) {
+                    bsp_tree_insert(&st->bsp_trees[curr->workspace], curr->win, None, BSP_PRESEL_NONE, 0.5);
+                }
                 workspace_set_client_sticky(st->dpy, curr->win, curr->is_sticky, curr->workspace);
                 if (curr->workspace == st->cfg.current_workspace && curr->ws_hidden) {
                     curr->ws_hidden = 0;
@@ -408,6 +440,7 @@ static void apply_settings_reload(WmState *st) {
         }
     }
     wm_load_appearance_settings(st);
+    st->new_window_behavior = config_get_new_window_behavior();
     config_rules_load_window_rules(&st->rules);
     wm_apply_global_keyboard_layout(st, 0);
     for (Client *curr = st->clients; curr; curr = curr->next) {
@@ -601,6 +634,7 @@ static void handle_motion_notify(WmState *st, XEvent *ev) {
         int dy = ev->xmotion.y_root - st->drag.start_y;
         if (st->drag.is_resize) {
             if (wm_drag_prepare_resize(st->drag.client)) {
+                wm_bsp_remove_client(st, st->drag.client);
                 ewmh_sync_client_state_all(st->dpy, st->drag.client);
                 wm_reflow_all(st);
             }
@@ -628,6 +662,7 @@ static void handle_motion_notify(WmState *st, XEvent *ev) {
                 ewmh_sync_client_state_all(st->dpy, st->drag.client);
             }
             if (st->drag.client->mode == CLIENT_TILED) {
+                wm_bsp_remove_client(st, st->drag.client);
                 st->drag.client->mode = CLIENT_FLOATING;
                 st->drag.client->snap_state = SNAP_NONE;
                 wm_reflow_all(st);
@@ -640,7 +675,8 @@ static void handle_motion_notify(WmState *st, XEvent *ev) {
                 wm_send_synthetic_configure_notify(st, st->drag.client);
             }
 
-            if (st->drag.client->can_fullscreen) {
+            int want_preview = (st->tiling_mode_enabled || (ev->xmotion.state & ShiftMask) != 0);
+            if (want_preview && st->drag.client->can_fullscreen) {
                 int m = monitor_find_for_point(st->monitors, st->monitor_count,
                                                ev->xmotion.x_root, ev->xmotion.y_root);
                 Monitor mon = (st->monitor_count > 0) ? st->monitors[m]
@@ -686,8 +722,7 @@ static void handle_button_release(WmState *st, XEvent *ev) {
                     st->drag.client->width = 100;
                     st->drag.client->height = 100;
                 }
-                st->drag.client->mode = CLIENT_TILED;
-                st->drag.client->snap_state = snap;
+                wm_bsp_place_client_snap(st, st->drag.client, snap);
                 wm_reflow_all(st);
             }
         }

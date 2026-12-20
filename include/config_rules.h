@@ -31,6 +31,11 @@ typedef enum {
     SHORTCUT_ACT_MON_FOCUS_PREV,
     SHORTCUT_ACT_MON_MOVE_NEXT,
     SHORTCUT_ACT_MON_MOVE_PREV,
+    SHORTCUT_ACT_TOGGLE_TILING_MODE,
+    SHORTCUT_ACT_FREE_MOVE_LEFT,
+    SHORTCUT_ACT_FREE_MOVE_RIGHT,
+    SHORTCUT_ACT_FREE_MOVE_UP,
+    SHORTCUT_ACT_FREE_MOVE_DOWN,
     SHORTCUT_ACT_LOGOUT
 } ShortcutActionType;
 
@@ -104,6 +109,7 @@ int config_is_desktop_menu_enabled(void);
 int config_get_border_width(void);
 int config_get_min_window_width(void);
 int config_get_min_window_height(void);
+ClientMode config_get_new_window_behavior(void);
 int config_parse_hex_color(const char *hex, unsigned short *r16, unsigned short *g16, unsigned short *b16);
 void config_get_focus_border_color(char *out, size_t out_len);
 void config_get_unfocus_border_color(char *out, size_t out_len);

@@ -145,6 +145,9 @@ static void shutdown_wm(WmState *st) {
     while (st->clients) {
         wm_client_teardown(st, st->clients->win);
     }
+    for (int i = 0; i < MAX_WORKSPACE_COUNT; i++) {
+        bsp_tree_free(&st->bsp_trees[i]);
+    }
     while (st->strut_list) {
         strut_list_remove(&st->strut_list, st->strut_list->win);
     }
@@ -191,6 +194,10 @@ int main(void) {
     st->focus_follows_mouse_enabled = 1;
     st->desktop_menu_enabled = 1;
     st->current_border_width = 2;
+    st->new_window_behavior = CLIENT_FLOATING;
+    for (int i = 0; i < MAX_WORKSPACE_COUNT; i++) {
+        bsp_tree_init(&st->bsp_trees[i], BSP_SCHEME_LONGEST_SIDE);
+    }
     st->last_x_time = CurrentTime;
 
     st->dpy = XOpenDisplay(NULL);
@@ -256,6 +263,7 @@ int main(void) {
 
     config_rules_ensure_files();
     st->cfg.master_count = config_get_master_count();
+    st->new_window_behavior = config_get_new_window_behavior();
     wm_load_appearance_settings(st);
     wm_apply_global_keyboard_layout(st, 1);
     st->num_workspaces = config_get_workspace_count();

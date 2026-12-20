@@ -83,6 +83,12 @@ void config_rules_ensure_files(void) {
         "# Actions: tile_left tile_right maximize fullscreen float close_window launcher exec <command>\n"
         "#          workspace_1..workspace_10 move_workspace_1..move_workspace_10 workspace_next workspace_prev\n"
         "#          monitor_focus_next monitor_focus_prev monitor_move_next monitor_move_prev\n"
+        "#          toggle_tiling_mode free_move_left free_move_right free_move_up free_move_down\n"
+        "Super+F1 = toggle_tiling_mode\n"
+        "Ctrl+Shift+Left = free_move_left\n"
+        "Ctrl+Shift+Right = free_move_right\n"
+        "Ctrl+Shift+Up = free_move_up\n"
+        "Ctrl+Shift+Down = free_move_down\n"
         "Super+Left = tile_left\n"
         "Super+Right = tile_right\n"
         "Super+Up = maximize\n"
@@ -115,6 +121,7 @@ void config_rules_ensure_files(void) {
         "focus_follows_mouse = 1\n"
         "enable_desktop_menu = 1\n"
         "border_width = 2\n"
+        "new_window_behavior = float\n"
         "focus_border_color = #89b4fa\n"
         "unfocus_border_color = #45475a\n");
     write_default("rules.conf",
@@ -240,6 +247,17 @@ int config_get_min_window_width(void) {
 
 int config_get_min_window_height(void) {
     return config_get_min_window_dim("min_window_height", 100);
+}
+
+ClientMode config_get_new_window_behavior(void) {
+    char val[32];
+    if (!config_get_setting("new_window_behavior", val, sizeof(val))) {
+        return CLIENT_FLOATING;
+    }
+    if (strcasecmp(val, "tile") == 0) {
+        return CLIENT_TILED;
+    }
+    return CLIENT_FLOATING;
 }
 
 static int hex_nibble(char ch) {
@@ -437,6 +455,11 @@ static int parse_action(char *action, ShortcutActionType *type, int *target_ws, 
     else if (strcmp(action, "monitor_focus_prev") == 0) *type = SHORTCUT_ACT_MON_FOCUS_PREV;
     else if (strcmp(action, "monitor_move_next") == 0) *type = SHORTCUT_ACT_MON_MOVE_NEXT;
     else if (strcmp(action, "monitor_move_prev") == 0) *type = SHORTCUT_ACT_MON_MOVE_PREV;
+    else if (strcmp(action, "toggle_tiling_mode") == 0) *type = SHORTCUT_ACT_TOGGLE_TILING_MODE;
+    else if (strcmp(action, "free_move_left") == 0) *type = SHORTCUT_ACT_FREE_MOVE_LEFT;
+    else if (strcmp(action, "free_move_right") == 0) *type = SHORTCUT_ACT_FREE_MOVE_RIGHT;
+    else if (strcmp(action, "free_move_up") == 0) *type = SHORTCUT_ACT_FREE_MOVE_UP;
+    else if (strcmp(action, "free_move_down") == 0) *type = SHORTCUT_ACT_FREE_MOVE_DOWN;
     else if (strcmp(action, "logout") == 0 || strcmp(action, "exit") == 0 || strcmp(action, "quit") == 0) *type = SHORTCUT_ACT_LOGOUT;
     else if (strncmp(action, "workspace_", 10) == 0) {
         char *end = NULL;
@@ -509,6 +532,11 @@ void shortcuts_init_defaults(ShortcutConfig *sc) {
     shortcuts_set(sc, Mod4Mask | Mod1Mask, XK_Left, SHORTCUT_ACT_MON_FOCUS_PREV, 0, NULL);
     shortcuts_set(sc, Mod4Mask | Mod1Mask | ShiftMask, XK_Right, SHORTCUT_ACT_MON_MOVE_NEXT, 0, NULL);
     shortcuts_set(sc, Mod4Mask | Mod1Mask | ShiftMask, XK_Left, SHORTCUT_ACT_MON_MOVE_PREV, 0, NULL);
+    shortcuts_set(sc, Mod4Mask, XK_F1, SHORTCUT_ACT_TOGGLE_TILING_MODE, 0, NULL);
+    shortcuts_set(sc, ControlMask | ShiftMask, XK_Left, SHORTCUT_ACT_FREE_MOVE_LEFT, 0, NULL);
+    shortcuts_set(sc, ControlMask | ShiftMask, XK_Right, SHORTCUT_ACT_FREE_MOVE_RIGHT, 0, NULL);
+    shortcuts_set(sc, ControlMask | ShiftMask, XK_Up, SHORTCUT_ACT_FREE_MOVE_UP, 0, NULL);
+    shortcuts_set(sc, ControlMask | ShiftMask, XK_Down, SHORTCUT_ACT_FREE_MOVE_DOWN, 0, NULL);
     shortcuts_set(sc, Mod4Mask | ShiftMask, XK_e, SHORTCUT_ACT_LOGOUT, 0, NULL);
 }
 
@@ -555,6 +583,11 @@ void shortcuts_grab_keys(Display *dpy, Window root, const ShortcutConfig *sc) {
     const unsigned int locks[4] = { 0, LockMask, Mod2Mask, LockMask | Mod2Mask };
     for (int i = 0; i < sc->count; i++) {
         if (sc->bindings[i].type == SHORTCUT_ACT_NONE) continue;
+        /* Free-move bindings are grabbed only while tiling mode is enabled. */
+        if (sc->bindings[i].type >= SHORTCUT_ACT_FREE_MOVE_LEFT &&
+            sc->bindings[i].type <= SHORTCUT_ACT_FREE_MOVE_DOWN) {
+            continue;
+        }
         KeyCode kc = XKeysymToKeycode(dpy, sc->bindings[i].keysym);
         if (kc == 0) continue;
         for (int l = 0; l < 4; l++) {

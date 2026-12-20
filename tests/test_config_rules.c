@@ -436,6 +436,75 @@ int main(void) {
     assert(merged.has_mode && merged.mode == CLIENT_FLOATING);
     assert(!merged.has_size);
 
+    // 10. new_window_behavior setting (default float, tile, invalid fallback)
+    f = fopen(settings_path, "w");
+    assert(f != NULL);
+    fprintf(f, "master_count=1\n");
+    fclose(f);
+    assert(config_get_new_window_behavior() == CLIENT_FLOATING);
+
+    f = fopen(settings_path, "w");
+    assert(f != NULL);
+    fprintf(f, "new_window_behavior = tile\n");
+    fclose(f);
+    assert(config_get_new_window_behavior() == CLIENT_TILED);
+
+    f = fopen(settings_path, "w");
+    assert(f != NULL);
+    fprintf(f, "new_window_behavior = TILE\n");
+    fclose(f);
+    assert(config_get_new_window_behavior() == CLIENT_TILED);
+
+    f = fopen(settings_path, "w");
+    assert(f != NULL);
+    fprintf(f, "new_window_behavior = float\n");
+    fclose(f);
+    assert(config_get_new_window_behavior() == CLIENT_FLOATING);
+
+    f = fopen(settings_path, "w");
+    assert(f != NULL);
+    fprintf(f, "new_window_behavior = bogus\n");
+    fclose(f);
+    assert(config_get_new_window_behavior() == CLIENT_FLOATING);
+
+    // 11. Tiling mode toggle (Super+F1) and free-move arrow shortcuts (Ctrl+Shift+Arrows)
+    ShortcutConfig tsc;
+    shortcuts_init_defaults(&tsc);
+    const ShortcutBinding *tb = shortcuts_match_event(&tsc, Mod4Mask, XK_F1);
+    assert(tb != NULL && tb->type == SHORTCUT_ACT_TOGGLE_TILING_MODE);
+    tb = shortcuts_match_event(&tsc, ControlMask | ShiftMask, XK_Left);
+    assert(tb != NULL && tb->type == SHORTCUT_ACT_FREE_MOVE_LEFT);
+    tb = shortcuts_match_event(&tsc, ControlMask | ShiftMask, XK_Right);
+    assert(tb != NULL && tb->type == SHORTCUT_ACT_FREE_MOVE_RIGHT);
+    tb = shortcuts_match_event(&tsc, ControlMask | ShiftMask, XK_Up);
+    assert(tb != NULL && tb->type == SHORTCUT_ACT_FREE_MOVE_UP);
+    tb = shortcuts_match_event(&tsc, ControlMask | ShiftMask, XK_Down);
+    assert(tb != NULL && tb->type == SHORTCUT_ACT_FREE_MOVE_DOWN);
+
+    char sc_tile_path[512];
+    snprintf(sc_tile_path, sizeof(sc_tile_path), "%s/shortcuts_tiling.conf", tmp_dir);
+    f = fopen(sc_tile_path, "w");
+    assert(f != NULL);
+    fprintf(f,
+            "Super+F1 = toggle_tiling_mode\n"
+            "Ctrl+Shift+Left = free_move_left\n"
+            "Ctrl+Shift+Right = free_move_right\n"
+            "Ctrl+Shift+Up = free_move_up\n"
+            "Ctrl+Shift+Down = free_move_down\n");
+    fclose(f);
+    memset(&tsc, 0, sizeof(tsc));
+    shortcuts_load_file(&tsc, sc_tile_path);
+    tb = shortcuts_match_event(&tsc, Mod4Mask, XK_F1);
+    assert(tb != NULL && tb->type == SHORTCUT_ACT_TOGGLE_TILING_MODE);
+    tb = shortcuts_match_event(&tsc, ControlMask | ShiftMask, XK_Left);
+    assert(tb != NULL && tb->type == SHORTCUT_ACT_FREE_MOVE_LEFT);
+    tb = shortcuts_match_event(&tsc, ControlMask | ShiftMask, XK_Right);
+    assert(tb != NULL && tb->type == SHORTCUT_ACT_FREE_MOVE_RIGHT);
+    tb = shortcuts_match_event(&tsc, ControlMask | ShiftMask, XK_Up);
+    assert(tb != NULL && tb->type == SHORTCUT_ACT_FREE_MOVE_UP);
+    tb = shortcuts_match_event(&tsc, ControlMask | ShiftMask, XK_Down);
+    assert(tb != NULL && tb->type == SHORTCUT_ACT_FREE_MOVE_DOWN);
+
     if (orig_home) setenv("HOME", orig_home, 1);
     char rm_cmd[600];
     snprintf(rm_cmd, sizeof(rm_cmd), "rm -rf %s", tmp_dir);
