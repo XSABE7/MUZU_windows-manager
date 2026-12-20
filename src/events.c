@@ -188,6 +188,18 @@ static void handle_key_press(WmState *st, XEvent *ev) {
         case SHORTCUT_ACT_WS_PREV:
             wm_switch_to_workspace(st, (st->cfg.current_workspace + st->num_workspaces - 1) % st->num_workspaces);
             break;
+        case SHORTCUT_ACT_MON_FOCUS_NEXT:
+            wm_focus_monitor_step(st, 1);
+            break;
+        case SHORTCUT_ACT_MON_FOCUS_PREV:
+            wm_focus_monitor_step(st, -1);
+            break;
+        case SHORTCUT_ACT_MON_MOVE_NEXT:
+            if (focused) wm_move_client_to_monitor_step(st, focused, 1);
+            break;
+        case SHORTCUT_ACT_MON_MOVE_PREV:
+            if (focused) wm_move_client_to_monitor_step(st, focused, -1);
+            break;
         case SHORTCUT_ACT_LAUNCHER:
             wm_spawn_launcher();
             break;

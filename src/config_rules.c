@@ -82,6 +82,7 @@ void config_rules_ensure_files(void) {
         "# Modifiers: Super, Alt, Ctrl, Shift\n"
         "# Actions: tile_left tile_right maximize fullscreen float close_window launcher exec <command>\n"
         "#          workspace_1..workspace_10 move_workspace_1..move_workspace_10 workspace_next workspace_prev\n"
+        "#          monitor_focus_next monitor_focus_prev monitor_move_next monitor_move_prev\n"
         "Super+Left = tile_left\n"
         "Super+Right = tile_right\n"
         "Super+Up = maximize\n"
@@ -101,7 +102,11 @@ void config_rules_ensure_files(void) {
         "Super+Shift+3 = move_workspace_3\n"
         "Super+Shift+4 = move_workspace_4\n"
         "Super+Page_Up = workspace_prev\n"
-        "Super+Page_Down = workspace_next\n");
+        "Super+Page_Down = workspace_next\n"
+        "Super+Alt+Right = monitor_focus_next\n"
+        "Super+Alt+Left = monitor_focus_prev\n"
+        "Super+Alt+Shift+Right = monitor_move_next\n"
+        "Super+Alt+Shift+Left = monitor_move_prev\n");
     write_default("settings.conf",
         "# MUZUwm Core Settings\n"
         "master_count = 1\n"
@@ -418,6 +423,10 @@ static int parse_action(char *action, ShortcutActionType *type, int *target_ws, 
     else if (strcmp(action, "layout_next") == 0 || strcmp(action, "layout_toggle") == 0) *type = SHORTCUT_ACT_LAYOUT_NEXT;
     else if (strcmp(action, "workspace_next") == 0) *type = SHORTCUT_ACT_WS_NEXT;
     else if (strcmp(action, "workspace_prev") == 0) *type = SHORTCUT_ACT_WS_PREV;
+    else if (strcmp(action, "monitor_focus_next") == 0) *type = SHORTCUT_ACT_MON_FOCUS_NEXT;
+    else if (strcmp(action, "monitor_focus_prev") == 0) *type = SHORTCUT_ACT_MON_FOCUS_PREV;
+    else if (strcmp(action, "monitor_move_next") == 0) *type = SHORTCUT_ACT_MON_MOVE_NEXT;
+    else if (strcmp(action, "monitor_move_prev") == 0) *type = SHORTCUT_ACT_MON_MOVE_PREV;
     else if (strcmp(action, "logout") == 0 || strcmp(action, "exit") == 0 || strcmp(action, "quit") == 0) *type = SHORTCUT_ACT_LOGOUT;
     else if (strncmp(action, "workspace_", 10) == 0) {
         char *end = NULL;
@@ -486,6 +495,10 @@ void shortcuts_init_defaults(ShortcutConfig *sc) {
     shortcuts_set(sc, Mod4Mask | ShiftMask, XK_4, SHORTCUT_ACT_WS_MOVE, 3, NULL);
     shortcuts_set(sc, Mod4Mask, XK_Page_Up, SHORTCUT_ACT_WS_PREV, 0, NULL);
     shortcuts_set(sc, Mod4Mask, XK_Page_Down, SHORTCUT_ACT_WS_NEXT, 0, NULL);
+    shortcuts_set(sc, Mod4Mask | Mod1Mask, XK_Right, SHORTCUT_ACT_MON_FOCUS_NEXT, 0, NULL);
+    shortcuts_set(sc, Mod4Mask | Mod1Mask, XK_Left, SHORTCUT_ACT_MON_FOCUS_PREV, 0, NULL);
+    shortcuts_set(sc, Mod4Mask | Mod1Mask | ShiftMask, XK_Right, SHORTCUT_ACT_MON_MOVE_NEXT, 0, NULL);
+    shortcuts_set(sc, Mod4Mask | Mod1Mask | ShiftMask, XK_Left, SHORTCUT_ACT_MON_MOVE_PREV, 0, NULL);
     shortcuts_set(sc, Mod4Mask | ShiftMask, XK_e, SHORTCUT_ACT_LOGOUT, 0, NULL);
 }
 

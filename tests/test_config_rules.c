@@ -289,6 +289,39 @@ int main(void) {
     lb = shortcuts_match_event(&lsc, Mod4Mask | ShiftMask, XK_e);
     assert(lb != NULL && lb->type == SHORTCUT_ACT_LOGOUT);
 
+    // Multi-monitor focus/move defaults and config parsing
+    ShortcutConfig msc;
+    shortcuts_init_defaults(&msc);
+    const ShortcutBinding *mb = shortcuts_match_event(&msc, Mod4Mask | Mod1Mask, XK_Right);
+    assert(mb != NULL && mb->type == SHORTCUT_ACT_MON_FOCUS_NEXT);
+    mb = shortcuts_match_event(&msc, Mod4Mask | Mod1Mask, XK_Left);
+    assert(mb != NULL && mb->type == SHORTCUT_ACT_MON_FOCUS_PREV);
+    mb = shortcuts_match_event(&msc, Mod4Mask | Mod1Mask | ShiftMask, XK_Right);
+    assert(mb != NULL && mb->type == SHORTCUT_ACT_MON_MOVE_NEXT);
+    mb = shortcuts_match_event(&msc, Mod4Mask | Mod1Mask | ShiftMask, XK_Left);
+    assert(mb != NULL && mb->type == SHORTCUT_ACT_MON_MOVE_PREV);
+
+    char sc_mon_path[512];
+    snprintf(sc_mon_path, sizeof(sc_mon_path), "%s/shortcuts_mon.conf", tmp_dir);
+    f = fopen(sc_mon_path, "w");
+    assert(f != NULL);
+    fprintf(f,
+            "Super+Alt+Right = monitor_focus_next\n"
+            "Super+Alt+Left = monitor_focus_prev\n"
+            "Super+Alt+Shift+Right = monitor_move_next\n"
+            "Super+Alt+Shift+Left = monitor_move_prev\n");
+    fclose(f);
+    memset(&msc, 0, sizeof(msc));
+    shortcuts_load_file(&msc, sc_mon_path);
+    mb = shortcuts_match_event(&msc, Mod4Mask | Mod1Mask, XK_Right);
+    assert(mb != NULL && mb->type == SHORTCUT_ACT_MON_FOCUS_NEXT);
+    mb = shortcuts_match_event(&msc, Mod4Mask | Mod1Mask, XK_Left);
+    assert(mb != NULL && mb->type == SHORTCUT_ACT_MON_FOCUS_PREV);
+    mb = shortcuts_match_event(&msc, Mod4Mask | Mod1Mask | ShiftMask, XK_Right);
+    assert(mb != NULL && mb->type == SHORTCUT_ACT_MON_MOVE_NEXT);
+    mb = shortcuts_match_event(&msc, Mod4Mask | Mod1Mask | ShiftMask, XK_Left);
+    assert(mb != NULL && mb->type == SHORTCUT_ACT_MON_MOVE_PREV);
+
     if (orig_home) setenv("HOME", orig_home, 1);
     char rm_cmd[600];
     snprintf(rm_cmd, sizeof(rm_cmd), "rm -rf %s", tmp_dir);
