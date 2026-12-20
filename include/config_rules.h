@@ -6,8 +6,10 @@
 
 #include <X11/Xlib.h>
 #include <stddef.h>
+#include "wm.h"
 
 #define MAX_SHORTCUTS 64
+#define MAX_WINDOW_RULES 64
 
 typedef enum {
     SHORTCUT_ACT_NONE = 0,
@@ -45,7 +47,51 @@ typedef struct {
     int count;
 } ShortcutConfig;
 
-// Create ~/.config/muzuwm/{shortcuts.conf,settings.conf} with defaults if missing
+typedef enum {
+    RULE_MATCH_CLASS = 0,
+    RULE_MATCH_INSTANCE,
+    RULE_MATCH_TITLE
+} RuleMatchType;
+
+typedef struct {
+    RuleMatchType match_type;
+    char match_value[128];
+
+    int has_workspace;
+    int workspace;          /* 0-based internal index */
+
+    int has_mode;
+    ClientMode mode;        /* CLIENT_TILED / CLIENT_FLOATING */
+
+    int has_sticky;
+    int sticky;
+
+    int has_layer;
+    int layer;              /* 0=normal, 1=above, -1=below */
+
+    int has_border;
+    int border;             /* 0=borderless, 1=normal */
+
+    int has_fullscreen;
+    int fullscreen;
+
+    int has_center;
+    int center;
+
+    int has_focus;
+    int focus;              /* 0=do not steal focus */
+
+    int has_size;
+    int width;
+    int height;
+} WindowRule;
+
+typedef struct {
+    WindowRule rules[MAX_WINDOW_RULES];
+    int count;
+} WindowRuleList;
+
+// Create ~/.config/muzuwm/{shortcuts.conf,settings.conf,rules.conf} with defaults if missing
 void config_rules_ensure_files(void);
 
 /* Values managed by the Settings app in ~/.config/muzuwm/settings.conf. */
@@ -73,5 +119,11 @@ void shortcuts_load_file(ShortcutConfig *sc, const char *path);
 void shortcuts_load(ShortcutConfig *sc);
 void shortcuts_grab_keys(Display *dpy, Window root, const ShortcutConfig *sc);
 const ShortcutBinding *shortcuts_match_event(const ShortcutConfig *sc, unsigned int state, KeySym sym);
+
+void config_rules_load_window_rules_file(WindowRuleList *out, const char *path);
+void config_rules_load_window_rules(WindowRuleList *out);
+int config_rules_match_client(const WindowRuleList *list, const char *res_class,
+                              const char *res_name, const char *title,
+                              WindowRule *out_merged);
 
 #endif /* MUZU_CONFIG_RULES_H */

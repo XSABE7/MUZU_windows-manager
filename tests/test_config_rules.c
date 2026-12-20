@@ -322,6 +322,120 @@ int main(void) {
     mb = shortcuts_match_event(&msc, Mod4Mask | Mod1Mask | ShiftMask, XK_Left);
     assert(mb != NULL && mb->type == SHORTCUT_ACT_MON_MOVE_PREV);
 
+    // 9. Window rules (rules.conf): default file creation, malformed lines, matching, and merging
+    char rules_path[512];
+    snprintf(rules_path, sizeof(rules_path), "%s/.config/muzuwm/rules.conf", tmp_dir);
+    assert(access(rules_path, R_OK) == 0);
+
+    WindowRuleList wr_list;
+    config_rules_load_window_rules(&wr_list);
+    assert(wr_list.count == 0);
+
+    f = fopen(rules_path, "w");
+    assert(f != NULL);
+    fprintf(f,
+            "# Comment line\n"
+            "\n"
+            "   \n"
+            "missing_equals_sign\n"
+            "missing_colon = mode=float\n"
+            "class: = mode=float\n"
+            "invalid_type:Foo = mode=float\n"
+            "class:BadWsZero = workspace=0\n"
+            "class:BadWsNeg = workspace=-1\n"
+            "class:BadWsAlpha = workspace=abc\n"
+            "class:BadSizeZero = size=0x500\n"
+            "class:BadSizeZeroH = size=500x0\n"
+            "class:BadSizeNeg = size=-100x200\n"
+            "class:BadSizeFmt = size=500\n"
+            "class:BadSizeTrail = size=500x400x300\n"
+            "class:UnknownOnly = bogus_key=1, mode=bogus, layer=top, sticky=maybe, border=2\n"
+            "class:Gimp = workspace=2, mode=float, center=1, size=720x520\n"
+            "class:gimp = size=900x540, sticky=1\n"
+            "instance:scratchterm = mode=float, layer=above, border=0, focus=0\n"
+            "title:Picture-in-Picture = mode=float, sticky=1, layer=below, fullscreen=1\n"
+            "class:TileMe = workspace=1, mode=tile, layer=normal, border=1, fullscreen=0, center=0, focus=1\n");
+    fclose(f);
+
+    config_rules_load_window_rules(&wr_list);
+    assert(wr_list.count == 5);
+
+    // Non-matching client returns 0
+    WindowRule merged;
+    assert(config_rules_match_client(&wr_list, "Firefox", "Navigator", "Mozilla Firefox", &merged) == 0);
+
+    // Case-insensitive class match + top-to-bottom merge overriding only repeated fields
+    int matched = config_rules_match_client(&wr_list, "GIMP", "gimp-bin", "GNU Image Manipulation Program", &merged);
+    assert(matched == 2);
+    assert(merged.has_workspace && merged.workspace == 1); /* workspace=2 -> 0-based 1 */
+    assert(merged.has_mode && merged.mode == CLIENT_FLOATING);
+    assert(merged.has_center && merged.center == 1);
+    assert(merged.has_sticky && merged.sticky == 1);
+    assert(merged.has_size && merged.width == 900 && merged.height == 540);
+    assert(!merged.has_layer);
+    assert(!merged.has_border);
+    assert(!merged.has_fullscreen);
+    assert(!merged.has_focus);
+
+    // Case-insensitive instance match
+    matched = config_rules_match_client(&wr_list, "WezTerm", "ScratchTerm", "Shell", &merged);
+    assert(matched == 1);
+    assert(merged.has_mode && merged.mode == CLIENT_FLOATING);
+    assert(merged.has_layer && merged.layer == 1);
+    assert(merged.has_border && merged.border == 0);
+    assert(merged.has_focus && merged.focus == 0);
+
+    // Case-insensitive title match
+    matched = config_rules_match_client(&wr_list, "Google-chrome", "google-chrome", "picture-in-picture", &merged);
+    assert(matched == 1);
+    assert(merged.has_mode && merged.mode == CLIENT_FLOATING);
+    assert(merged.has_sticky && merged.sticky == 1);
+    assert(merged.has_layer && merged.layer == -1);
+    assert(merged.has_fullscreen && merged.fullscreen == 1);
+
+    // Tile mode + normal layer + explicit 0/1 flags
+    matched = config_rules_match_client(&wr_list, "tileme", NULL, NULL, &merged);
+    assert(matched == 1);
+    assert(merged.has_workspace && merged.workspace == 0);
+    assert(merged.has_mode && merged.mode == CLIENT_TILED);
+    assert(merged.has_layer && merged.layer == 0);
+    assert(merged.has_border && merged.border == 1);
+    assert(merged.has_fullscreen && merged.fullscreen == 0);
+    assert(merged.has_center && merged.center == 0);
+    assert(merged.has_focus && merged.focus == 1);
+
+    // Direct file load helper + capacity/overlong line safety
+    char custom_rules_path[512];
+    snprintf(custom_rules_path, sizeof(custom_rules_path), "%s/custom_rules.conf", tmp_dir);
+    f = fopen(custom_rules_path, "w");
+    assert(f != NULL);
+    fprintf(f, "# ");
+    for (int i = 0; i < 515; i++) fputc('x', f);
+    fprintf(f, "class:OverlongTail = mode=float\n");
+    for (int i = 0; i < MAX_WINDOW_RULES + 5; i++) {
+        fprintf(f, "class:App%d = workspace=%d\n", i, (i % 10) + 1);
+    }
+    fclose(f);
+    config_rules_load_window_rules_file(&wr_list, custom_rules_path);
+    assert(wr_list.count == MAX_WINDOW_RULES);
+    assert(config_rules_match_client(&wr_list, "OverlongTail", NULL, NULL, &merged) == 0);
+
+    // Missing file resets count to 0; short final line without trailing newline still parses; mixed valid+invalid kvs keep valid kvs
+    config_rules_load_window_rules_file(&wr_list, "/nonexistent/muzuwm/rules.conf");
+    assert(wr_list.count == 0);
+    assert(config_rules_match_client(NULL, "App0", NULL, NULL, &merged) == 0);
+
+    f = fopen(custom_rules_path, "w");
+    assert(f != NULL);
+    fprintf(f, "CLASS:NoNewline = workspace=3, bogus=1, size=0x100, mode=float");
+    fclose(f);
+    config_rules_load_window_rules_file(&wr_list, custom_rules_path);
+    assert(wr_list.count == 1);
+    assert(config_rules_match_client(&wr_list, "nonewline", NULL, NULL, &merged) == 1);
+    assert(merged.has_workspace && merged.workspace == 2);
+    assert(merged.has_mode && merged.mode == CLIENT_FLOATING);
+    assert(!merged.has_size);
+
     if (orig_home) setenv("HOME", orig_home, 1);
     char rm_cmd[600];
     snprintf(rm_cmd, sizeof(rm_cmd), "rm -rf %s", tmp_dir);

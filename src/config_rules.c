@@ -117,6 +117,16 @@ void config_rules_ensure_files(void) {
         "border_width = 2\n"
         "focus_border_color = #89b4fa\n"
         "unfocus_border_color = #45475a\n");
+    write_default("rules.conf",
+        "# MUZUwm Window Rules:  match_type:match_value = key1=val1, key2=val2, ...\n"
+        "# match_type: class | instance | title\n"
+        "# keys: workspace (1..N), mode (float|tile), sticky (0|1), layer (normal|above|below),\n"
+        "#       border (0|1), fullscreen (0|1), center (0|1), focus (0|1), size (WxH)\n"
+        "#\n"
+        "# class:Gimp = workspace=2, mode=float, center=1\n"
+        "# class:pavucontrol = mode=float, center=1, size=720x520\n"
+        "# class:Picture-in-Picture = mode=float, sticky=1, layer=above\n"
+        "# instance:scratchterm = mode=float, center=1, size=900x540\n");
 }
 
 static int read_setting_from_file(const char *path, const char *key, char *out, size_t out_len) {
@@ -564,4 +574,251 @@ const ShortcutBinding *shortcuts_match_event(const ShortcutConfig *sc, unsigned 
         }
     }
     return NULL;
+}
+
+/* ------------------------------------------------------------- window rules */
+
+static int parse_rule_bool(const char *val, int *out) {
+    if (strcmp(val, "0") == 0) {
+        *out = 0;
+        return 1;
+    }
+    if (strcmp(val, "1") == 0) {
+        *out = 1;
+        return 1;
+    }
+    return 0;
+}
+
+static int parse_rule_size(const char *val, int *out_w, int *out_h) {
+    if (!val || !isdigit((unsigned char)val[0])) return 0;
+    char *sep = NULL;
+    long w = strtol(val, &sep, 10);
+    if (!sep || (*sep != 'x' && *sep != 'X')) return 0;
+    if (!isdigit((unsigned char)sep[1])) return 0;
+    char *end = NULL;
+    long h = strtol(sep + 1, &end, 10);
+    if (!end || *end != '\0') return 0;
+    if (w <= 0 || h <= 0 || w > 32768 || h > 32768) return 0;
+    *out_w = (int)w;
+    *out_h = (int)h;
+    return 1;
+}
+
+static int apply_rule_kv(WindowRule *rule, const char *key, const char *val) {
+    if (strcasecmp(key, "workspace") == 0) {
+        if (!isdigit((unsigned char)val[0])) return 0;
+        char *end = NULL;
+        long ws = strtol(val, &end, 10);
+        if (!end || *end != '\0' || ws < 1 || ws > 10) return 0;
+        rule->has_workspace = 1;
+        rule->workspace = (int)(ws - 1);
+        return 1;
+    }
+    if (strcasecmp(key, "mode") == 0) {
+        if (strcasecmp(val, "float") == 0) {
+            rule->has_mode = 1;
+            rule->mode = CLIENT_FLOATING;
+            return 1;
+        }
+        if (strcasecmp(val, "tile") == 0) {
+            rule->has_mode = 1;
+            rule->mode = CLIENT_TILED;
+            return 1;
+        }
+        return 0;
+    }
+    if (strcasecmp(key, "layer") == 0) {
+        if (strcasecmp(val, "normal") == 0) rule->layer = 0;
+        else if (strcasecmp(val, "above") == 0) rule->layer = 1;
+        else if (strcasecmp(val, "below") == 0) rule->layer = -1;
+        else return 0;
+        rule->has_layer = 1;
+        return 1;
+    }
+    if (strcasecmp(key, "size") == 0) {
+        int w = 0, h = 0;
+        if (!parse_rule_size(val, &w, &h)) return 0;
+        rule->has_size = 1;
+        rule->width = w;
+        rule->height = h;
+        return 1;
+    }
+
+    const struct {
+        const char *name;
+        int *has;
+        int *val;
+    } bool_fields[] = {
+        {"sticky",     &rule->has_sticky,     &rule->sticky},
+        {"border",     &rule->has_border,     &rule->border},
+        {"fullscreen", &rule->has_fullscreen, &rule->fullscreen},
+        {"center",     &rule->has_center,     &rule->center},
+        {"focus",      &rule->has_focus,      &rule->focus},
+    };
+    for (size_t i = 0; i < sizeof(bool_fields) / sizeof(bool_fields[0]); i++) {
+        if (strcasecmp(key, bool_fields[i].name) == 0) {
+            int parsed = 0;
+            if (!parse_rule_bool(val, &parsed)) return 0;
+            *bool_fields[i].has = 1;
+            *bool_fields[i].val = parsed;
+            return 1;
+        }
+    }
+    return 0;
+}
+
+static int parse_rule_line(char *line, WindowRule *out_rule) {
+    memset(out_rule, 0, sizeof(*out_rule));
+    char *l = trim(line);
+    if (l[0] == '\0' || l[0] == '#') return 0;
+
+    char *eq = strchr(l, '=');
+    if (!eq) return 0;
+    *eq = '\0';
+    char *lhs = trim(l);
+    char *rhs = trim(eq + 1);
+    if (lhs[0] == '\0' || rhs[0] == '\0') return 0;
+
+    char *colon = strchr(lhs, ':');
+    if (!colon) return 0;
+    *colon = '\0';
+    char *mtype = trim(lhs);
+    char *mval = trim(colon + 1);
+    if (mtype[0] == '\0' || mval[0] == '\0') return 0;
+
+    if (strcasecmp(mtype, "class") == 0) out_rule->match_type = RULE_MATCH_CLASS;
+    else if (strcasecmp(mtype, "instance") == 0) out_rule->match_type = RULE_MATCH_INSTANCE;
+    else if (strcasecmp(mtype, "title") == 0) out_rule->match_type = RULE_MATCH_TITLE;
+    else return 0;
+
+    snprintf(out_rule->match_value, sizeof(out_rule->match_value), "%s", mval);
+
+    int applied = 0;
+    char *save = NULL;
+    for (char *tok = strtok_r(rhs, ",", &save); tok; tok = strtok_r(NULL, ",", &save)) {
+        char *kv = trim(tok);
+        if (kv[0] == '\0') continue;
+        char *veq = strchr(kv, '=');
+        if (!veq) continue;
+        *veq = '\0';
+        char *k = trim(kv);
+        char *v = trim(veq + 1);
+        if (k[0] == '\0' || v[0] == '\0') continue;
+        if (apply_rule_kv(out_rule, k, v)) {
+            applied++;
+        }
+    }
+    return applied > 0;
+}
+
+static int rule_matches_client(const WindowRule *r, const char *res_class,
+                               const char *res_name, const char *title) {
+    const char *target = NULL;
+    switch (r->match_type) {
+    case RULE_MATCH_CLASS:
+        target = res_class;
+        break;
+    case RULE_MATCH_INSTANCE:
+        target = res_name;
+        break;
+    case RULE_MATCH_TITLE:
+        target = title;
+        break;
+    }
+    return (target && target[0] != '\0' && strcasecmp(r->match_value, target) == 0);
+}
+
+static void merge_window_rule(WindowRule *dst, const WindowRule *src) {
+    if (src->has_workspace) {
+        dst->has_workspace = 1;
+        dst->workspace = src->workspace;
+    }
+    if (src->has_mode) {
+        dst->has_mode = 1;
+        dst->mode = src->mode;
+    }
+    if (src->has_sticky) {
+        dst->has_sticky = 1;
+        dst->sticky = src->sticky;
+    }
+    if (src->has_layer) {
+        dst->has_layer = 1;
+        dst->layer = src->layer;
+    }
+    if (src->has_border) {
+        dst->has_border = 1;
+        dst->border = src->border;
+    }
+    if (src->has_fullscreen) {
+        dst->has_fullscreen = 1;
+        dst->fullscreen = src->fullscreen;
+    }
+    if (src->has_center) {
+        dst->has_center = 1;
+        dst->center = src->center;
+    }
+    if (src->has_focus) {
+        dst->has_focus = 1;
+        dst->focus = src->focus;
+    }
+    if (src->has_size) {
+        dst->has_size = 1;
+        dst->width = src->width;
+        dst->height = src->height;
+    }
+}
+
+void config_rules_load_window_rules_file(WindowRuleList *out, const char *path) {
+    if (!out) return;
+    out->count = 0;
+    if (!path) return;
+
+    FILE *f = fopen(path, "r");
+    if (!f) return;
+
+    char line[512];
+    while (out->count < MAX_WINDOW_RULES && fgets(line, sizeof(line), f)) {
+        int had_nl = (strchr(line, '\n') != NULL);
+        int truncated = (!had_nl && !feof(f));
+        discard_rest_of_line(f, line);
+        if (truncated) continue;
+
+        WindowRule rule;
+        if (parse_rule_line(line, &rule)) {
+            out->rules[out->count++] = rule;
+        }
+    }
+    fclose(f);
+}
+
+void config_rules_load_window_rules(WindowRuleList *out) {
+    if (!out) return;
+    out->count = 0;
+    char path[600];
+    if (config_path("rules.conf", path, sizeof(path))) {
+        config_rules_load_window_rules_file(out, path);
+    }
+}
+
+int config_rules_match_client(const WindowRuleList *list, const char *res_class,
+                              const char *res_name, const char *title,
+                              WindowRule *out_merged) {
+    if (out_merged) {
+        memset(out_merged, 0, sizeof(*out_merged));
+    }
+    if (!list || !out_merged) return 0;
+
+    int limit = list->count;
+    if (limit > MAX_WINDOW_RULES) limit = MAX_WINDOW_RULES;
+
+    int matched = 0;
+    for (int i = 0; i < limit; i++) {
+        const WindowRule *r = &list->rules[i];
+        if (rule_matches_client(r, res_class, res_name, title)) {
+            merge_window_rule(out_merged, r);
+            matched++;
+        }
+    }
+    return matched;
 }
