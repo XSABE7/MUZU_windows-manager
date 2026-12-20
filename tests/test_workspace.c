@@ -69,6 +69,44 @@ int main(void) {
     assert(workspace_move_client(NULL, c3, head, &cfg, 4, 4, &next_focus) == 0);
     assert(c3->workspace == 2);
 
+    // Test 4: Sticky clients stay visible across workspace switches and moves
+    assert(WORKSPACE_ALL == 0xFFFFFFFFUL);
+    client_add(&head, 104, CLIENT_FLOATING);
+    client_add(&head, 105, CLIENT_FLOATING);
+    Client *cs = client_find(head, 104);
+    Client *csm = client_find(head, 105);
+    cs->workspace = 0;
+    cs->is_sticky = 1;
+    cs->ws_hidden = 0;
+    csm->workspace = 0;
+    csm->is_sticky = 1;
+    csm->is_minimized = 1;
+    csm->ws_hidden = 1;
+
+    cfg.current_workspace = 0;
+    assert(workspace_switch(NULL, None, head, &cfg, 1, 4, &next_focus) == 1);
+    assert(cs->ws_hidden == 0);
+    assert(csm->is_minimized == 1);
+    assert(csm->ws_hidden == 0);
+
+    // Switching back to 0 should prefer non-sticky c1 over sticky cs for focus
+    assert(workspace_switch(NULL, None, head, &cfg, 0, 4, &next_focus) == 1);
+    assert(cs->ws_hidden == 0);
+    assert(next_focus == c1);
+
+    // Switching to empty workspace 3 falls back to visible sticky cs
+    assert(workspace_switch(NULL, None, head, &cfg, 3, 4, &next_focus) == 1);
+    assert(cs->ws_hidden == 0);
+    assert(next_focus == cs);
+
+    // Moving a sticky client updates workspace without hiding it
+    assert(workspace_move_client(NULL, cs, head, &cfg, 2, 4, &next_focus) == 1);
+    assert(cs->workspace == 2);
+    assert(cs->ws_hidden == 0);
+
+    workspace_set_client_sticky(NULL, None, 1, 0);
+    workspace_set_client_sticky(NULL, None, 0, 2);
+
     free_clients(&head);
     printf("test_workspace passed!\n");
     return 0;

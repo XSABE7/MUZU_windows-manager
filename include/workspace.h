@@ -9,6 +9,7 @@
 
 #define DEFAULT_WORKSPACE_COUNT 4
 #define MAX_WORKSPACE_COUNT 10
+#define WORKSPACE_ALL 0xFFFFFFFFUL
 
 // Return ws if 0 <= ws < num_ws, otherwise -1
 int workspace_clamp_index(int ws, int num_ws);
@@ -18,6 +19,9 @@ void workspace_publish_ewmh(Display *dpy, Window root, int num_ws, int current_w
 
 // Publish _NET_WM_DESKTOP on a client window
 void workspace_set_client_desktop(Display *dpy, Window win, int ws);
+
+// Publish _NET_WM_DESKTOP as WORKSPACE_ALL when sticky, else fallback_ws
+void workspace_set_client_sticky(Display *dpy, Window win, int is_sticky, int fallback_ws);
 
 // Switch active workspace, hiding inactive-workspace clients and showing target-workspace clients
 int workspace_switch(Display *dpy, Window root, Client *clients, LayoutConfig *cfg,

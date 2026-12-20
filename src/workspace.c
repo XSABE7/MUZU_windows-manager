@@ -49,6 +49,15 @@ void workspace_set_client_desktop(Display *dpy, Window win, int ws) {
                     PropModeReplace, (unsigned char *)&val, 1);
 }
 
+void workspace_set_client_sticky(Display *dpy, Window win, int is_sticky, int fallback_ws) {
+    if (!dpy || win == None) return;
+    const WorkspaceAtoms *at = ws_atoms(dpy);
+    unsigned long val = is_sticky ? WORKSPACE_ALL
+                                  : (unsigned long)(fallback_ws >= 0 ? fallback_ws : 0);
+    XChangeProperty(dpy, win, at->net_wm_desktop, XA_CARDINAL, 32,
+                    PropModeReplace, (unsigned char *)&val, 1);
+}
+
 static void map_client_windows(Display *dpy, Client *c) {
     if (!dpy || !c) return;
     if (c->frame != None && c->win != None) {
@@ -74,12 +83,17 @@ int workspace_switch(Display *dpy, Window root, Client *clients, LayoutConfig *c
     cfg->current_workspace = target_ws;
 
     Client *first_visible = NULL;
+    Client *first_sticky = NULL;
     for (Client *c = clients; c; c = c->next) {
-        if (c->workspace == target_ws) {
+        if (c->workspace == target_ws || c->is_sticky) {
             c->ws_hidden = 0;
             if (!c->is_minimized) {
                 map_client_windows(dpy, c);
-                if (!first_visible) first_visible = c;
+                if (c->workspace == target_ws && !c->is_sticky) {
+                    if (!first_visible) first_visible = c;
+                } else if (!first_sticky) {
+                    first_sticky = c;
+                }
             }
         } else {
             c->ws_hidden = 1;
@@ -88,6 +102,8 @@ int workspace_switch(Display *dpy, Window root, Client *clients, LayoutConfig *c
             }
         }
     }
+
+    if (!first_visible) first_visible = first_sticky;
 
     if (dpy && root != None) {
         workspace_publish_ewmh(dpy, root, num_ws, target_ws);
@@ -103,16 +119,23 @@ int workspace_move_client(Display *dpy, Client *c, Client *clients, LayoutConfig
     if (c->workspace == target_ws) return 0;
 
     c->workspace = target_ws;
-    workspace_set_client_desktop(dpy, c->win, target_ws);
+    workspace_set_client_sticky(dpy, c->win, c->is_sticky, target_ws);
 
     Client *next_focus = NULL;
-    if (target_ws != cfg->current_workspace) {
+    if (c->is_sticky) {
+        c->ws_hidden = 0;
+        if (!c->is_minimized) {
+            map_client_windows(dpy, c);
+        }
+        next_focus = c;
+    } else if (target_ws != cfg->current_workspace) {
         c->ws_hidden = 1;
         if (!c->is_minimized) {
             unmap_client_windows(dpy, c);
         }
         for (Client *curr = clients; curr; curr = curr->next) {
-            if (curr != c && !curr->is_minimized && curr->workspace == cfg->current_workspace) {
+            if (curr != c && !curr->is_minimized &&
+                (curr->workspace == cfg->current_workspace || curr->is_sticky)) {
                 next_focus = curr;
                 break;
             }
