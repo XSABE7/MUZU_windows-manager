@@ -1,4 +1,4 @@
-# this for MUZU made in 2026-10-19 by peachyx86SABE7, Fix and verify by Gemini 4 Hydorgen and  peachyX86SABE7
+# this for MUZU made in 2026-10-19 by peachyx86SABE7, Fix and verify by Gemini 4 Hydorgen, Gemini 4 Helium and peachyX86SABE7
 # MODIFINE AND PR ARE OPEN WITH APPOVE BY peachyX86SABE7 ONLY
 
 PREFIX ?= /usr/local
@@ -76,8 +76,8 @@ install: muzuwm
 	install -m 755 bin/muzu-session "$(DESTDIR)$(BINDIR)/muzu-session"
 	install -m 755 bin/muzu "$(DESTDIR)$(BINDIR)/muzu"
 	ln -sf muzu "$(DESTDIR)$(BINDIR)/muzu-s"
-	install -m 755 muzuwm_settings.py "$(DESTDIR)$(BINDIR)/muzuwm-settings"
-	install -m 755 muzuwm_updater.py "$(DESTDIR)$(BINDIR)/muzuwm-updater"
+	install -m 755 Python/muzuwm_settings.py "$(DESTDIR)$(BINDIR)/muzuwm-settings"
+	install -m 755 Python/muzuwm_updater.py "$(DESTDIR)$(BINDIR)/muzuwm-updater"
 	install -d "$(DESTDIR)$(XSESSIONSDIR)"
 	install -m 644 desktop/muzuwm.desktop "$(DESTDIR)$(XSESSIONSDIR)/muzuwm.desktop"
 	install -d "$(DESTDIR)/etc/muzuwm"

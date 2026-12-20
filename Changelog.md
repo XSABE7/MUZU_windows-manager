@@ -4,7 +4,7 @@ All notable changes to **MUZUwm** are documented in this file.
 
 ## `0.5.11(12-20-2026)`
 
-### Readiness Status (ความพร้อม)
+### Readiness Status
 
 - **Ready for daily use on real Xorg:** Core WM lifecycle, EWMH compatibility for **Fluid LDE**, built-in clean `Log Out`, ICCCM resize limits with workarea clamping, optional `picom` v12.5+ integration, and ASan/UBSan test coverage are complete and verified on real hardware and headless Xvfb.
 - **Known limitations / next follow-ups:**
