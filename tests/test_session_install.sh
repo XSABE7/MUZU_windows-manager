@@ -53,7 +53,7 @@ test ! -e "$DEST/etc/muzuwm/rofi"
 "$DEST/usr/bin/muzu" --help >/dev/null
 ! grep -q "5\.2\.445720" bin/muzu
 VER_OUT=$("$DEST/usr/bin/muzu" -v)
-echo "$VER_OUT" | grep -qF "MUZUwm 0.5.11(12-20-2026)"
+echo "$VER_OUT" | grep -qF "MUZUwm 0.5.12(12-20-2026)"
 printf '#!/bin/sh\n' > "$DEST/usr/bin/mzml"
 chmod +x "$DEST/usr/bin/mzml"
 "$DEST/usr/bin/muzu" --uninstall --yes --prefix "$DEST/usr" >/dev/null
