@@ -1273,6 +1273,67 @@ int main(void) {
     WAIT_UNTIL(XGetWindowAttributes(dpy, f2, &wa2) &&
                wa2.x == 640 && wa2.y == 0 && wa2.width == 636 && wa2.height == 716);
 
+    /* 5a. Ctrl+Right on a 3rd window places it strictly on the right edge (not middle) */
+    Window f4 = XCreateSimpleWindow(dpy, root, 90, 90, 200, 150, 0, 0, 0);
+    XMapWindow(dpy, f4);
+    XSync(dpy, False);
+    XWindowAttributes wa4;
+    WAIT_UNTIL(XGetWindowAttributes(dpy, f4, &wa4) && wa4.height == 356);
+    send_cm(dpy, root, f4, a_active, 2, 0, 0);
+    WAIT_UNTIL(get_window_prop(dpy, root, a_active, &active) && active == f4);
+    send_key_on_root(dpy, root, ControlMask, XK_Right, 20350UL);
+    WAIT_UNTIL(XGetWindowAttributes(dpy, f1, &wa1) && XGetWindowAttributes(dpy, f2, &wa2) &&
+               XGetWindowAttributes(dpy, f4, &wa4) &&
+               wa1.x == 0 && wa1.y == 0 && wa1.width == 636 && wa1.height == 716 &&
+               wa2.x == 640 && wa2.y == 0 && wa2.width == 316 && wa2.height == 716 &&
+               wa4.x == 960 && wa4.y == 0 && wa4.width == 316 && wa4.height == 716);
+    assert(wa4.x >= wa2.x);
+    XDestroyWindow(dpy, f4);
+    XSync(dpy, False);
+    WAIT_UNTIL(XGetWindowAttributes(dpy, f1, &wa1) && XGetWindowAttributes(dpy, f2, &wa2) &&
+               wa1.x == 0 && wa1.width == 636 && wa2.x == 640 && wa2.width == 636);
+
+    /* 5b. Ctrl+Left/Ctrl+Right on maximized or fullscreen window must not disturb tiled siblings */
+    Atom a_state = XInternAtom(dpy, "_NET_WM_STATE", False);
+    Atom a_max_h = XInternAtom(dpy, "_NET_WM_STATE_MAXIMIZED_HORZ", False);
+    Atom a_max_v = XInternAtom(dpy, "_NET_WM_STATE_MAXIMIZED_VERT", False);
+    Atom a_fs = XInternAtom(dpy, "_NET_WM_STATE_FULLSCREEN", False);
+    Window f_ov = XCreateSimpleWindow(dpy, root, 100, 100, 300, 200, 0, 0, 0);
+    XMapWindow(dpy, f_ov);
+    XSync(dpy, False);
+    XWindowAttributes wa_ov;
+    WAIT_UNTIL(get_window_prop(dpy, root, a_active, &active) && active == f_ov);
+    send_cm(dpy, root, f_ov, a_state, 1 /* ADD */, (long)a_max_h, (long)a_max_v);
+    WAIT_UNTIL(XGetWindowAttributes(dpy, f_ov, &wa_ov) &&
+               wa_ov.x == 0 && wa_ov.y == 0 && wa_ov.width == 1276 && wa_ov.height == 716);
+    WAIT_UNTIL(XGetWindowAttributes(dpy, f1, &wa1) && XGetWindowAttributes(dpy, f2, &wa2) &&
+               wa1.x == 0 && wa1.width == 636 && wa2.x == 640 && wa2.width == 636);
+    send_key_on_root(dpy, root, ControlMask, XK_Left, 20360UL);
+    send_key_on_root(dpy, root, ControlMask, XK_Right, 20370UL);
+    usleep(80000);
+    XSync(dpy, False);
+    assert(XGetWindowAttributes(dpy, f1, &wa1) && XGetWindowAttributes(dpy, f2, &wa2) &&
+           XGetWindowAttributes(dpy, f_ov, &wa_ov));
+    assert(wa1.x == 0 && wa1.width == 636 && wa2.x == 640 && wa2.width == 636);
+    assert(wa_ov.x == 0 && wa_ov.y == 0 && wa_ov.width == 1276 && wa_ov.height == 716);
+
+    send_cm(dpy, root, f_ov, a_state, 0 /* REMOVE */, (long)a_max_h, (long)a_max_v);
+    send_cm(dpy, root, f_ov, a_state, 1 /* ADD */, (long)a_fs, 0);
+    WAIT_UNTIL(XGetWindowAttributes(dpy, f_ov, &wa_ov) &&
+               wa_ov.x == 0 && wa_ov.y == 0 && wa_ov.width == 1280 && wa_ov.height == 720);
+    send_key_on_root(dpy, root, ControlMask, XK_Left, 20380UL);
+    send_key_on_root(dpy, root, ControlMask, XK_Right, 20390UL);
+    usleep(80000);
+    XSync(dpy, False);
+    assert(XGetWindowAttributes(dpy, f1, &wa1) && XGetWindowAttributes(dpy, f2, &wa2) &&
+           XGetWindowAttributes(dpy, f_ov, &wa_ov));
+    assert(wa1.x == 0 && wa1.width == 636 && wa2.x == 640 && wa2.width == 636);
+    assert(wa_ov.x == 0 && wa_ov.y == 0 && wa_ov.width == 1280 && wa_ov.height == 720);
+    XDestroyWindow(dpy, f_ov);
+    XSync(dpy, False);
+    WAIT_UNTIL(XGetWindowAttributes(dpy, f1, &wa1) && XGetWindowAttributes(dpy, f2, &wa2) &&
+               wa1.x == 0 && wa1.width == 636 && wa2.x == 640 && wa2.width == 636);
+
     /* Exit tiling mode and verify Drag-to-Tile snap preview via real pointer warp + _NET_WM_MOVERESIZE */
     send_key_on_root(dpy, root, Mod4Mask, XK_F1, 20400UL);
     usleep(80000);

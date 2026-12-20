@@ -423,6 +423,7 @@ static void wm_bsp_insert_if_eligible(WmState *st, Client *c) {
 
 void wm_bsp_place_client_snap(WmState *st, Client *c, SnapState snap) {
     if (!st || !c || !bsp_ws_valid(c->workspace)) return;
+    if (c->is_minimized || c->is_fullscreen || c->is_maximized) return;
     c->mode = CLIENT_TILED;
     c->snap_state = snap;
     if (!st->tiling_mode_enabled) return;
@@ -433,8 +434,10 @@ void wm_bsp_place_client_snap(WmState *st, Client *c, SnapState snap) {
     if (snap == SNAP_LEFT) presel = BSP_PRESEL_WEST;
     else if (snap == SNAP_RIGHT) presel = BSP_PRESEL_EAST;
 
+    /* For SNAP_LEFT anchor on leftmost leaf; for SNAP_RIGHT leave anchor None
+     * so bsp_tree_insert() targets the rightmost leaf. */
     Window anchor = None;
-    if (tree->root) {
+    if (snap == SNAP_LEFT && tree->root) {
         Window first_leaf = None;
         if (bsp_tree_compute_rects(tree, (BspRect){0, 0, 100, 100}, &first_leaf, NULL, 1) == 1) {
             anchor = first_leaf;
