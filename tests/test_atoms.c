@@ -19,7 +19,7 @@ int main(void) {
     const char *const *names = wm_atoms_names(&count);
     assert(names != NULL);
     assert(count == WM_ATOM_COUNT);
-    assert(count == 43);
+    assert(count == 50);
 
     for (size_t i = 0; i < count; i++) {
         assert(names[i] != NULL);
@@ -53,6 +53,7 @@ int main(void) {
     atoms.net_supported = id++;
     atoms.net_supporting_wm_check = id++;
     atoms.net_client_list = id++;
+    atoms.net_client_list_stacking = id++;
     atoms.net_wm_strut = id++;
     atoms.net_wm_strut_partial = id++;
     atoms.net_workarea = id++;
@@ -71,6 +72,12 @@ int main(void) {
     atoms.net_wm_state_max_vert = id++;
     atoms.net_wm_state_hidden = id++;
     atoms.net_wm_state_focused = id++;
+    atoms.net_wm_state_above = id++;
+    atoms.net_wm_state_below = id++;
+    atoms.net_wm_state_sticky = id++;
+    atoms.net_wm_state_demands_attention = id++;
+    atoms.net_wm_state_skip_taskbar = id++;
+    atoms.net_wm_state_skip_pager = id++;
     atoms.net_wm_moveresize = id++;
     atoms.net_frame_extents = id++;
     atoms.net_wm_allowed_actions = id++;
@@ -98,7 +105,7 @@ int main(void) {
     Atom supported[64];
     int nsup = wm_atoms_get_supported_list(&atoms, supported, 64);
     assert(nsup == WM_SUPPORTED_ATOM_COUNT);
-    assert(nsup == 38);
+    assert(nsup == 45);
     for (int i = 0; i < nsup; i++) {
         assert(supported[i] != None);
         for (int j = i + 1; j < nsup; j++) {
@@ -107,6 +114,13 @@ int main(void) {
     }
     assert(contains_atom(supported, nsup, atoms.net_supported) == 1);
     assert(contains_atom(supported, nsup, atoms.net_client_list) == 1);
+    assert(contains_atom(supported, nsup, atoms.net_client_list_stacking) == 1);
+    assert(contains_atom(supported, nsup, atoms.net_wm_state_above) == 1);
+    assert(contains_atom(supported, nsup, atoms.net_wm_state_below) == 1);
+    assert(contains_atom(supported, nsup, atoms.net_wm_state_sticky) == 1);
+    assert(contains_atom(supported, nsup, atoms.net_wm_state_demands_attention) == 1);
+    assert(contains_atom(supported, nsup, atoms.net_wm_state_skip_taskbar) == 1);
+    assert(contains_atom(supported, nsup, atoms.net_wm_state_skip_pager) == 1);
     assert(contains_atom(supported, nsup, atoms.muzu_titlebar_config) == 1);
     assert(contains_atom(supported, nsup, atoms.muzu_titlebar_state) == 1);
 
