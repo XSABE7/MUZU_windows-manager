@@ -65,5 +65,39 @@ chmod +x "$DEST/usr/bin/mzml"
 make uninstall DESTDIR="$DEST" PREFIX=/usr
 test ! -e "$DEST/usr/bin/mzml"
 
+echo "Testing session script compositor launch, toggle, override, and duplicate guard..."
+STUB_DIR=$(mktemp -d)
+trap 'rm -rf "$STUB_DIR"' EXIT
+mkdir -p "$STUB_DIR/bin" "$STUB_DIR/home/.config/muzuwm"
+printf '#!/bin/sh\nexit 0\n' > "$STUB_DIR/bin/muzuwm"
+printf '#!/bin/sh\nexit 0\n' > "$STUB_DIR/bin/id"
+printf '#!/bin/sh\n[ "${STUB_PGREP_MATCH:-0}" = "1" ] && exit 0 || exit 1\n' > "$STUB_DIR/bin/pgrep"
+printf '#!/bin/sh\nprintf "%%s\\n" "$*" >> "%s/picom.log"\n' "$STUB_DIR" > "$STUB_DIR/bin/picom"
+chmod +x "$STUB_DIR/bin/"*
+printf '# stub picom.conf\n' > "$STUB_DIR/home/.config/muzuwm/picom.conf"
+# (a) Default enabled launches picom once with user config
+HOME="$STUB_DIR/home" PATH="$STUB_DIR/bin:/usr/bin:/bin" /bin/sh bin/muzu-session
+sleep 0.1
+test "$(wc -l < "$STUB_DIR/picom.log")" -eq 1
+grep -q -- "--config $STUB_DIR/home/.config/muzuwm/picom.conf" "$STUB_DIR/picom.log"
+# (b) enable_compositor=0 in muzuwm.conf suppresses launch
+: > "$STUB_DIR/picom.log"
+printf 'enable_compositor = 0\n' > "$STUB_DIR/home/.config/muzuwm/muzuwm.conf"
+HOME="$STUB_DIR/home" PATH="$STUB_DIR/bin:/usr/bin:/bin" /bin/sh bin/muzu-session
+sleep 0.1
+test ! -s "$STUB_DIR/picom.log"
+# (c) settings.conf overrides muzuwm.conf
+printf 'enable_compositor = 1\n' > "$STUB_DIR/home/.config/muzuwm/settings.conf"
+HOME="$STUB_DIR/home" PATH="$STUB_DIR/bin:/usr/bin:/bin" /bin/sh bin/muzu-session
+sleep 0.1
+test "$(wc -l < "$STUB_DIR/picom.log")" -eq 1
+# (d) Existing picom process suppresses duplicate launch
+: > "$STUB_DIR/picom.log"
+STUB_PGREP_MATCH=1 HOME="$STUB_DIR/home" PATH="$STUB_DIR/bin:/usr/bin:/bin" /bin/sh bin/muzu-session
+sleep 0.1
+test ! -s "$STUB_DIR/picom.log"
+rm -rf "$STUB_DIR"
+trap - EXIT
+
 rm -rf "$DEST"
 echo "test_session_install passed!"

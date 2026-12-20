@@ -324,6 +324,7 @@ static void apply_settings_reload(WmState *st) {
                             XMapWindow(st->dpy, curr->win);
                         }
                         if (client_outer_win(curr) != None) {
+                            workspace_set_slide_hint(st->dpy, client_outer_win(curr), NULL);
                             XMapWindow(st->dpy, client_outer_win(curr));
                         }
                     }
@@ -793,6 +794,7 @@ static void handle_client_message(WmState *st, XEvent *ev) {
             if (want != (int)c->is_sticky) {
                 c->is_sticky = (unsigned int)want;
                 workspace_set_client_sticky(st->dpy, c->win, c->is_sticky, c->workspace);
+                workspace_set_slide_hint(st->dpy, client_outer_win(c), NULL);
                 if (c->is_sticky && c->ws_hidden) {
                     c->ws_hidden = 0;
                     if (!c->is_minimized) {

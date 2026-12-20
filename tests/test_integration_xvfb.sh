@@ -1104,6 +1104,22 @@ int main(void) {
     send_cm(dpy, root, root, a_cur_desk, 0, 0, 0);
     wait_sync(dpy);
 
+    /* Sticky toggle on a non-minimized window clears stale _MUZU_WS_SLIDE (w_b has slide_out_right) */
+    send_cm(dpy, root, root, a_cur_desk, 1, 0, 0);
+    wait_sync(dpy);
+    send_cm(dpy, root, w_b, a_state, 1, (long)a_sticky, 0);
+    wait_sync(dpy);
+    {
+        Atom t; int f; unsigned long n, af; unsigned char *d = NULL;
+        XGetWindowProperty(dpy, outer_b, a_ws_slide, 0, 32, False, XA_STRING, &t, &f, &n, &af, &d);
+        assert(n == 0);
+        if (d) XFree(d);
+    }
+    send_cm(dpy, root, w_b, a_state, 0, (long)a_sticky, 0);
+    wait_sync(dpy);
+    send_cm(dpy, root, root, a_cur_desk, 0, 0, 0);
+    wait_sync(dpy);
+
     XDestroyWindow(dpy, w_a);
     XDestroyWindow(dpy, w_b);
     wait_sync(dpy);

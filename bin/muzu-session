@@ -24,9 +24,9 @@ fi
 
 # 3. Optional GPU Compositor (picom v12.5+ / v13)
 ENABLE_COMP=1
-for _cfg in "${HOME}/.config/muzuwm/muzuwm.conf" "${HOME}/.config/muzuwm/settings.conf"; do
+for _cfg in "/etc/muzuwm/muzuwm.conf" "${HOME}/.config/muzuwm/muzuwm.conf" "${HOME}/.config/muzuwm/settings.conf"; do
     if [ -r "$_cfg" ]; then
-        _val=$(grep -E '^[[:space:]]*enable_compositor[[:space:]]*=' "$_cfg" 2>/dev/null | tail -n 1 | sed 's/^[^=]*=[[:space:]]*//' | tr -d '[:space:]')
+        _val=$(grep -E '^[[:space:]]*enable_compositor[[:space:]]*=' "$_cfg" 2>/dev/null | head -n 1 | sed 's/^[^=]*=[[:space:]]*//' | tr -d '[:space:]')
         if [ "$_val" = "0" ]; then
             ENABLE_COMP=0
         elif [ "$_val" = "1" ]; then
