@@ -135,9 +135,23 @@ int wm_drag_commit_if_grabbed(DragState *drag, Client *c, int is_resize,
                               int start_x, int start_y, int grab_status);
 int wm_drag_commit_with_dir(DragState *drag, Client *c, int is_resize, int resize_dir,
                             int start_x, int start_y, int grab_status);
+typedef struct {
+    int min_w;
+    int min_h;
+    int max_w;
+    int max_h;
+    int base_w;
+    int base_h;
+    int inc_w;
+    int inc_h;
+} SizeLimits;
+
 void wm_compute_resize_rect(int orig_x, int orig_y, int orig_w, int orig_h,
                             int dx, int dy, int dir, int min_w, int min_h,
                             int *out_x, int *out_y, int *out_w, int *out_h);
+void wm_compute_resize_rect_clamped(int orig_x, int orig_y, int orig_w, int orig_h,
+                                    int dx, int dy, int dir, const SizeLimits *limits,
+                                    int *out_x, int *out_y, int *out_w, int *out_h);
 int wm_drag_prepare_resize(Client *c);
 int wm_drag_should_cancel(const DragState *drag, const Client *c);
 void wm_drag_reset(DragState *drag);

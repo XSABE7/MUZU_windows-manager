@@ -241,22 +241,38 @@ static void handle_map_request(WmState *st, XEvent *ev) {
     }
 }
 
+static void compute_client_size_limits(WmState *st, const Client *c, SizeLimits *out) {
+    LayoutConfig mon_cfg;
+    wm_monitor_layout_for_client(st, c, &mon_cfg);
+    int bw = (mon_cfg.border_width > 0) ? mon_cfg.border_width : 0;
+    int work_w = mon_cfg.screen_width - mon_cfg.left_inset - mon_cfg.right_inset - 2 * bw;
+    int work_h = mon_cfg.screen_height - mon_cfg.top_inset - mon_cfg.bottom_inset - 2 * bw;
+    if (work_w < 100) work_w = 100;
+    if (work_h < 60) work_h = 60;
+    int th = (c->frame != None) ? c->titlebar_height : 0;
+    client_get_size_limits(st->dpy, c->win, work_w, work_h, th, out);
+}
+
 static void handle_configure_request(WmState *st, XEvent *ev) {
     XConfigureRequestEvent *cre = &ev->xconfigurerequest;
     Client *c = client_find(st->clients, cre->window);
     if (ewmh_allows_client_configure(c)) {
+        SizeLimits lim;
+        compute_client_size_limits(st, c, &lim);
         if (cre->value_mask & CWX) c->x = cre->x;
         if (cre->value_mask & CWY) c->y = cre->y;
         if (cre->value_mask & CWWidth) {
-            int req_w = cre->width > 10 ? cre->width : 10;
-            if (req_w > 16384) req_w = 16384;
+            int req_w = cre->width;
+            if (req_w < lim.min_w) req_w = lim.min_w;
+            if (req_w > lim.max_w) req_w = lim.max_w;
             c->width = req_w;
         }
         if (cre->value_mask & CWHeight) {
-            int req_h = cre->height > 10 ? cre->height : 10;
-            int max_h = 16384 - ((c->frame != None) ? c->titlebar_height : 0);
-            if (req_h > max_h) req_h = max_h;
-            c->height = (c->frame != None) ? (req_h + c->titlebar_height) : req_h;
+            int th = (c->frame != None) ? c->titlebar_height : 0;
+            int req_h = cre->height + th;
+            if (req_h < lim.min_h) req_h = lim.min_h;
+            if (req_h > lim.max_h) req_h = lim.max_h;
+            c->height = req_h;
         }
         wm_client_sync_geometry(st, c);
         if (c->frame != None) {
@@ -635,12 +651,14 @@ static void handle_motion_notify(WmState *st, XEvent *ev) {
                 ewmh_sync_client_state_all(st->dpy, st->drag.client);
                 wm_reflow_all(st);
             }
-            int min_h = 60 + ((st->drag.client->frame != None) ? st->drag.client->titlebar_height : 0);
+            SizeLimits lim;
+            compute_client_size_limits(st, st->drag.client, &lim);
             int nx = st->drag.client->x, ny = st->drag.client->y;
             int nw = st->drag.client->width, nh = st->drag.client->height;
-            wm_compute_resize_rect(st->drag.orig_x, st->drag.orig_y, st->drag.orig_w, st->drag.orig_h,
-                                   dx, dy, st->drag.resize_dir, 100, min_h,
-                                   &nx, &ny, &nw, &nh);
+            wm_compute_resize_rect_clamped(st->drag.orig_x, st->drag.orig_y,
+                                           st->drag.orig_w, st->drag.orig_h,
+                                           dx, dy, st->drag.resize_dir, &lim,
+                                           &nx, &ny, &nw, &nh);
             st->drag.client->x = nx;
             st->drag.client->y = ny;
             st->drag.client->width = nw;

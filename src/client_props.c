@@ -427,6 +427,68 @@ int client_supports_fullscreen(Display *dpy, Window win) {
                                               hints.max_width, hints.max_height, is_dialog);
 }
 
+void client_resolve_size_limits(long flags, int hint_min_w, int hint_min_h,
+                                int hint_max_w, int hint_max_h,
+                                int hint_base_w, int hint_base_h,
+                                int hint_inc_w, int hint_inc_h,
+                                int work_w, int work_h, int titlebar_h,
+                                SizeLimits *out) {
+    if (!out) return;
+    int th = (titlebar_h > 0) ? titlebar_h : 0;
+    int max_client_w = (work_w > 0) ? work_w : 16384;
+    int max_client_h = (work_h > th) ? (work_h - th) : ((work_h > 0) ? work_h : 16384);
+
+    int base_w = ((flags & PBaseSize) && hint_base_w > 0) ? hint_base_w : 0;
+    int base_h = ((flags & PBaseSize) && hint_base_h > 0) ? hint_base_h : 0;
+
+    int min_w = ((flags & PMinSize) && hint_min_w > 0) ? hint_min_w
+              : (base_w > 0 ? base_w : 100);
+    int min_h = ((flags & PMinSize) && hint_min_h > 0) ? hint_min_h
+              : (base_h > 0 ? base_h : 60);
+
+    int max_w = ((flags & PMaxSize) && hint_max_w > 0) ? hint_max_w : max_client_w;
+    int max_h = ((flags & PMaxSize) && hint_max_h > 0) ? hint_max_h : max_client_h;
+
+    if (max_w > max_client_w) max_w = max_client_w;
+    if (max_h > max_client_h) max_h = max_client_h;
+    if (min_w > max_w) min_w = max_w;
+    if (min_h > max_h) min_h = max_h;
+
+    int inc_w = ((flags & PResizeInc) && hint_inc_w > 0) ? hint_inc_w : 1;
+    int inc_h = ((flags & PResizeInc) && hint_inc_h > 0) ? hint_inc_h : 1;
+
+    out->min_w = min_w;
+    out->min_h = min_h + th;
+    out->max_w = max_w;
+    out->max_h = max_h + th;
+    out->base_w = base_w;
+    out->base_h = base_h + th;
+    out->inc_w = inc_w;
+    out->inc_h = inc_h;
+}
+
+void client_get_size_limits(Display *dpy, Window win, int work_w, int work_h,
+                            int titlebar_h, SizeLimits *out) {
+    if (!out) return;
+    if (!dpy || win == None) {
+        client_resolve_size_limits(0, 0, 0, 0, 0, 0, 0, 0, 0, work_w, work_h, titlebar_h, out);
+        return;
+    }
+    XSizeHints hints;
+    long supplied = 0;
+    memset(&hints, 0, sizeof(hints));
+    if (!XGetWMNormalHints(dpy, win, &hints, &supplied)) {
+        client_resolve_size_limits(0, 0, 0, 0, 0, 0, 0, 0, 0, work_w, work_h, titlebar_h, out);
+        return;
+    }
+    client_resolve_size_limits(hints.flags,
+                               hints.min_width, hints.min_height,
+                               hints.max_width, hints.max_height,
+                               hints.base_width, hints.base_height,
+                               hints.width_inc, hints.height_inc,
+                               work_w, work_h, titlebar_h, out);
+}
+
 void client_set_opacity(Display *dpy, Window win, unsigned int opacity) {
     if (!dpy || win == None) return;
     const ClientPropsAtoms *at = cp_atoms(dpy);

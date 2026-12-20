@@ -194,6 +194,26 @@ int main(void) {
     wm_compute_resize_rect(200, 150, 300, 200, -40, 25, WM_MOVERESIZE_SIZE_LEFT, 100, 60, &rx, &ry, &rw, &rh);
     assert(rx == 160 && ry == 150 && rw == 340 && rh == 200);
 
+    // Test 9b: Clamped resize respects app max, screen max, and resize increments
+    SizeLimits rlim = { .min_w = 320, .min_h = 200, .max_w = 800, .max_h = 500,
+                        .base_w = 20, .base_h = 20, .inc_w = 10, .inc_h = 20 };
+    // Cannot shrink below app min 320x200
+    wm_compute_resize_rect_clamped(100, 100, 400, 300, -250, -250, WM_MOVERESIZE_SIZE_BOTTOMRIGHT,
+                                   &rlim, &rx, &ry, &rw, &rh);
+    assert(rx == 100 && ry == 100 && rw == 320 && rh == 200);
+    // Cannot grow above max 800x500
+    wm_compute_resize_rect_clamped(100, 100, 400, 300, 900, 900, WM_MOVERESIZE_SIZE_BOTTOMRIGHT,
+                                   &rlim, &rx, &ry, &rw, &rh);
+    assert(rx == 100 && ry == 100 && rw == 800 && rh == 500);
+    // Increment snapping (400 + 27 = 427 -> base 20 + 400 = 420; 300 + 35 = 335 -> base 20 + 300 = 320)
+    wm_compute_resize_rect_clamped(100, 100, 400, 300, 27, 35, WM_MOVERESIZE_SIZE_BOTTOMRIGHT,
+                                   &rlim, &rx, &ry, &rw, &rh);
+    assert(rw == 420 && rh == 320);
+    // Left/top edge anchors opposite corner when clamped to max_w/max_h
+    wm_compute_resize_rect_clamped(300, 200, 400, 300, -900, -900, WM_MOVERESIZE_SIZE_TOPLEFT,
+                                   &rlim, &rx, &ry, &rw, &rh);
+    assert(rx + rw == 700 && ry + rh == 500 && rw == 800 && rh == 500);
+
     // Test 10: Extended _NET_WM_STATE parsing, layer exclusivity, urgency guard, stable layer sort
     const Atom A_ABV = 20, A_BLW = 21, A_STK = 22, A_ATT = 23, A_STB = 24, A_SPG = 25;
     EwmhExtStateFlags e1 = ewmh_parse_ext_state_atoms(A_ABV, A_STK, A_ABV, A_BLW, A_STK, A_ATT, A_STB, A_SPG);

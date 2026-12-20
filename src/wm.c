@@ -301,11 +301,24 @@ int wm_drag_commit_if_grabbed(DragState *drag, Client *c, int is_resize,
                                    start_x, start_y, grab_status);
 }
 
-void wm_compute_resize_rect(int orig_x, int orig_y, int orig_w, int orig_h,
-                            int dx, int dy, int dir, int min_w, int min_h,
-                            int *out_x, int *out_y, int *out_w, int *out_h) {
-    if (min_w < 1) min_w = 1;
-    if (min_h < 1) min_h = 1;
+static long snap_dim_to_inc(long dim, int base, int inc, long min_d, long max_d) {
+    if (dim < min_d) dim = min_d;
+    if (dim > max_d) dim = max_d;
+    if (inc > 1) {
+        long rel = dim - (long)base;
+        if (rel >= 0) {
+            long snapped = (long)base + (rel / (long)inc) * (long)inc;
+            if (snapped >= min_d && snapped <= max_d) {
+                dim = snapped;
+            }
+        }
+    }
+    return dim;
+}
+
+void wm_compute_resize_rect_clamped(int orig_x, int orig_y, int orig_w, int orig_h,
+                                    int dx, int dy, int dir, const SizeLimits *limits,
+                                    int *out_x, int *out_y, int *out_w, int *out_h) {
     int nx = orig_x;
     int ny = orig_y;
     int nw = orig_w;
@@ -324,39 +337,58 @@ void wm_compute_resize_rect(int orig_x, int orig_y, int orig_w, int orig_h,
                           dir == WM_MOVERESIZE_SIZE_BOTTOM ||
                           dir == WM_MOVERESIZE_SIZE_BOTTOMLEFT);
 
-    const long max_dim = 16384L;
+    long min_w = (limits && limits->min_w > 0) ? (long)limits->min_w : 100L;
+    long min_h = (limits && limits->min_h > 0) ? (long)limits->min_h : 60L;
+    long max_w = (limits && limits->max_w > 0) ? (long)limits->max_w : 16384L;
+    long max_h = (limits && limits->max_h > 0) ? (long)limits->max_h : 16384L;
+    if (max_w < min_w) min_w = max_w;
+    if (max_h < min_h) min_h = max_h;
+    int base_w = (limits && limits->base_w >= 0) ? limits->base_w : 0;
+    int base_h = (limits && limits->base_h >= 0) ? limits->base_h : 0;
+    int inc_w = (limits && limits->inc_w > 1) ? limits->inc_w : 1;
+    int inc_h = (limits && limits->inc_h > 1) ? limits->inc_h : 1;
+
     if (resizes_left) {
         long right = (long)orig_x + (long)orig_w;
-        long cand_x = (long)orig_x + (long)dx;
-        if (right - cand_x < (long)min_w) cand_x = right - (long)min_w;
-        if (right - cand_x > max_dim) cand_x = right - max_dim;
-        nx = (int)cand_x;
-        nw = (int)(right - cand_x);
-    } else if (resizes_right) {
-        long cand_w = (long)orig_w + (long)dx;
-        if (cand_w < (long)min_w) cand_w = (long)min_w;
-        if (cand_w > max_dim) cand_w = max_dim;
+        long cand_w = snap_dim_to_inc(right - ((long)orig_x + (long)dx), base_w, inc_w, min_w, max_w);
+        nx = (int)(right - cand_w);
         nw = (int)cand_w;
+    } else if (resizes_right) {
+        nw = (int)snap_dim_to_inc((long)orig_w + (long)dx, base_w, inc_w, min_w, max_w);
     }
 
     if (resizes_top) {
         long bottom = (long)orig_y + (long)orig_h;
-        long cand_y = (long)orig_y + (long)dy;
-        if (bottom - cand_y < (long)min_h) cand_y = bottom - (long)min_h;
-        if (bottom - cand_y > max_dim) cand_y = bottom - max_dim;
-        ny = (int)cand_y;
-        nh = (int)(bottom - cand_y);
-    } else if (resizes_bottom) {
-        long cand_h = (long)orig_h + (long)dy;
-        if (cand_h < (long)min_h) cand_h = (long)min_h;
-        if (cand_h > max_dim) cand_h = max_dim;
+        long cand_h = snap_dim_to_inc(bottom - ((long)orig_y + (long)dy), base_h, inc_h, min_h, max_h);
+        ny = (int)(bottom - cand_h);
         nh = (int)cand_h;
+    } else if (resizes_bottom) {
+        nh = (int)snap_dim_to_inc((long)orig_h + (long)dy, base_h, inc_h, min_h, max_h);
     }
 
     if (out_x) *out_x = nx;
     if (out_y) *out_y = ny;
     if (out_w) *out_w = nw;
     if (out_h) *out_h = nh;
+}
+
+void wm_compute_resize_rect(int orig_x, int orig_y, int orig_w, int orig_h,
+                            int dx, int dy, int dir, int min_w, int min_h,
+                            int *out_x, int *out_y, int *out_w, int *out_h) {
+    if (min_w < 1) min_w = 1;
+    if (min_h < 1) min_h = 1;
+    SizeLimits lim = {
+        .min_w = min_w,
+        .min_h = min_h,
+        .max_w = 16384,
+        .max_h = 16384,
+        .base_w = 0,
+        .base_h = 0,
+        .inc_w = 1,
+        .inc_h = 1
+    };
+    wm_compute_resize_rect_clamped(orig_x, orig_y, orig_w, orig_h, dx, dy, dir,
+                                   &lim, out_x, out_y, out_w, out_h);
 }
 
 int wm_drag_prepare_resize(Client *c) {

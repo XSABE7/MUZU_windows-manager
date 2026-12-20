@@ -232,6 +232,39 @@ int main(void) {
     assert(set_input == 1 && send_tf == 0);
     assert(client_send_take_focus(NULL, None, CurrentTime) == 0);
 
+    // Test 12: ICCCM WM_NORMAL_HINTS + monitor workarea size limits
+    SizeLimits lim;
+    // No hints -> default min 100x60, max clamped to workarea
+    client_resolve_size_limits(0, 0, 0, 0, 0, 0, 0, 0, 0, 1366, 740, 0, &lim);
+    assert(lim.min_w == 100 && lim.min_h == 60);
+    assert(lim.max_w == 1366 && lim.max_h == 740);
+    assert(lim.inc_w == 1 && lim.inc_h == 1);
+
+    // App PMinSize + PMaxSize smaller than screen + SSD titlebar height
+    client_resolve_size_limits(PMinSize | PMaxSize, 400, 300, 800, 500, 0, 0, 0, 0, 1366, 740, 28, &lim);
+    assert(lim.min_w == 400 && lim.min_h == 328);
+    assert(lim.max_w == 800 && lim.max_h == 528);
+
+    // App PMaxSize larger than screen -> clamped to monitor workarea
+    client_resolve_size_limits(PMinSize | PMaxSize, 200, 150, 5000, 4000, 0, 0, 0, 0, 1280, 720, 24, &lim);
+    assert(lim.min_w == 200 && lim.min_h == 174);
+    assert(lim.max_w == 1280 && lim.max_h == 720);
+
+    // Contradictory app hint (min > screen) -> clamped safely to workarea
+    client_resolve_size_limits(PMinSize, 2000, 1500, 0, 0, 0, 0, 0, 0, 1280, 720, 0, &lim);
+    assert(lim.min_w == 1280 && lim.max_w == 1280);
+    assert(lim.min_h == 720 && lim.max_h == 720);
+
+    // Terminal PBaseSize + PResizeInc (with PMinSize omitted -> falls back to PBaseSize)
+    client_resolve_size_limits(PBaseSize | PResizeInc, 0, 0, 0, 0, 20, 16, 10, 20, 1280, 720, 28, &lim);
+    assert(lim.base_w == 20 && lim.base_h == 44);
+    assert(lim.min_w == 20 && lim.min_h == 44);
+    assert(lim.inc_w == 10 && lim.inc_h == 20);
+
+    // NULL display safe fallback
+    client_get_size_limits(NULL, None, 1024, 600, 0, &lim);
+    assert(lim.min_w == 100 && lim.min_h == 60 && lim.max_w == 1024 && lim.max_h == 600);
+
     printf("test_client_props passed!\n");
     return 0;
 }
