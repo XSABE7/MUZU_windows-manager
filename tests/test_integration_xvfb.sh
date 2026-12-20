@@ -1037,11 +1037,78 @@ int main(void) {
     wait_sync(dpy);
     assert(!prop_has_atom(dpy, w_a, a_state, a_attn));
 
+    /* 8. _MUZU_WS_SLIDE direction hints on workspace switch & clear on minimize */
+    Atom a_ws_slide = XInternAtom(dpy, "_MUZU_WS_SLIDE", False);
+    Atom a_wm_change = XInternAtom(dpy, "WM_CHANGE_STATE", False);
+    Window rr = None, p_a = None, p_b = None, *ch = NULL;
+    unsigned int nc = 0;
+    Window outer_a = w_a, outer_b = w_b;
+    if (XQueryTree(dpy, w_a, &rr, &p_a, &ch, &nc)) { if (ch) XFree(ch); if (p_a && p_a != root) outer_a = p_a; }
+    if (XQueryTree(dpy, w_b, &rr, &p_b, &ch, &nc)) { if (ch) XFree(ch); if (p_b && p_b != root) outer_b = p_b; }
+
+    /* Move w_b to ws 1 (single-window move clears _MUZU_WS_SLIDE), ensure w_a is non-sticky on ws 0 */
+    send_cm(dpy, root, w_a, a_state, 0, (long)a_sticky, 0);
+    wait_sync(dpy);
+    send_cm(dpy, root, w_b, a_desktop, 1, 0, 0);
+    wait_sync(dpy);
+
+    /* Switch 0 -> 1: w_a outgoing slide_out_left, w_b incoming slide_in_right */
+    send_cm(dpy, root, root, a_cur_desk, 1, 0, 0);
+    wait_sync(dpy);
+    {
+        Atom t; int f; unsigned long n, af; unsigned char *d = NULL;
+        assert(XGetWindowProperty(dpy, outer_a, a_ws_slide, 0, 32, False, XA_STRING, &t, &f, &n, &af, &d) == Success && d);
+        assert(t == XA_STRING && f == 8 && strcmp((char *)d, "slide_out_left") == 0);
+        XFree(d); d = NULL;
+        assert(XGetWindowProperty(dpy, outer_b, a_ws_slide, 0, 32, False, XA_STRING, &t, &f, &n, &af, &d) == Success && d);
+        assert(t == XA_STRING && f == 8 && strcmp((char *)d, "slide_in_right") == 0);
+        XFree(d);
+    }
+
+    /* Switch 1 -> 0: w_b outgoing slide_out_right, w_a incoming slide_in_left */
+    send_cm(dpy, root, root, a_cur_desk, 0, 0, 0);
+    wait_sync(dpy);
+    {
+        Atom t; int f; unsigned long n, af; unsigned char *d = NULL;
+        assert(XGetWindowProperty(dpy, outer_b, a_ws_slide, 0, 32, False, XA_STRING, &t, &f, &n, &af, &d) == Success && d);
+        assert(t == XA_STRING && f == 8 && strcmp((char *)d, "slide_out_right") == 0);
+        XFree(d); d = NULL;
+        assert(XGetWindowProperty(dpy, outer_a, a_ws_slide, 0, 32, False, XA_STRING, &t, &f, &n, &af, &d) == Success && d);
+        assert(t == XA_STRING && f == 8 && strcmp((char *)d, "slide_in_left") == 0);
+        XFree(d);
+    }
+
+    /* Minimizing w_a deletes _MUZU_WS_SLIDE */
+    send_cm(dpy, root, w_a, a_wm_change, IconicState, 0, 0);
+    wait_sync(dpy);
+    {
+        Atom t; int f; unsigned long n, af; unsigned char *d = NULL;
+        XGetWindowProperty(dpy, outer_a, a_ws_slide, 0, 32, False, XA_STRING, &t, &f, &n, &af, &d);
+        assert(n == 0);
+        if (d) XFree(d);
+    }
+
+    /* Sticky window keeps no stale _MUZU_WS_SLIDE during workspace switch */
+    send_cm(dpy, root, w_a, a_active, 2, 0, 0);
+    wait_sync(dpy);
+    send_cm(dpy, root, w_a, a_state, 1, (long)a_sticky, 0);
+    wait_sync(dpy);
+    send_cm(dpy, root, root, a_cur_desk, 1, 0, 0);
+    wait_sync(dpy);
+    {
+        Atom t; int f; unsigned long n, af; unsigned char *d = NULL;
+        XGetWindowProperty(dpy, outer_a, a_ws_slide, 0, 32, False, XA_STRING, &t, &f, &n, &af, &d);
+        assert(n == 0);
+        if (d) XFree(d);
+    }
+    send_cm(dpy, root, root, a_cur_desk, 0, 0, 0);
+    wait_sync(dpy);
+
     XDestroyWindow(dpy, w_a);
     XDestroyWindow(dpy, w_b);
     wait_sync(dpy);
     XCloseDisplay(dpy);
-    printf("PASS: FLDE EWMH gaps (stacking, above/below, sticky, skip_*, demands_attention/urgency)\n");
+    printf("PASS: FLDE EWMH gaps + _MUZU_WS_SLIDE (stacking, above/below, sticky, skip_*, urgency, ws_slide)\n");
     return 0;
 }
 EOF
