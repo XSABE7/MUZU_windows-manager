@@ -191,6 +191,73 @@ int main(void) {
     wm_compute_resize_rect(200, 150, 300, 200, -40, 25, WM_MOVERESIZE_SIZE_LEFT, 100, 60, &rx, &ry, &rw, &rh);
     assert(rx == 160 && ry == 150 && rw == 340 && rh == 200);
 
+    // Test 10: Extended _NET_WM_STATE parsing, layer exclusivity, urgency guard, stable layer sort
+    const Atom A_ABV = 20, A_BLW = 21, A_STK = 22, A_ATT = 23, A_STB = 24, A_SPG = 25;
+    EwmhExtStateFlags e1 = ewmh_parse_ext_state_atoms(A_ABV, A_STK, A_ABV, A_BLW, A_STK, A_ATT, A_STB, A_SPG);
+    assert(e1.has_above == 1 && e1.has_sticky == 1 && e1.has_below == 0 &&
+           e1.has_demands_attention == 0 && e1.has_skip_taskbar == 0 && e1.has_skip_pager == 0);
+
+    EwmhExtStateFlags e2 = ewmh_parse_ext_state_atoms(A_BLW, A_ATT, A_ABV, A_BLW, A_STK, A_ATT, A_STB, A_SPG);
+    assert(e2.has_below == 1 && e2.has_demands_attention == 1 && e2.has_above == 0);
+
+    EwmhExtStateFlags e3 = ewmh_parse_ext_state_atoms(A_STB, A_SPG, A_ABV, A_BLW, A_STK, A_ATT, A_STB, A_SPG);
+    assert(e3.has_skip_taskbar == 1 && e3.has_skip_pager == 1);
+
+    EwmhExtStateFlags e4 = ewmh_parse_ext_state_atoms(A_OTHER, None, A_ABV, A_BLW, A_STK, A_ATT, A_STB, A_SPG);
+    assert(e4.has_above == 0 && e4.has_below == 0 && e4.has_sticky == 0 &&
+           e4.has_demands_attention == 0 && e4.has_skip_taskbar == 0 && e4.has_skip_pager == 0);
+
+    c->is_above = 0;
+    c->is_below = 0;
+    ewmh_apply_layer_state(c, 1, 0);
+    assert(c->is_above == 1 && c->is_below == 0);
+    ewmh_apply_layer_state(c, 0, 1);
+    assert(c->is_above == 0 && c->is_below == 1);
+    ewmh_apply_layer_state(c, 1, 1);
+    assert(c->is_above == 1 && c->is_below == 0);
+    ewmh_apply_layer_state(c, 0, 0);
+    assert(c->is_above == 0 && c->is_below == 0);
+    ewmh_apply_layer_state(NULL, 1, 0);
+
+    c->is_focused = 0;
+    assert(ewmh_should_mark_attention(c, 1) == 1);
+    assert(ewmh_should_mark_attention(c, 0) == 0);
+    c->is_focused = 1;
+    assert(ewmh_should_mark_attention(c, 1) == 0);
+    assert(ewmh_should_mark_attention(NULL, 1) == 0);
+    c->is_focused = 0;
+
+    assert(ewmh_client_layer(NULL) == 1);
+    c->is_fullscreen = 0; c->is_above = 0; c->is_below = 0;
+    assert(ewmh_client_layer(c) == 1);
+    c->is_below = 1;
+    assert(ewmh_client_layer(c) == 0);
+    c->is_below = 0; c->is_above = 1;
+    assert(ewmh_client_layer(c) == 2);
+    c->is_fullscreen = 1;
+    assert(ewmh_client_layer(c) == 3);
+    c->is_fullscreen = 0; c->is_above = 0; c->is_below = 0;
+
+    Client above1 = { .win = 1, .is_above = 1 };
+    Client normal1 = { .win = 2 };
+    Client below1 = { .win = 3, .is_below = 1 };
+    Client fs1 = { .win = 4, .is_fullscreen = 1, .is_below = 1 };
+    Client normal2 = { .win = 5 };
+    Client above2 = { .win = 6, .is_above = 1 };
+    Client *layer_list[6] = { &above1, &normal1, &below1, &fs1, &normal2, &above2 };
+    ewmh_sort_clients_by_layer(layer_list, 6);
+    assert(layer_list[0] == &below1);
+    assert(layer_list[1] == &normal1);
+    assert(layer_list[2] == &normal2);
+    assert(layer_list[3] == &above1);
+    assert(layer_list[4] == &above2);
+    assert(layer_list[5] == &fs1);
+    ewmh_sort_clients_by_layer(NULL, 0);
+
+    ewmh_sync_client_state_all(NULL, NULL);
+    ewmh_read_initial_ext_states(NULL, NULL);
+    assert(ewmh_window_has_urgency_hint(NULL, None) == 0);
+
     client_remove(&head, 501);
     printf("test_ewmh passed!\n");
     return 0;
