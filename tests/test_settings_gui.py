@@ -25,6 +25,12 @@ class TestMuzuwmSettings(unittest.TestCase):
         self.assertEqual(mod.resolve_initial_page("wallpaper"), "wallpaper")
         self.assertEqual(mod.resolve_initial_page("session"), "session")
         self.assertEqual(mod.resolve_initial_page("unknown"), "wm_behavior")
+        self.assertEqual(mod.resolve_initial_page("tiling"), "shortcuts")
+        self.assertEqual(mod.resolve_initial_page("keybindings"), "shortcuts")
+        node_ids = {n[0] for n in mod.TREE_NODES}
+        self.assertNotIn("wm_tiling", node_ids)
+        self.assertNotIn("shortcuts_group", node_ids)
+        self.assertNotIn("backup_group", node_ids)
 
     def test_free_move_modifier_helpers(self):
         sample = "\n".join(mod.DEFAULT_SHORTCUT_LINES) + "\n"

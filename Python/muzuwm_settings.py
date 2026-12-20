@@ -361,24 +361,21 @@ class ConfigManager:
             x11.XCloseDisplay(dpy)
 
 
-# Tree categories matching the REAPER-style preferences layout.
+# Lean collapsible category tree matching the REAPER-style preferences layout.
 # Tuples: (page_id, label, search_keywords, parent_id_or_None)
 TREE_NODES = [
     ("general_group", "General", "general session polkit shell autostart compositor keyboard workspace", None),
     ("session", "Session", "session compositor picom polkit fluid desktop shell xdg autostart dex", "general_group"),
     ("keyboard", "Keyboard", "keyboard layout xkb us th switch super space", "general_group"),
     ("workspaces", "Workspaces", "workspace count alttab desktop menu right click", "general_group"),
-    ("wm_group", "Window Manager", "window manager behavior tiling rules bsp float", None),
-    ("wm_behavior", "Behavior", "new window behavior float tile focus follows mouse minimum size", "wm_group"),
-    ("wm_tiling", "Tiling", "tiling bsp super f1 ctrl shift arrow drag preview", "wm_group"),
+    ("wm_group", "Window Manager", "window manager behavior tiling rules keybindings shortcuts bsp float", None),
+    ("wm_behavior", "Behavior", "new window behavior float tile focus follows mouse minimum size bsp super f1", "wm_group"),
     ("wm_rules", "Window Rules", "rules conf class instance title sticky above below border center", "wm_group"),
+    ("shortcuts", "Keybindings", "shortcuts keybindings hotkeys free move tiling super ctrl alt shift monitor", "wm_group"),
     ("appearance_group", "Appearance", "appearance border color width wallpaper background theme gtk", None),
     ("borders", "Borders", "border width focus unfocus hex color", "appearance_group"),
     ("wallpaper", "Wallpaper", "wallpaper background image feh xwallpaper png jpg", "appearance_group"),
-    ("shortcuts_group", "Shortcuts", "shortcuts keybindings hotkeys", None),
-    ("shortcuts", "Keybindings", "shortcuts conf super ctrl alt shift exec monitor", "shortcuts_group"),
-    ("backup_group", "Backup", "backup restore archive tar gz export import", None),
-    ("backup", "Backup & Restore", "backup restore export import settings rules wallpaper", "backup_group"),
+    ("backup", "Backup & Restore", "backup restore export import archive tar gz settings rules wallpaper", None),
 ]
 
 CATEGORY_ALIASES = {
@@ -390,7 +387,7 @@ CATEGORY_ALIASES = {
     "window-manager": "wm_behavior",
     "wm": "wm_behavior",
     "behavior": "wm_behavior",
-    "tiling": "wm_tiling",
+    "tiling": "shortcuts",
     "rules": "wm_rules",
     "window rules": "wm_rules",
     "appearance": "borders",
@@ -405,8 +402,6 @@ DEFAULT_GROUP_PAGE = {
     "general_group": "session",
     "wm_group": "wm_behavior",
     "appearance_group": "borders",
-    "shortcuts_group": "shortcuts",
-    "backup_group": "backup",
 }
 
 
@@ -698,47 +693,20 @@ def build_and_run_gui(initial_category=None):
             self._add_spin(grid, 1, "min_window_width", "Default min width (px):", 32, 1024, 10)
             self._add_spin(grid, 2, "min_window_height", "Default min height (px):", 32, 1024, 10)
             vbox.pack_start(grid, False, False, 0)
+            note = Gtk.Label(
+                label="Super+Drag: live edge snap preview (left / right / maximize).\n"
+                      "Super+Shift+Drag: fine snap preview (halves + 4 corner quarters).\n"
+                      "Edit all shortcuts under Window Manager → Keybindings."
+            )
+            note.set_halign(Gtk.Align.START)
+            note.set_line_wrap(True)
+            vbox.pack_start(note, False, False, 4)
             spacer = Gtk.Box()
             vbox.pack_start(spacer, True, True, 0)
             self._add_check(vbox, "focus_follows_mouse", "Focus follows mouse pointer")
             self.stack.add_named(frame, "wm_behavior")
 
-            # 5. Tiling Mode Info & Configurable Free-Move Modifier
-            frame, vbox = self._make_page_frame("BSP Tiling & Drag Controls")
-            grid = self._make_grid()
-            self._add_label(grid, 0, "Free-move shortcut:")
-            self.free_move_combo = Gtk.ComboBoxText()
-            for opt_id, opt_label in FREE_MOVE_MOD_OPTIONS:
-                self.free_move_combo.append(opt_id, opt_label)
-            cur_shortcuts = ConfigManager.read_text_file(
-                SHORTCUTS_FILE, "\n".join(DEFAULT_SHORTCUT_LINES) + "\n"
-            )
-            cur_mod = parse_free_move_modifier(cur_shortcuts)
-            if not self.free_move_combo.set_active_id(cur_mod):
-                self.free_move_combo.append(cur_mod, cur_mod)
-                self.free_move_combo.set_active_id(cur_mod)
-            self.free_move_combo.connect("changed", self._on_free_move_mod_changed)
-            grid.attach(self.free_move_combo, 1, 0, 1, 1)
-            vbox.pack_start(grid, False, False, 0)
-
-            info = Gtk.Label(
-                label="MUZUwm uses a binary space partitioning (BSP) tree per workspace:\n\n"
-                      "• Super+F1: Toggle keyboard-driven tiling mode on/off\n"
-                      "  (exiting keeps every window at its exact current position and size)\n"
-                      "• Ctrl+Left / Ctrl+Right: Snap window in tiling mode\n"
-                      "• Free-move modifier + Arrows: Move window freely in 4 directions (default: Super+Ctrl)\n"
-                      "• Super+Drag: Live edge snap preview (left / right / maximize)\n"
-                      "• Super+Shift+Drag: Fine snap preview (halves + 4 corner quarters)\n"
-                      "• Super+Alt+Left / Right: Focus previous / next monitor\n"
-                      "• Super+Alt+Shift+Left / Right: Move window to previous / next monitor"
-            )
-            info.set_halign(Gtk.Align.START)
-            info.set_valign(Gtk.Align.START)
-            info.set_line_wrap(True)
-            vbox.pack_start(info, False, False, 0)
-            self.stack.add_named(frame, "wm_tiling")
-
-            # 6. Window Rules
+            # 5. Window Rules
             frame, vbox = self._make_page_frame("Window Rules (rules.conf)")
             lbl = Gtk.Label(label="Format: match_type:match_value = key1=val1, key2=val2")
             lbl.set_halign(Gtk.Align.START)
@@ -788,19 +756,38 @@ def build_and_run_gui(initial_category=None):
             self._refresh_wallpaper_preview(WALLPAPER_FILE)
             self.stack.add_named(frame, "wallpaper")
 
-            # 9. Shortcuts
-            frame, vbox = self._make_page_frame("Keyboard Shortcuts (shortcuts.conf)")
-            lbl = Gtk.Label(label="Format: MODS+KEY = ACTION (e.g. Super+F1 = toggle_tiling_mode)")
+            # 8. Keybindings (all shortcut settings consolidated in one page)
+            frame, vbox = self._make_page_frame("Keybindings (shortcuts.conf)")
+            grid = self._make_grid()
+            self._add_label(grid, 0, "Free-move modifier:")
+            self.free_move_combo = Gtk.ComboBoxText()
+            for opt_id, opt_label in FREE_MOVE_MOD_OPTIONS:
+                self.free_move_combo.append(opt_id, opt_label)
+            cur_shortcuts = ConfigManager.read_text_file(
+                SHORTCUTS_FILE, "\n".join(DEFAULT_SHORTCUT_LINES) + "\n"
+            )
+            cur_mod = parse_free_move_modifier(cur_shortcuts)
+            if not self.free_move_combo.set_active_id(cur_mod):
+                self.free_move_combo.append(cur_mod, cur_mod)
+                self.free_move_combo.set_active_id(cur_mod)
+            self.free_move_combo.connect("changed", self._on_free_move_mod_changed)
+            grid.attach(self.free_move_combo, 1, 0, 1, 1)
+            vbox.pack_start(grid, False, False, 0)
+
+            lbl = Gtk.Label(
+                label="All shortcuts live below — format: MODS+KEY = ACTION\n"
+                      "Actions: toggle_tiling_mode, free_move_left/right/up/down, tile_left/right,\n"
+                      "maximize, float, minimize, close_window, monitor_focus_*/move_*, workspace_*, exec <cmd>"
+            )
             lbl.set_halign(Gtk.Align.START)
+            lbl.set_line_wrap(True)
             vbox.pack_start(lbl, False, False, 0)
             scroll = Gtk.ScrolledWindow()
             scroll.set_shadow_type(Gtk.ShadowType.IN)
             self.shortcuts_view = Gtk.TextView()
             self.shortcuts_view.set_monospace(True)
             self.shortcuts_buf = self.shortcuts_view.get_buffer()
-            self.shortcuts_buf.set_text(
-                ConfigManager.read_text_file(SHORTCUTS_FILE, "\n".join(DEFAULT_SHORTCUT_LINES) + "\n")
-            )
+            self.shortcuts_buf.set_text(cur_shortcuts)
             self.shortcuts_buf.connect("changed", self._mark_dirty)
             scroll.add(self.shortcuts_view)
             vbox.pack_start(scroll, True, True, 0)
@@ -1032,8 +1019,8 @@ def main(argv=None):
     args = parser.parse_args(argv)
 
     if args.list_categories:
-        for node_id, label, _kw, parent in TREE_NODES:
-            if parent is not None:
+        for node_id, label, _kw, _parent in TREE_NODES:
+            if node_id not in DEFAULT_GROUP_PAGE:
                 print(f"{node_id}\t{label}")
         return 0
 
