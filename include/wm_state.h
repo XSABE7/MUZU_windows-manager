@@ -67,6 +67,7 @@ typedef struct WmState {
     unsigned long long last_settings_reload_ms;
     unsigned int pending_tb_reload : 1;
     unsigned int pending_settings_reload : 1;
+    unsigned int should_quit : 1;
 } WmState;
 
 #endif

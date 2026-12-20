@@ -187,7 +187,6 @@ void wm_spawn_terminal(void) {
 
 void wm_desktop_menu_callback(int action_id, void *userdata) {
     WmState *st = (WmState *)userdata;
-    (void)st;
     switch (action_id) {
         case DESKTOP_ACTION_TERMINAL:
             wm_spawn_terminal();
@@ -197,6 +196,9 @@ void wm_desktop_menu_callback(int action_id, void *userdata) {
             break;
         case DESKTOP_ACTION_SETTINGS:
             wm_launch_settings_app();
+            break;
+        case DESKTOP_ACTION_LOGOUT:
+            if (st) st->should_quit = 1;
             break;
         default:
             break;

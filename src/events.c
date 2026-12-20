@@ -174,6 +174,9 @@ static void handle_key_press(WmState *st, XEvent *ev) {
         case SHORTCUT_ACT_MINIMIZE:
             if (focused) wm_minimize_client(st, focused);
             break;
+        case SHORTCUT_ACT_LOGOUT:
+            st->should_quit = 1;
+            break;
         case SHORTCUT_ACT_WS_SWITCH:
             wm_switch_to_workspace(st, b->target_ws);
             break;

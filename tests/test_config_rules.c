@@ -32,7 +32,7 @@ int main(void) {
 
     // Settings app values: absent settings use a safe single master default.
     char value[64];
-    assert(config_get_setting("keyboard_layouts", value, sizeof(value)) == 0);
+    assert(config_get_setting("__muzu_test_absent_key__", value, sizeof(value)) == 0);
     assert(config_get_master_count() == 1);
     assert(config_is_alttab_enabled() == 1);
     char settings_path[512];
@@ -294,6 +294,25 @@ int main(void) {
     fprintf(f, "border_width=99\n");
     fclose(f);
     assert(config_get_border_width() == 16);
+
+    // Verify default logout shortcut (Super+Shift+e) and logout/exit/quit aliases
+    ShortcutConfig lsc;
+    shortcuts_init_defaults(&lsc);
+    const ShortcutBinding *lb = shortcuts_match_event(&lsc, Mod4Mask | ShiftMask, XK_e);
+    assert(lb != NULL && lb->type == SHORTCUT_ACT_LOGOUT);
+    char sc_logout_path[512];
+    snprintf(sc_logout_path, sizeof(sc_logout_path), "%s/shortcuts_logout.conf", tmp_dir);
+    f = fopen(sc_logout_path, "w");
+    assert(f != NULL);
+    fprintf(f, "Super+Shift+q = exit\nCtrl+Alt+BackSpace = quit\nSuper+Shift+e = logout\n");
+    fclose(f);
+    shortcuts_load_file(&lsc, sc_logout_path);
+    lb = shortcuts_match_event(&lsc, Mod4Mask | ShiftMask, XK_q);
+    assert(lb != NULL && lb->type == SHORTCUT_ACT_LOGOUT);
+    lb = shortcuts_match_event(&lsc, ControlMask | Mod1Mask, XK_BackSpace);
+    assert(lb != NULL && lb->type == SHORTCUT_ACT_LOGOUT);
+    lb = shortcuts_match_event(&lsc, Mod4Mask | ShiftMask, XK_e);
+    assert(lb != NULL && lb->type == SHORTCUT_ACT_LOGOUT);
 
     if (orig_home) setenv("HOME", orig_home, 1);
     char rm_cmd[600];

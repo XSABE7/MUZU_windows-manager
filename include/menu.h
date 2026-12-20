@@ -43,7 +43,8 @@ typedef enum {
     DESKTOP_ACTION_TERMINAL,
     DESKTOP_ACTION_APPLICATIONS,
     DESKTOP_ACTION_SETTINGS,
-    DESKTOP_ACTION_INTERNET
+    DESKTOP_ACTION_INTERNET,
+    DESKTOP_ACTION_LOGOUT
 } MenuActionId;
 
 typedef void (*MenuCallback)(int action_id, void *userdata);

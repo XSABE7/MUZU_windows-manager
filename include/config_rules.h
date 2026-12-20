@@ -25,7 +25,8 @@ typedef enum {
     SHORTCUT_ACT_WS_SWITCH,
     SHORTCUT_ACT_WS_MOVE,
     SHORTCUT_ACT_WS_NEXT,
-    SHORTCUT_ACT_WS_PREV
+    SHORTCUT_ACT_WS_PREV,
+    SHORTCUT_ACT_LOGOUT
 } ShortcutActionType;
 
 typedef struct {

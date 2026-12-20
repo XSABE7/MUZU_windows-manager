@@ -255,6 +255,8 @@ int main(void) {
     menu_add_item(&st->desktop_menu, "Internet", DESKTOP_ACTION_INTERNET);
     menu_add_separator(&st->desktop_menu);
     menu_add_item(&st->desktop_menu, "Settings", DESKTOP_ACTION_SETTINGS);
+    menu_add_separator(&st->desktop_menu);
+    menu_add_item(&st->desktop_menu, "Log Out", DESKTOP_ACTION_LOGOUT);
     alttab_init(st->dpy, &st->alttab, NULL);
 
     config_rules_ensure_files();
@@ -275,12 +277,12 @@ int main(void) {
     config_run_autostart();
 
     XEvent ev;
-    while (running) {
-        while (running && XPending(st->dpy) > 0) {
+    while (running && !st->should_quit) {
+        while (running && !st->should_quit && XPending(st->dpy) > 0) {
             XNextEvent(st->dpy, &ev);
             wm_handle_event(st, &ev);
         }
-        if (!running) break;
+        if (!running || st->should_quit) break;
         wm_flush_pending_reloads(st);
         XFlush(st->dpy);
         int timeout_ms = wm_next_reload_timeout_ms(st);
