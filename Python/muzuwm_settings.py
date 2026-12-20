@@ -1,27 +1,31 @@
 #!/usr/bin/env python3
-# this for MUZU made in 2026-10-22 by peachyx86SABE7, Fix and verify by Gemini 4 Hydorgen and  peachyX86SABE7
+# this for MUZU made in 2026-10-22 by peachyx86SABE7, Fix and verify by Gemini 4 Hydorgen, Gemini 4 Helium and peachyX86SABE7
 # MODIFINE AND PR ARE OPEN WITH APPOVE BY peachyX86SABE7 ONLY
 
 """
-MUZUwm Terminal Settings Manager
-(Focus, Borders, Desktop Menu, Alt+Tab, Workspaces, Keyboard, Shortcuts, Autostart, Wallpaper & Backup)
+MUZUwm GUI Settings Manager (GTK3, REAPER-style preferences layout)
+Compatible with Fluid LDE setting-manager (--category <page>).
+Manages Session, Keyboard, Workspaces, Window Manager Behavior, Window Rules,
+Borders, Wallpaper, Shortcuts, and Backup/Restore.
 """
 
+import argparse
+import ctypes
 import os
-import sys
-import subprocess
-import glob
 import re
 import shutil
+import subprocess
+import sys
+import tarfile
 import tempfile
 import time
-import tarfile
 
 _XKB_TOKEN_RE = re.compile(r"^[A-Za-z0-9][A-Za-z0-9_,:+-]{0,127}$")
+_HEX_COLOR_RE = re.compile(r"^#[0-9A-Fa-f]{6}$")
 _ALLOWED_BACKUP_FILES = frozenset({
     "settings.conf",
-    "auto_allowlist",
     "shortcuts.conf",
+    "rules.conf",
     "wallpaper.png",
 })
 _MAX_WALLPAPER_BYTES = 64 * 1024 * 1024
@@ -29,20 +33,47 @@ _MAX_BACKUP_MEMBER_BYTES = 64 * 1024 * 1024
 
 CONFIG_DIR = os.path.expanduser("~/.config/muzuwm")
 SETTINGS_FILE = os.path.join(CONFIG_DIR, "settings.conf")
-AUTOSTART_FILE = os.path.join(CONFIG_DIR, "auto_allowlist")
 SHORTCUTS_FILE = os.path.join(CONFIG_DIR, "shortcuts.conf")
+RULES_FILE = os.path.join(CONFIG_DIR, "rules.conf")
 WALLPAPER_FILE = os.path.join(CONFIG_DIR, "wallpaper.png")
 BACKUP_DIR = os.path.join(CONFIG_DIR, "backups")
+
+DEFAULT_SETTINGS = {
+    "enable_compositor": "1",
+    "enable_polkit": "1",
+    "desktop_shell": "auto",
+    "enable_xdg_autostart": "0",
+    "keyboard_layouts": "us,th",
+    "layout_switch_option": "super_space",
+    "workspace_count": "4",
+    "enable_alttab": "1",
+    "enable_desktop_menu": "1",
+    "new_window_behavior": "float",
+    "focus_follows_mouse": "1",
+    "min_window_width": "100",
+    "min_window_height": "100",
+    "border_width": "2",
+    "focus_border_color": "#89b4fa",
+    "unfocus_border_color": "#45475a",
+}
 
 DEFAULT_SHORTCUT_LINES = [
     "Super+Left = tile_left",
     "Super+Right = tile_right",
     "Super+Up = maximize",
     "Super+Down = float",
+    "Super+F1 = toggle_tiling_mode",
+    "Ctrl+Shift+Left = free_move_left",
+    "Ctrl+Shift+Right = free_move_right",
+    "Ctrl+Shift+Up = free_move_up",
+    "Ctrl+Shift+Down = free_move_down",
+    "Super+Alt+Left = monitor_focus_prev",
+    "Super+Alt+Right = monitor_focus_next",
+    "Super+Alt+Shift+Left = monitor_move_prev",
+    "Super+Alt+Shift+Right = monitor_move_next",
     "Super+Return = exec wezterm",
     "Super+b = exec google-chrome",
     "Super+q = close_window",
-    "Super+x = close_window",
     "Super+m = maximize",
     "Super+z = minimize",
     "Super+Ctrl+1 = workspace_1",
@@ -57,6 +88,14 @@ DEFAULT_SHORTCUT_LINES = [
     "Super+Page_Down = workspace_next",
 ]
 
+DEFAULT_RULES_TEMPLATE = (
+    "# match_type:match_value = key1=val1, key2=val2, ...\n"
+    "# match_type: class | instance | title\n"
+    "# keys: workspace (1..N), mode (float|tile), sticky (0|1),\n"
+    "#       layer (normal|above|below), border (0|1), fullscreen (0|1),\n"
+    "#       center (0|1), focus (0|1), size (WxH)\n"
+)
+
 
 class ConfigManager:
     @staticmethod
@@ -68,11 +107,16 @@ class ConfigManager:
                 os.chmod(d, 0o700)
             except OSError:
                 pass
-        for f in [SETTINGS_FILE, AUTOSTART_FILE, SHORTCUTS_FILE]:
-            if not os.path.exists(f):
+        for path, default_body in (
+            (SETTINGS_FILE, ""),
+            (SHORTCUTS_FILE, "\n".join(DEFAULT_SHORTCUT_LINES) + "\n"),
+            (RULES_FILE, DEFAULT_RULES_TEMPLATE),
+        ):
+            if not os.path.exists(path):
                 try:
-                    fd = os.open(f, os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600)
-                    os.close(fd)
+                    fd = os.open(path, os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600)
+                    with os.fdopen(fd, "w", encoding="utf-8") as fh:
+                        fh.write(default_body)
                 except FileExistsError:
                     pass
                 except OSError:
@@ -83,8 +127,72 @@ class ConfigManager:
         return str(val).replace("\r", " ").replace("\n", " ").strip()
 
     @staticmethod
-    def _validate_xkb_token(val, allow_empty=False):
-        s = ConfigManager._sanitize_single_line(val)
+    def _atomic_write_text(filepath, content):
+        ConfigManager.ensure_dirs()
+        parent = os.path.dirname(os.path.abspath(filepath))
+        os.makedirs(parent, mode=0o700, exist_ok=True)
+        tmp_path = None
+        try:
+            fd, tmp_path = tempfile.mkstemp(prefix=".muzu_tmp_", dir=parent)
+            os.fchmod(fd, 0o600)
+            with os.fdopen(fd, "w", encoding="utf-8") as fh:
+                fh.write(content)
+            os.replace(tmp_path, filepath)
+            tmp_path = None
+        finally:
+            if tmp_path and os.path.exists(tmp_path):
+                try:
+                    os.unlink(tmp_path)
+                except OSError:
+                    pass
+
+    @staticmethod
+    def load_settings(path=None):
+        target = path or SETTINGS_FILE
+        settings = dict(DEFAULT_SETTINGS)
+        if not os.path.exists(target):
+            return settings
+        try:
+            with open(target, "r", encoding="utf-8") as fh:
+                for raw in fh:
+                    line = raw.strip()
+                    if not line or line.startswith("#") or "=" not in line:
+                        continue
+                    key, val = line.split("=", 1)
+                    key = key.strip()
+                    val = val.strip()
+                    if key:
+                        settings[key] = val
+        except OSError:
+            pass
+        return settings
+
+    @staticmethod
+    def save_settings(updates, path=None):
+        target = path or SETTINGS_FILE
+        data = ConfigManager.load_settings(target)
+        for key, val in updates.items():
+            clean_key = ConfigManager._sanitize_single_line(key)
+            clean_val = ConfigManager._sanitize_single_line(val)
+            if clean_key:
+                data[clean_key] = clean_val
+        lines = [
+            "# MUZUwm Settings (managed by muzuwm-settings)",
+        ]
+        for key, val in data.items():
+            lines.append(f"{key} = {val}")
+        ConfigManager._atomic_write_text(target, "\n".join(lines) + "\n")
+
+    @staticmethod
+    def validate_hex_color(value):
+        s = ConfigManager._sanitize_single_line(value)
+        if not _HEX_COLOR_RE.match(s):
+            raise ValueError(f"Expected #RRGGBB color, got {s!r}")
+        return s.lower()
+
+    @staticmethod
+    def validate_xkb_token(value, allow_empty=False):
+        s = ConfigManager._sanitize_single_line(value)
         if not s:
             if allow_empty:
                 return ""
@@ -94,1169 +202,773 @@ class ConfigManager:
         return s
 
     @staticmethod
-    def _atomic_write_text(filepath, content):
-        ConfigManager.ensure_dirs()
-        parent = os.path.dirname(os.path.abspath(filepath))
-        tmp_path = None
+    def read_text_file(path, default=""):
+        if not os.path.exists(path):
+            return default
         try:
-            with tempfile.NamedTemporaryFile(
-                mode="w", encoding="utf-8", dir=parent, prefix=".muzu_tmp_", delete=False
-            ) as f:
-                tmp_path = f.name
-                os.chmod(tmp_path, 0o600)
-                f.write(content)
-            os.replace(tmp_path, filepath)
-        except Exception:
-            if tmp_path and os.path.exists(tmp_path):
-                try:
-                    os.unlink(tmp_path)
-                except OSError:
-                    pass
-            raise
-
-    @staticmethod
-    def get_key(filepath, key, fallback=""):
-        if not os.path.exists(filepath):
-            return fallback
-        try:
-            with open(filepath, "r", encoding="utf-8", errors="ignore") as f:
-                for line in f:
-                    line = line.strip()
-                    if not line or line.startswith("#") or "=" not in line:
-                        continue
-                    k, v = line.split("=", 1)
-                    if k.strip() == key.strip():
-                        return v.strip()
-        except Exception:
-            pass
-        return fallback
-
-    @staticmethod
-    def set_key(filepath, key, value):
-        ConfigManager.ensure_dirs()
-        clean_key = ConfigManager._sanitize_single_line(key)
-        if not clean_key or "=" in clean_key:
-            raise ValueError(f"Invalid config key: {key!r}")
-        clean_val = ConfigManager._sanitize_single_line(value)
-
-        lines = []
-        found = False
-        if os.path.exists(filepath):
-            try:
-                with open(filepath, "r", encoding="utf-8", errors="ignore") as f:
-                    lines = f.readlines()
-            except Exception:
-                lines = []
-
-        new_lines = []
-        for line in lines:
-            stripped = line.strip()
-            if stripped and not stripped.startswith("#") and "=" in stripped:
-                k, _ = stripped.split("=", 1)
-                if k.strip() == clean_key:
-                    new_lines.append(f"{clean_key}={clean_val}\n")
-                    found = True
-                    continue
-            new_lines.append(line)
-
-        if not found:
-            if new_lines and not new_lines[-1].endswith("\n"):
-                new_lines.append("\n")
-            new_lines.append(f"{clean_key}={clean_val}\n")
-
-        ConfigManager._atomic_write_text(filepath, "".join(new_lines))
-
-    @staticmethod
-    def read_lines(filepath, skip_comments=False):
-        if not os.path.exists(filepath):
-            return []
-        res = []
-        try:
-            with open(filepath, "r", encoding="utf-8", errors="ignore") as f:
-                for line in f:
-                    s = line.strip()
-                    if skip_comments and (not s or s.startswith("#")):
-                        continue
-                    if s:
-                        res.append(s)
-        except Exception:
-            pass
-        return res
-
-    @staticmethod
-    def write_lines(filepath, lines):
-        cleaned = [ConfigManager._sanitize_single_line(l) + "\n" for l in lines]
-        ConfigManager._atomic_write_text(filepath, "".join(cleaned))
-
-    @staticmethod
-    def reload_muzuwm_settings():
-        try:
-            subprocess.run(
-                ["xprop", "-root", "-format", "_MUZU_RELOAD_SETTINGS", "32c", "-set", "_MUZU_RELOAD_SETTINGS", "1"],
-                stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL
-            )
-        except Exception:
-            pass
-
-    @staticmethod
-    def reload_muzuwm_wallpaper():
-        try:
-            if os.path.isfile(WALLPAPER_FILE):
-                for cmd in (["feh", "--bg-fill", WALLPAPER_FILE], ["xwallpaper", "--zoom", WALLPAPER_FILE]):
-                    try:
-                        if subprocess.run(cmd, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL).returncode == 0:
-                            break
-                    except FileNotFoundError:
-                        continue
-            subprocess.run(
-                ["xprop", "-root", "-format", "_MUZU_RELOAD_WALLPAPER", "32c", "-set", "_MUZU_RELOAD_WALLPAPER", "1"],
-                stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL
-            )
-        except Exception:
-            pass
-
-    @staticmethod
-    def _parse_bool(key, default=True):
-        raw = ConfigManager.get_key(SETTINGS_FILE, key, "1" if default else "0").strip().lower()
-        return raw not in ("0", "false", "no", "off")
-
-    @staticmethod
-    def _parse_int(key, default_val, low, high):
-        raw = ConfigManager.get_key(SETTINGS_FILE, key, str(default_val)).strip()
-        try:
-            val = int(raw)
-        except ValueError:
-            return default_val
-        return max(low, min(high, val))
-
-    @staticmethod
-    def _normalize_hex(val, fallback):
-        s = (val or "").strip()
-        if s.startswith("#"):
-            s = s[1:]
-        if len(s) == 6 and all(c in "0123456789abcdefABCDEF" for c in s):
-            return "#" + s.lower()
-        return fallback
-
-    @staticmethod
-    def get_alttab_enabled():
-        return ConfigManager._parse_bool("enable_alttab", True)
-
-    @staticmethod
-    def set_alttab_enabled(enabled):
-        ConfigManager.set_key(SETTINGS_FILE, "enable_alttab", "1" if enabled else "0")
-        ConfigManager.reload_muzuwm_settings()
-
-    @staticmethod
-    def get_workspace_count():
-        return ConfigManager._parse_int("workspace_count", 4, 1, 10)
-
-    @staticmethod
-    def set_workspace_count(count):
-        c = max(1, min(10, int(count)))
-        ConfigManager.set_key(SETTINGS_FILE, "workspace_count", str(c))
-        ConfigManager.reload_muzuwm_settings()
-
-    @staticmethod
-    def get_master_count():
-        return ConfigManager._parse_int("master_count", 1, 1, 8)
-
-    @staticmethod
-    def set_master_count(count):
-        c = max(1, min(8, int(count)))
-        ConfigManager.set_key(SETTINGS_FILE, "master_count", str(c))
-        ConfigManager.reload_muzuwm_settings()
-
-    @staticmethod
-    def get_focus_follows_mouse():
-        return ConfigManager._parse_bool("focus_follows_mouse", True)
-
-    @staticmethod
-    def get_desktop_menu_enabled():
-        return ConfigManager._parse_bool("enable_desktop_menu", True)
-
-    @staticmethod
-    def get_border_width():
-        return ConfigManager._parse_int("border_width", 2, 0, 16)
-
-    @staticmethod
-    def get_focus_border_color():
-        return ConfigManager._normalize_hex(
-            ConfigManager.get_key(SETTINGS_FILE, "focus_border_color", "#89b4fa"), "#89b4fa"
-        )
-
-    @staticmethod
-    def get_unfocus_border_color():
-        return ConfigManager._normalize_hex(
-            ConfigManager.get_key(SETTINGS_FILE, "unfocus_border_color", "#45475a"), "#45475a"
-        )
-
-    @staticmethod
-    def set_wm_behavior_settings(ffm, desktop_menu, border_width, focus_color, unfocus_color):
-        bw = max(0, min(16, int(border_width)))
-        fc = ConfigManager._normalize_hex(focus_color, "#89b4fa")
-        uc = ConfigManager._normalize_hex(unfocus_color, "#45475a")
-        ConfigManager.set_key(SETTINGS_FILE, "focus_follows_mouse", "1" if ffm else "0")
-        ConfigManager.set_key(SETTINGS_FILE, "enable_desktop_menu", "1" if desktop_menu else "0")
-        ConfigManager.set_key(SETTINGS_FILE, "border_width", str(bw))
-        ConfigManager.set_key(SETTINGS_FILE, "focus_border_color", fc)
-        ConfigManager.set_key(SETTINGS_FILE, "unfocus_border_color", uc)
-        ConfigManager.reload_muzuwm_settings()
-
-    @staticmethod
-    def get_keyboard_settings():
-        layouts = ConfigManager.get_key(SETTINGS_FILE, "keyboard_layouts", "")
-        if not layouts:
-            try:
-                out = subprocess.check_output(["setxkbmap", "-query"], stderr=subprocess.DEVNULL).decode()
-                for line in out.splitlines():
-                    if line.startswith("layout:"):
-                        layouts = line.split(":", 1)[1].strip()
-                        break
-            except Exception:
-                layouts = "us,th"
-        if not layouts:
-            layouts = "us,th"
-
-        option = ConfigManager.get_key(SETTINGS_FILE, "layout_switch_option", "super_space")
-        return layouts, option
-
-    @staticmethod
-    def apply_keyboard_settings(layouts, option):
-        clean_layouts = ConfigManager._validate_xkb_token(layouts, allow_empty=False)
-        raw_opt = ConfigManager._sanitize_single_line(option)
-        if raw_opt in ("", "none", "super_space"):
-            clean_option = raw_opt or "none"
-        else:
-            clean_option = ConfigManager._validate_xkb_token(raw_opt, allow_empty=False)
-
-        ConfigManager.set_key(SETTINGS_FILE, "keyboard_layouts", clean_layouts)
-        ConfigManager.set_key(SETTINGS_FILE, "layout_switch_option", clean_option)
-
-        xkb_opt = ""
-        if clean_option == "super_space":
-            xkb_opt = "grp:win_space_toggle"
-        elif clean_option and clean_option != "none":
-            xkb_opt = clean_option
-
-        cmd = ["setxkbmap", "-layout", clean_layouts, "-option", ""]
-        if xkb_opt:
-            cmd += ["-option", xkb_opt]
-
-        try:
-            subprocess.run(cmd, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
-        except Exception:
-            pass
-        ConfigManager.reload_muzuwm_settings()
-
-    @staticmethod
-    def get_autostart_entries():
-        lines = ConfigManager.read_lines(AUTOSTART_FILE, skip_comments=False)
-        entries = []
-        for l in lines:
-            s = l.strip()
-            if not s:
-                continue
-            if s.startswith("#"):
-                clean = s.lstrip("#").strip()
-                if clean:
-                    entries.append({"command": clean, "enabled": False})
-            else:
-                entries.append({"command": s, "enabled": True})
-        return entries
-
-    @staticmethod
-    def save_autostart_entries(entries):
-        lines = []
-        for e in entries:
-            cmd = e["command"].strip()
-            if not cmd:
-                continue
-            lines.append(cmd if e["enabled"] else f"# {cmd}")
-        ConfigManager.write_lines(AUTOSTART_FILE, lines)
-
-    @staticmethod
-    def get_default_shortcuts():
-        res = []
-        for line in DEFAULT_SHORTCUT_LINES:
-            combo, action = line.split("=", 1)
-            res.append({"combo": combo.strip(), "action": action.strip()})
-        return res
-
-    @staticmethod
-    def get_shortcuts():
-        lines = ConfigManager.read_lines(SHORTCUTS_FILE, skip_comments=False)
-        shortcuts = []
-        for l in lines:
-            s = l.strip()
-            if not s or s.startswith("#") or "=" not in s:
-                continue
-            combo, action = s.split("=", 1)
-            shortcuts.append({"combo": combo.strip(), "action": action.strip()})
-        if not shortcuts:
-            return ConfigManager.get_default_shortcuts()
-        return shortcuts
-
-    @staticmethod
-    def save_shortcuts(shortcuts):
-        lines = [f"{s['combo']} = {s['action']}" for s in shortcuts]
-        ConfigManager.write_lines(SHORTCUTS_FILE, lines)
-
-    @staticmethod
-    def set_wallpaper_image(image_path):
-        if not os.path.isfile(image_path):
-            return False
-        try:
-            if os.path.getsize(image_path) > _MAX_WALLPAPER_BYTES:
-                return False
+            with open(path, "r", encoding="utf-8") as fh:
+                return fh.read()
         except OSError:
-            return False
+            return default
+
+    @staticmethod
+    def write_text_file(path, content):
+        ConfigManager._atomic_write_text(path, content)
+
+    @staticmethod
+    def set_wallpaper(src_path, dest_path=None):
+        target = dest_path or WALLPAPER_FILE
+        if not src_path or not os.path.isfile(src_path):
+            raise FileNotFoundError(f"Wallpaper file not found: {src_path}")
+        size = os.path.getsize(src_path)
+        if size <= 0 or size > _MAX_WALLPAPER_BYTES:
+            raise ValueError("Wallpaper file size is invalid or exceeds 64 MB")
         ConfigManager.ensure_dirs()
+        parent = os.path.dirname(os.path.abspath(target))
         tmp_path = None
-        shutil_copy = False
         try:
-            with open(image_path, "rb") as src, tempfile.NamedTemporaryFile(
-                mode="wb", dir=CONFIG_DIR, prefix=".wallpaper_", delete=False
-            ) as dst:
-                tmp_path = dst.name
-                os.chmod(tmp_path, 0o600)
-                total = 0
-                while True:
-                    chunk = src.read(65536)
-                    if not chunk:
-                        break
-                    total += len(chunk)
-                    if total > _MAX_WALLPAPER_BYTES:
-                        raise ValueError("Wallpaper file exceeds maximum allowed size")
-                    dst.write(chunk)
-            os.replace(tmp_path, WALLPAPER_FILE)
+            fd, tmp_path = tempfile.mkstemp(prefix=".muzu_wp_", dir=parent)
+            os.close(fd)
+            shutil.copyfile(src_path, tmp_path)
+            os.chmod(tmp_path, 0o600)
+            os.replace(tmp_path, target)
             tmp_path = None
-            shutil_copy = True
-        except Exception:
+        finally:
             if tmp_path and os.path.exists(tmp_path):
                 try:
                     os.unlink(tmp_path)
                 except OSError:
                     pass
-        if shutil_copy:
-            ConfigManager.reload_muzuwm_wallpaper()
-        return shutil_copy
+        ConfigManager.apply_wallpaper_now(target)
 
     @staticmethod
-    def backup_configs():
+    def clear_wallpaper(target_path=None):
+        target = target_path or WALLPAPER_FILE
+        if os.path.exists(target):
+            os.unlink(target)
+        if shutil.which("xsetroot") and os.environ.get("DISPLAY"):
+            subprocess.Popen(
+                ["xsetroot", "-solid", "#1e1e2e"],
+                stdout=subprocess.DEVNULL,
+                stderr=subprocess.DEVNULL,
+            )
+
+    @staticmethod
+    def apply_wallpaper_now(path=None):
+        target = path or WALLPAPER_FILE
+        if not os.environ.get("DISPLAY") or not os.path.isfile(target):
+            return False
+        if shutil.which("feh"):
+            subprocess.Popen(
+                ["feh", "--bg-fill", target],
+                stdout=subprocess.DEVNULL,
+                stderr=subprocess.DEVNULL,
+            )
+            return True
+        if shutil.which("xwallpaper"):
+            subprocess.Popen(
+                ["xwallpaper", "--zoom", target],
+                stdout=subprocess.DEVNULL,
+                stderr=subprocess.DEVNULL,
+            )
+            return True
+        return False
+
+    @staticmethod
+    def create_backup(out_path=None):
         ConfigManager.ensure_dirs()
-        ts = time.strftime("%Y%m%d_%H%M%S")
-        archive_path = os.path.join(BACKUP_DIR, f"muzuwm_backup_{ts}.tar.gz")
-        for f in [SETTINGS_FILE, AUTOSTART_FILE, SHORTCUTS_FILE]:
-            pass
-        with tarfile.open(archive_path, "w:gz") as tar:
-            for f in [SETTINGS_FILE, AUTOSTART_FILE, SHORTCUTS_FILE]:
-                if os.path.exists(f):
-                    tar.add(f, arcname=os.path.basename(f))
-        return archive_path
-
-    @staticmethod
-    def list_backups():
-        if not os.path.isdir(BACKUP_DIR):
-            return []
-        files = glob.glob(os.path.join(BACKUP_DIR, "muzuwm_backup_*.tar.gz"))
-        return sorted(files, reverse=True)
+        if not out_path:
+            stamp = time.strftime("%Y%m%d-%H%M%S")
+            out_path = os.path.join(BACKUP_DIR, f"muzuwm-backup-{stamp}.tar.gz")
+        with tarfile.open(out_path, "w:gz") as tf:
+            for name in sorted(_ALLOWED_BACKUP_FILES):
+                full = os.path.join(CONFIG_DIR, name)
+                if os.path.isfile(full):
+                    tf.add(full, arcname=name)
+        os.chmod(out_path, 0o600)
+        return out_path
 
     @staticmethod
     def restore_backup(archive_path):
-        if not os.path.isfile(archive_path):
-            return False
+        if not archive_path or not os.path.isfile(archive_path):
+            raise FileNotFoundError(f"Backup archive not found: {archive_path}")
         ConfigManager.ensure_dirs()
-        base_abs = os.path.realpath(CONFIG_DIR)
-        with tarfile.open(archive_path, "r:gz") as tar:
-            members = tar.getmembers()
-            for member in members:
-                # Reject symlinks, hardlinks, devices, FIFOs, and directories
-                if not member.isreg() or member.issym() or member.islnk():
-                    raise ValueError(f"Unsafe non-regular entry in backup: {member.name!r}")
-                norm = os.path.normpath(member.name)
+        restored = []
+        with tarfile.open(archive_path, "r:gz") as tf:
+            for member in tf.getmembers():
+                name = os.path.basename(member.name)
                 if (
-                    os.path.isabs(member.name)
-                    or norm != os.path.basename(norm)
-                    or norm not in _ALLOWED_BACKUP_FILES
+                    member.name != name
+                    or name not in _ALLOWED_BACKUP_FILES
+                    or not member.isfile()
+                    or member.size > _MAX_BACKUP_MEMBER_BYTES
                 ):
-                    raise ValueError(f"Disallowed file in backup archive: {member.name!r}")
-                if member.size < 0 or member.size > _MAX_BACKUP_MEMBER_BYTES:
-                    raise ValueError(f"Backup entry too large: {member.name!r}")
-                dest_abs = os.path.realpath(os.path.join(base_abs, norm))
-                if os.path.commonpath([base_abs, dest_abs]) != base_abs:
-                    raise ValueError(f"Path traversal detected in backup: {member.name!r}")
-
-            for member in members:
-                norm = os.path.basename(os.path.normpath(member.name))
-                dest_path = os.path.join(base_abs, norm)
-                src_f = tar.extractfile(member)
-                if src_f is None:
                     continue
-                tmp_path = None
+                src = tf.extractfile(member)
+                if src is None:
+                    continue
+                dest = os.path.join(CONFIG_DIR, name)
+                fd, tmp_path = tempfile.mkstemp(prefix=".muzu_rst_", dir=CONFIG_DIR)
                 try:
-                    with src_f, tempfile.NamedTemporaryFile(
-                        mode="wb", dir=base_abs, prefix=".restore_", delete=False
-                    ) as dst:
-                        tmp_path = dst.name
-                        os.chmod(tmp_path, 0o600)
-                        total = 0
-                        while True:
-                            chunk = src_f.read(65536)
-                            if not chunk:
-                                break
-                            total += len(chunk)
-                            if total > _MAX_BACKUP_MEMBER_BYTES:
-                                raise ValueError("Backup entry exceeded size limit")
-                            dst.write(chunk)
-                    os.replace(tmp_path, dest_path)
+                    os.fchmod(fd, 0o600)
+                    with os.fdopen(fd, "wb") as out_fh:
+                        shutil.copyfileobj(src, out_fh)
+                    os.replace(tmp_path, dest)
                     tmp_path = None
+                    restored.append(name)
                 finally:
                     if tmp_path and os.path.exists(tmp_path):
                         try:
                             os.unlink(tmp_path)
                         except OSError:
                             pass
-
-        ConfigManager.reload_muzuwm_settings()
-        ConfigManager.reload_muzuwm_wallpaper()
-        return True
+        return restored
 
     @staticmethod
-    def reset_factory_defaults():
-        ConfigManager.backup_configs()
-        ConfigManager.write_lines(SHORTCUTS_FILE, DEFAULT_SHORTCUT_LINES)
-        ConfigManager.write_lines(AUTOSTART_FILE, [
-            "# Commands that launch when MUZUwm starts",
-        ])
-        ConfigManager.write_lines(SETTINGS_FILE, [
-            "keyboard_layouts=us,th",
-            "layout_switch_option=super_space",
-            "master_count=1",
-            "workspace_count=4",
-            "enable_alttab=1",
-            "focus_follows_mouse=1",
-            "enable_desktop_menu=1",
-            "border_width=2",
-            "focus_border_color=#89b4fa",
-            "unfocus_border_color=#45475a",
-        ])
-        ConfigManager.reload_muzuwm_settings()
-        return True
-
-
-# ==============================================================================
-# Plain CLI Mode (--cli / fallback when no TTY)
-# ==============================================================================
-
-def run_cli_menu():
-    ConfigManager.ensure_dirs()
-    while True:
-        ffm = ConfigManager.get_focus_follows_mouse()
-        dmenu = ConfigManager.get_desktop_menu_enabled()
-        alttab = ConfigManager.get_alttab_enabled()
-        bw = ConfigManager.get_border_width()
-        fc = ConfigManager.get_focus_border_color()
-        uc = ConfigManager.get_unfocus_border_color()
-        ws = ConfigManager.get_workspace_count()
-        mc = ConfigManager.get_master_count()
-
-        print("\n" + "=" * 54)
-        print("                  MUZUwm Settings")
-        print("=" * 54)
-        print(f"1. Alt+Tab Switcher      : {'ON' if alttab else 'OFF'}")
-        print(f"2. Focus-Follows-Mouse   : {'ON' if ffm else 'OFF'}")
-        print(f"3. Desktop Right-Click   : {'ON' if dmenu else 'OFF'}")
-        print(f"4. Focus Borders         : {bw}px ({fc} / {uc})")
-        print(f"5. Workspaces & Layout   : {ws} workspaces, master={mc}")
-        print("6. Keyboard & Language")
-        print("7. Keyboard Shortcuts")
-        print("8. Autostart Commands")
-        print("9. Wallpaper")
-        print("10. Backup & Reset")
-        print("11. Reload MUZUwm")
-        print("12. Update MUZUwm (GitHub)")
-        print("0. Exit")
-        print("-" * 54)
-
-        try:
-            choice = input("Select (0-12): ").strip()
-        except (EOFError, KeyboardInterrupt):
-            print()
-            break
-
-        if choice == "0":
-            break
-        elif choice == "1":
-            ConfigManager.set_alttab_enabled(not alttab)
-        elif choice == "2":
-            ConfigManager.set_wm_behavior_settings(not ffm, dmenu, bw, fc, uc)
-        elif choice == "3":
-            ConfigManager.set_wm_behavior_settings(ffm, not dmenu, bw, fc, uc)
-        elif choice == "4":
-            nbw = input(f"Border width 0-16 [{bw}]: ").strip() or str(bw)
-            nfc = input(f"Focus color #RRGGBB [{fc}]: ").strip() or fc
-            nuc = input(f"Unfocus color #RRGGBB [{uc}]: ").strip() or uc
-            if nbw.lstrip("-").isdigit():
-                ConfigManager.set_wm_behavior_settings(ffm, dmenu, int(nbw), nfc, nuc)
-        elif choice == "5":
-            nws = input(f"Workspace count 1-10 [{ws}]: ").strip() or str(ws)
-            nmc = input(f"Master count 1-8 [{mc}]: ").strip() or str(mc)
-            if nws.isdigit():
-                ConfigManager.set_workspace_count(int(nws))
-            if nmc.isdigit():
-                ConfigManager.set_master_count(int(nmc))
-        elif choice == "6":
-            curr_l, curr_o = ConfigManager.get_keyboard_settings()
-            nl = input(f"Layouts [{curr_l}]: ").strip() or curr_l
-            no = input(f"Switch option [{curr_o}]: ").strip() or curr_o
-            ConfigManager.apply_keyboard_settings(nl, no)
-        elif choice == "7":
-            sc = ConfigManager.get_shortcuts()
-            for idx, s in enumerate(sc):
-                print(f"  [{idx + 1}] {s['combo']} = {s['action']}")
-            combo = input("Add/Update combo (blank to skip): ").strip()
-            if combo:
-                act = input("Action: ").strip()
-                if act:
-                    sc = [s for s in sc if s["combo"] != combo]
-                    sc.append({"combo": combo, "action": act})
-                    ConfigManager.save_shortcuts(sc)
-        elif choice == "8":
-            entries = ConfigManager.get_autostart_entries()
-            for idx, e in enumerate(entries):
-                print(f"  [{idx + 1}] {'[ON]' if e['enabled'] else '[OFF]'} {e['command']}")
-            cmd = input("Add startup command (blank to skip): ").strip()
-            if cmd:
-                entries.append({"command": cmd, "enabled": True})
-                ConfigManager.save_autostart_entries(entries)
-        elif choice == "9":
-            path = input("Wallpaper image path: ").strip()
-            if path:
-                ConfigManager.set_wallpaper_image(os.path.expanduser(path))
-        elif choice == "10":
-            sub = input("1) Backup  2) Restore latest  3) Factory reset: ").strip()
-            if sub == "1":
-                print(ConfigManager.backup_configs())
-            elif sub == "2":
-                bks = ConfigManager.list_backups()
-                if bks:
-                    ConfigManager.restore_backup(bks[0])
-            elif sub == "3":
-                if input("Type yes to reset: ").strip().lower() == "yes":
-                    ConfigManager.reset_factory_defaults()
-        elif choice == "11":
-            ConfigManager.reload_muzuwm_settings()
-            ConfigManager.reload_muzuwm_wallpaper()
-        elif choice == "12":
-            local_up = os.path.join(os.path.dirname(os.path.abspath(__file__)), "muzuwm_updater.py")
-            if os.path.exists(local_up):
-                subprocess.run([sys.executable, local_up, "--cli"])
-            else:
-                subprocess.run(["muzuwm-updater", "--cli"])
-
-
-# ==============================================================================
-# Dark Terminal TUI (Black Background)
-# ==============================================================================
-
-def run_tui_menu():
-    import curses
-    import locale
-    locale.setlocale(locale.LC_ALL, "")
-    ConfigManager.ensure_dirs()
-
-    def init_colors():
-        if not curses.has_colors():
+    def trigger_wm_reload():
+        if not os.environ.get("DISPLAY"):
             return False
-        curses.start_color()
-        curses.init_pair(1, curses.COLOR_WHITE, curses.COLOR_BLACK)   # Backdrop
-        curses.init_pair(2, curses.COLOR_WHITE, curses.COLOR_BLACK)   # Panel
-        curses.init_pair(3, curses.COLOR_BLACK, curses.COLOR_CYAN)    # Selected item
-        curses.init_pair(4, curses.COLOR_CYAN, curses.COLOR_BLACK)    # Header / title
-        curses.init_pair(5, curses.COLOR_WHITE, curses.COLOR_BLACK)   # Status bar
-        curses.init_pair(6, curses.COLOR_CYAN, curses.COLOR_BLACK)    # Accent / labels
-        curses.init_pair(7, curses.COLOR_RED, curses.COLOR_BLACK)     # Disabled / warning
-        curses.init_pair(8, curses.COLOR_BLACK, curses.COLOR_WHITE)   # Text input box
-        return True
-
-    def safe_addstr(win, y, x, text, attr=0):
-        h, w = win.getmaxyx()
-        if y < 0 or y >= h or x >= w:
-            return
-        max_len = max(0, w - x - 1)
-        if max_len <= 0:
-            return
         try:
-            win.addnstr(y, x, text, max_len, attr)
-        except curses.error:
-            pass
+            x11 = ctypes.CDLL("libX11.so.6")
+        except OSError:
+            return False
 
-    def draw_backdrop(stdscr, title, footer, has_color):
-        stdscr.erase()
-        h, w = stdscr.getmaxyx()
-        bg_attr = curses.color_pair(1) if has_color else 0
-        hdr_attr = (curses.color_pair(4) | curses.A_BOLD) if has_color else curses.A_BOLD
-        bar_attr = curses.color_pair(5) if has_color else curses.A_DIM
-        stdscr.bkgd(" ", bg_attr)
-        safe_addstr(stdscr, 0, 0, (" " + title).ljust(max(1, w - 1)), hdr_attr)
-        if h > 1:
-            safe_addstr(stdscr, 1, 0, ("-" * max(1, w - 1)), bg_attr)
-        if h > 2:
-            safe_addstr(stdscr, h - 1, 0, (" " + footer).ljust(max(1, w - 1)), bar_attr)
-        stdscr.refresh()
+        x11.XOpenDisplay.argtypes = [ctypes.c_char_p]
+        x11.XOpenDisplay.restype = ctypes.c_void_p
+        x11.XDefaultRootWindow.argtypes = [ctypes.c_void_p]
+        x11.XDefaultRootWindow.restype = ctypes.c_ulong
+        x11.XInternAtom.argtypes = [ctypes.c_void_p, ctypes.c_char_p, ctypes.c_int]
+        x11.XInternAtom.restype = ctypes.c_ulong
+        x11.XChangeProperty.argtypes = [
+            ctypes.c_void_p, ctypes.c_ulong, ctypes.c_ulong, ctypes.c_ulong,
+            ctypes.c_int, ctypes.c_int, ctypes.c_char_p, ctypes.c_int,
+        ]
+        x11.XFlush.argtypes = [ctypes.c_void_p]
+        x11.XCloseDisplay.argtypes = [ctypes.c_void_p]
 
-    def make_panel(stdscr, req_h, req_w, title, has_color):
-        sh, sw = stdscr.getmaxyx()
-        ph = min(req_h, max(8, sh - 4))
-        pw = min(req_w, max(30, sw - 4))
-        py = max(2, (sh - ph) // 2)
-        px = max(2, (sw - pw) // 2)
-        win = curses.newwin(ph, pw, py, px)
-        win.keypad(True)
-        panel_attr = curses.color_pair(2) if has_color else 0
-        accent_attr = (curses.color_pair(6) | curses.A_BOLD) if has_color else curses.A_BOLD
-        win.bkgd(" ", panel_attr)
-        win.erase()
-        win.border("|", "|", "-", "-", "+", "+", "+", "+")
-        hdr = f"[ {title} ]"
-        safe_addstr(win, 0, max(2, (pw - len(hdr)) // 2), hdr, accent_attr)
-        return win
-
-    def tui_message(stdscr, title, lines, has_color):
-        draw_backdrop(stdscr, "MUZUwm Settings", "[Enter/Space/Esc] OK", has_color)
-        win = make_panel(stdscr, len(lines) + 7, 62, title, has_color)
-        ph, pw = win.getmaxyx()
-        sel_attr = (curses.color_pair(3) | curses.A_BOLD) if has_color else curses.A_REVERSE
-        for idx, line in enumerate(lines[:max(1, ph - 5)]):
-            safe_addstr(win, 2 + idx, 3, line)
-        ok_lbl = "<   OK   >"
-        safe_addstr(win, ph - 2, max(2, (pw - len(ok_lbl)) // 2), ok_lbl, sel_attr)
-        win.refresh()
-        while True:
-            ch = win.getch()
-            if ch in (10, 13, 27, ord(" "), ord("q"), ord("Q")):
-                break
-
-    def tui_confirm(stdscr, title, question, has_color):
-        draw_backdrop(stdscr, "MUZUwm Settings", "[Left/Right] Choice  [Enter] Confirm  [Esc] Cancel", has_color)
-        win = make_panel(stdscr, 9, 60, title, has_color)
-        ph, pw = win.getmaxyx()
-        sel_attr = (curses.color_pair(3) | curses.A_BOLD) if has_color else curses.A_REVERSE
-        safe_addstr(win, 2, 3, question)
-        choice = 1
-        while True:
-            yes_attr = sel_attr if choice == 0 else 0
-            no_attr = sel_attr if choice == 1 else 0
-            safe_addstr(win, ph - 2, pw // 2 - 12, "< YES >", yes_attr)
-            safe_addstr(win, ph - 2, pw // 2 + 4, "<  NO >", no_attr)
-            win.refresh()
-            ch = win.getch()
-            if ch in (curses.KEY_LEFT, curses.KEY_RIGHT, 9):
-                choice = 1 - choice
-            elif ch in (ord("y"), ord("Y")):
-                return True
-            elif ch in (ord("n"), ord("N"), 27, ord("q"), ord("Q")):
-                return False
-            elif ch in (10, 13):
-                return choice == 0
-
-    def tui_input(stdscr, title, prompt, initial, has_color):
-        draw_backdrop(stdscr, "MUZUwm Settings", "[Enter] Save  [Esc] Cancel", has_color)
-        win = make_panel(stdscr, 9, 68, title, has_color)
-        ph, pw = win.getmaxyx()
-        box_attr = curses.color_pair(8) if has_color else curses.A_REVERSE
-        safe_addstr(win, 2, 3, prompt)
-        buf = list(initial or "")
-        curses.curs_set(1)
+        dpy = x11.XOpenDisplay(None)
+        if not dpy:
+            return False
         try:
-            while True:
-                field_w = max(10, pw - 8)
-                text = "".join(buf)
-                view = text[-field_w:] if len(text) > field_w else text
-                safe_addstr(win, 4, 3, (" " + view).ljust(field_w), box_attr)
-                win.move(4, min(pw - 3, 4 + len(view)))
-                win.refresh()
-                ch = win.get_wch()
-                if ch in ("\n", "\r"):
-                    return "".join(buf).strip()
-                if ch == "\x1b":
-                    return None
-                if ch in ("\b", "\x7f") or ch == curses.KEY_BACKSPACE:
-                    if buf:
-                        buf.pop()
-                elif isinstance(ch, str) and ch.isprintable():
-                    buf.append(ch)
+            root = x11.XDefaultRootWindow(dpy)
+            atom_reload = x11.XInternAtom(dpy, b"_MUZU_RELOAD_SETTINGS", 0)
+            atom_utf8 = x11.XInternAtom(dpy, b"UTF8_STRING", 0)
+            payload = str(int(time.time() * 1000)).encode("ascii")
+            x11.XChangeProperty(dpy, root, atom_reload, atom_utf8, 8, 0, payload, len(payload))
+            x11.XFlush(dpy)
+            return True
         finally:
-            curses.curs_set(0)
-
-    def tui_list_menu(stdscr, title, subtitle, items, has_color, footer="[Up/Down] Move  [Enter] Select  [Esc/Q] Back"):
-        idx = 0
-        scroll = 0
-        while True:
-            draw_backdrop(stdscr, "MUZUwm Settings", footer, has_color)
-            win = make_panel(stdscr, max(14, min(22, len(items) + 7)), 74, title, has_color)
-            ph, pw = win.getmaxyx()
-            accent_attr = (curses.color_pair(6) | curses.A_BOLD) if has_color else curses.A_BOLD
-            sel_attr = (curses.color_pair(3) | curses.A_BOLD) if has_color else curses.A_REVERSE
-            safe_addstr(win, 2, 3, subtitle, accent_attr)
-            safe_addstr(win, 3, 2, "-" * (pw - 4))
-            vis_rows = max(1, ph - 6)
-            if idx >= len(items):
-                idx = max(0, len(items) - 1)
-            if idx < scroll:
-                scroll = idx
-            elif idx >= scroll + vis_rows:
-                scroll = idx - vis_rows + 1
-            for row in range(vis_rows):
-                item_i = scroll + row
-                if item_i >= len(items):
-                    break
-                label = items[item_i]
-                line_text = (" " + label).ljust(pw - 6)
-                safe_addstr(win, 4 + row, 3, line_text, sel_attr if item_i == idx else 0)
-            win.refresh()
-            ch = win.getch()
-            if ch in (curses.KEY_UP, ord("k")):
-                if items:
-                    idx = (idx - 1) % len(items)
-            elif ch in (curses.KEY_DOWN, ord("j")):
-                if items:
-                    idx = (idx + 1) % len(items)
-            elif ch in (27, ord("q"), ord("Q")):
-                return -1, None
-            elif ch in (10, 13, ord(" ")):
-                return idx, ch
-
-    def tui_borders_sub(stdscr, has_color):
-        while True:
-            ffm = ConfigManager.get_focus_follows_mouse()
-            dmenu = ConfigManager.get_desktop_menu_enabled()
-            bw = ConfigManager.get_border_width()
-            fc = ConfigManager.get_focus_border_color()
-            uc = ConfigManager.get_unfocus_border_color()
-            items = [
-                f"Border Width        : {bw} px (0 - 16)",
-                f"Focus Border Color  : {fc}",
-                f"Unfocus Border Color: {uc}",
-                "< Back"
-            ]
-            idx, _ = tui_list_menu(stdscr, "FOCUS BORDERS", "Configure X11 focus border width & #RRGGBB colors:", items, has_color)
-            if idx < 0 or idx == 3:
-                return
-            if idx == 0:
-                val = tui_input(stdscr, "BORDER WIDTH", "Width in pixels (0 - 16):", str(bw), has_color)
-                if val is not None and val.lstrip("-").isdigit():
-                    ConfigManager.set_wm_behavior_settings(ffm, dmenu, int(val), fc, uc)
-            elif idx == 1:
-                val = tui_input(stdscr, "FOCUS BORDER COLOR", "Hex color (#RRGGBB, e.g. #89b4fa):", fc, has_color)
-                if val:
-                    ConfigManager.set_wm_behavior_settings(ffm, dmenu, bw, val, uc)
-            elif idx == 2:
-                val = tui_input(stdscr, "UNFOCUS BORDER COLOR", "Hex color (#RRGGBB, e.g. #45475a):", uc, has_color)
-                if val:
-                    ConfigManager.set_wm_behavior_settings(ffm, dmenu, bw, fc, val)
-
-    def tui_workspace_layout_sub(stdscr, has_color):
-        while True:
-            ws = ConfigManager.get_workspace_count()
-            mc = ConfigManager.get_master_count()
-            items = [
-                f"Workspace Count : {ws} (1 - 10)",
-                f"Master Count    : {mc} (1 - 8)",
-                "< Back"
-            ]
-            idx, _ = tui_list_menu(stdscr, "WORKSPACES & LAYOUT", "Configure virtual desktops and tiled master count:", items, has_color)
-            if idx < 0 or idx == 2:
-                return
-            if idx == 0:
-                val = tui_input(stdscr, "WORKSPACES", "Number of workspaces (1 - 10):", str(ws), has_color)
-                if val is not None and val.isdigit():
-                    ConfigManager.set_workspace_count(int(val))
-            elif idx == 1:
-                val = tui_input(stdscr, "MASTER WINDOWS", "Number of master windows (1 - 8):", str(mc), has_color)
-                if val is not None and val.isdigit():
-                    ConfigManager.set_master_count(int(val))
-
-    def tui_shortcuts_sub(stdscr, has_color):
-        while True:
-            sc = ConfigManager.get_shortcuts()
-            items = [f"[{i + 1:2d}] {s['combo']:<18} = {s['action']}" for i, s in enumerate(sc)]
-            items.extend([
-                "+ Add new shortcut binding",
-                "* Reset shortcuts to defaults",
-                "< Back"
-            ])
-            idx, _ = tui_list_menu(stdscr, "KEYBOARD SHORTCUTS", "Edit ~/.config/muzuwm/shortcuts.conf (restart WM to re-grab)", items, has_color)
-            if idx < 0 or idx == len(items) - 1:
-                return
-            if idx < len(sc):
-                act = tui_input(stdscr, "EDIT SHORTCUT", f"Action for {sc[idx]['combo']} (or 'delete'):", sc[idx]["action"], has_color)
-                if act is not None:
-                    if act.lower() == "delete":
-                        sc.pop(idx)
-                    elif act:
-                        sc[idx]["action"] = act
-                    ConfigManager.save_shortcuts(sc)
-            elif idx == len(sc):
-                combo = tui_input(stdscr, "NEW SHORTCUT", "Key combo (e.g. Super+t, Alt+Tab):", "", has_color)
-                if combo:
-                    act = tui_input(stdscr, "NEW ACTION", f"Action for {combo} (e.g. exec xterm, close_window):", "", has_color)
-                    if act:
-                        sc.append({"combo": combo, "action": act})
-                        ConfigManager.save_shortcuts(sc)
-            else:
-                if tui_confirm(stdscr, "RESET SHORTCUTS", "Reset shortcuts.conf to MUZUwm defaults?", has_color):
-                    ConfigManager.save_shortcuts(ConfigManager.get_default_shortcuts())
-
-    def tui_autostart_sub(stdscr, has_color):
-        while True:
-            entries = ConfigManager.get_autostart_entries()
-            items = [f"[{'ON ' if e['enabled'] else 'OFF'}] {e['command']}" for e in entries]
-            items.extend(["+ Add startup command", "< Back"])
-            idx, ch = tui_list_menu(stdscr, "AUTOSTART COMMANDS", "[Space/Enter] Toggle ON/OFF, or add new command:", items, has_color)
-            if idx < 0 or idx == len(items) - 1:
-                return
-            if idx < len(entries):
-                if ch == ord(" "):
-                    entries[idx]["enabled"] = not entries[idx]["enabled"]
-                    ConfigManager.save_autostart_entries(entries)
-                else:
-                    act_idx, _ = tui_list_menu(stdscr, "ENTRY ACTION", entries[idx]["command"], ["Toggle ON / OFF", "Delete command", "< Back"], has_color)
-                    if act_idx == 0:
-                        entries[idx]["enabled"] = not entries[idx]["enabled"]
-                        ConfigManager.save_autostart_entries(entries)
-                    elif act_idx == 1:
-                        entries.pop(idx)
-                        ConfigManager.save_autostart_entries(entries)
-            else:
-                cmd = tui_input(stdscr, "ADD AUTOSTART", "Shell command (e.g. mzshell &):", "", has_color)
-                if cmd:
-                    entries.append({"command": cmd, "enabled": True})
-                    ConfigManager.save_autostart_entries(entries)
-
-    def tui_keyboard_sub(stdscr, has_color):
-        while True:
-            curr_l, curr_o = ConfigManager.get_keyboard_settings()
-            items = [
-                "Layout Preset : us,th         (US + Thai Kedmanee)",
-                "Layout Preset : us,th(pat)    (US + Thai Pattachote)",
-                "Layout Preset : us            (US English only)",
-                f"Layout Preset : custom        (Current: {curr_l})",
-                "Global Switch : super_space   (Super + Space, All Apps)",
-                "Global Switch : alt_shift     (Alt + Shift, All Apps)",
-                "Global Switch : caps_toggle   (Caps Lock, All Apps)",
-                "Global Switch : ctrl_shift    (Ctrl + Shift, All Apps)",
-                "< Back"
-            ]
-            idx, _ = tui_list_menu(stdscr, "GLOBAL KEYBOARD & LANGUAGE", f"Global across all apps: layout={curr_l}  option={curr_o}", items, has_color)
-            if idx < 0 or idx == len(items) - 1:
-                return
-            new_l, new_o = curr_l, curr_o
-            if idx == 0:
-                new_l = "us,th"
-            elif idx == 1:
-                new_l = "us,th(pat)"
-            elif idx == 2:
-                new_l = "us"
-            elif idx == 3:
-                val = tui_input(stdscr, "CUSTOM LAYOUTS", "Comma-separated XKB layouts:", curr_l, has_color)
-                if val is None or not val:
-                    continue
-                new_l = val
-            elif idx == 4:
-                new_o = "super_space"
-            elif idx == 5:
-                new_o = "grp:alt_shift_toggle"
-            elif idx == 6:
-                new_o = "grp:caps_toggle"
-            elif idx == 7:
-                new_o = "grp:ctrl_shift_toggle"
-            ConfigManager.apply_keyboard_settings(new_l, new_o)
-
-    def tui_backup_sub(stdscr, has_color):
-        while True:
-            backups = ConfigManager.list_backups()
-            items = [
-                "Create Backup Archive Now",
-                f"Restore Latest Backup ({os.path.basename(backups[0]) if backups else 'none'})",
-                "Factory Reset All Configs",
-                "< Back"
-            ]
-            idx, _ = tui_list_menu(stdscr, "BACKUP & RESET", f"Stored in {BACKUP_DIR}", items, has_color)
-            if idx < 0 or idx == len(items) - 1:
-                return
-            if idx == 0:
-                arc = ConfigManager.backup_configs()
-                tui_message(stdscr, "BACKUP CREATED", ["Backup archive saved:", os.path.basename(arc)], has_color)
-            elif idx == 1:
-                if not backups:
-                    tui_message(stdscr, "NO BACKUP", ["No backup archives found."], has_color)
-                elif tui_confirm(stdscr, "RESTORE BACKUP", f"Restore {os.path.basename(backups[0])}?", has_color):
-                    ConfigManager.restore_backup(backups[0])
-                    tui_message(stdscr, "RESTORED", ["Settings restored and reloaded."], has_color)
-            elif idx == 2:
-                if tui_confirm(stdscr, "FACTORY RESET", "Reset all MUZUwm configs to factory defaults?", has_color):
-                    ConfigManager.reset_factory_defaults()
-                    tui_message(stdscr, "RESET COMPLETE", ["All settings reset to defaults."], has_color)
-
-    def _tui_main(stdscr):
-        curses.curs_set(0)
-        stdscr.keypad(True)
-        has_color = init_colors()
-        sel = 0
-        while True:
-            alttab_on = ConfigManager.get_alttab_enabled()
-            ffm_on = ConfigManager.get_focus_follows_mouse()
-            dmenu_on = ConfigManager.get_desktop_menu_enabled()
-            bw = ConfigManager.get_border_width()
-            fc = ConfigManager.get_focus_border_color()
-            uc = ConfigManager.get_unfocus_border_color()
-            ws = ConfigManager.get_workspace_count()
-            masters = ConfigManager.get_master_count()
-            layouts, switch_opt = ConfigManager.get_keyboard_settings()
-            shortcuts = ConfigManager.get_shortcuts()
-            auto_entries = ConfigManager.get_autostart_entries()
-            auto_active = sum(1 for e in auto_entries if e["enabled"])
-            wall_state = "SET" if os.path.exists(WALLPAPER_FILE) else "NONE"
-            backups = ConfigManager.list_backups()
-
-            menu_items = [
-                f"1. Alt+Tab Switcher     : [{'ON ' if alttab_on else 'OFF'}]",
-                f"2. Focus-Follows-Mouse  : [{'ON ' if ffm_on else 'OFF'}]",
-                f"3. Desktop Right-Click  : [{'ON ' if dmenu_on else 'OFF'}]",
-                f"4. Focus Borders        : {bw}px ({fc} / {uc})",
-                f"5. Workspaces & Layout  : {ws} workspaces, master={masters}",
-                f"6. Keyboard & Language  : {layouts} ({switch_opt})",
-                f"7. Keyboard Shortcuts   : {len(shortcuts)} bindings",
-                f"8. Autostart Commands   : {auto_active}/{len(auto_entries)} enabled",
-                f"9. Wallpaper Image      : {wall_state}",
-                f"10. Backup & Reset      : {len(backups)} archives",
-                "U. Update MUZUwm        : GitHub (Stable / unstable)",
-                "R. Reload MUZUwm Config : Apply changes now",
-                "Q. Exit"
-            ]
-
-            draw_backdrop(
-                stdscr,
-                "MUZUwm Settings",
-                "[Up/Down] Move  [Enter/Space] Select/Toggle  [R] Reload  [Q] Quit",
-                has_color
-            )
-            win = make_panel(stdscr, 21, 76, "MUZUwm Settings", has_color)
-            ph, pw = win.getmaxyx()
-            accent_attr = (curses.color_pair(6) | curses.A_BOLD) if has_color else curses.A_BOLD
-            sel_attr = (curses.color_pair(3) | curses.A_BOLD) if has_color else curses.A_REVERSE
-            warn_attr = (curses.color_pair(7) | curses.A_BOLD) if has_color else curses.A_DIM
-
-            safe_addstr(win, 2, 3, f"Config Dir : {CONFIG_DIR}", accent_attr)
-            safe_addstr(win, 3, 2, "-" * (pw - 4))
-            for i, label in enumerate(menu_items):
-                if 4 + i >= ph - 2:
-                    break
-                is_off = (i == 0 and not alttab_on) or (i == 1 and not ffm_on) or (i == 2 and not dmenu_on)
-                attr = sel_attr if i == sel else (warn_attr if is_off else 0)
-                safe_addstr(win, 4 + i, 3, (" " + label).ljust(pw - 6), attr)
-            safe_addstr(win, ph - 2, 3, "Changes apply immediately to MUZUwm via _MUZU_RELOAD_SETTINGS", accent_attr)
-            win.refresh()
-
-            ch = win.getch()
-            if ch in (curses.KEY_UP, ord("k")):
-                sel = (sel - 1) % len(menu_items)
-            elif ch in (curses.KEY_DOWN, ord("j")):
-                sel = (sel + 1) % len(menu_items)
-            elif ch in (ord("q"), ord("Q"), 27):
-                break
-            elif ch in (ord("r"), ord("R")):
-                ConfigManager.reload_muzuwm_settings()
-                ConfigManager.reload_muzuwm_wallpaper()
-                tui_message(stdscr, "RELOAD", ["Sent _MUZU_RELOAD_SETTINGS to MUZUwm."], has_color)
-            elif ord("1") <= ch <= ord("9"):
-                sel = ch - ord("1")
-                ch = 10
-
-            if ch in (10, 13, ord(" ")):
-                if sel == 0:
-                    ConfigManager.set_alttab_enabled(not alttab_on)
-                elif sel == 1:
-                    ConfigManager.set_wm_behavior_settings(not ffm_on, dmenu_on, bw, fc, uc)
-                elif sel == 2:
-                    ConfigManager.set_wm_behavior_settings(ffm_on, not dmenu_on, bw, fc, uc)
-                elif ch == ord(" "):
-                    continue
-                elif sel == 3:
-                    tui_borders_sub(stdscr, has_color)
-                elif sel == 4:
-                    tui_workspace_layout_sub(stdscr, has_color)
-                elif sel == 5:
-                    tui_keyboard_sub(stdscr, has_color)
-                elif sel == 6:
-                    tui_shortcuts_sub(stdscr, has_color)
-                elif sel == 7:
-                    tui_autostart_sub(stdscr, has_color)
-                elif sel == 8:
-                    path = tui_input(stdscr, "WALLPAPER", "Path to wallpaper image (.png/.jpg):", "", has_color)
-                    if path:
-                        expanded = os.path.expanduser(path)
-                        if os.path.isfile(expanded):
-                            ConfigManager.set_wallpaper_image(expanded)
-                            tui_message(stdscr, "WALLPAPER UPDATED", ["Copied and applied:", expanded], has_color)
-                        else:
-                            tui_message(stdscr, "FILE NOT FOUND", ["Image file does not exist:", expanded], has_color)
-                elif sel == 9:
-                    tui_backup_sub(stdscr, has_color)
-                elif sel == 10:
-                    curses.endwin()
-                    local_up = os.path.join(os.path.dirname(os.path.abspath(__file__)), "muzuwm_updater.py")
-                    try:
-                        if os.path.exists(local_up):
-                            subprocess.run([sys.executable, local_up])
-                        else:
-                            subprocess.run(["muzuwm-updater"])
-                    except Exception as exc:
-                        print(f"Updater error: {exc}")
-                        input("Press Enter...")
-                    stdscr.refresh()
-                elif sel == 11:
-                    ConfigManager.reload_muzuwm_settings()
-                    ConfigManager.reload_muzuwm_wallpaper()
-                    tui_message(stdscr, "RELOAD", ["Sent _MUZU_RELOAD_SETTINGS to MUZUwm."], has_color)
-                elif sel == 12:
-                    break
-
-    curses.wrapper(_tui_main)
+            x11.XCloseDisplay(dpy)
 
 
-# ==============================================================================
-# Optional Dark GTK 3 GUI (--gui only)
-# ==============================================================================
+# Tree categories matching the REAPER-style preferences layout.
+# Tuples: (page_id, label, search_keywords, parent_id_or_None)
+TREE_NODES = [
+    ("general_group", "General", "general session polkit shell autostart compositor keyboard workspace", None),
+    ("session", "Session", "session compositor picom polkit fluid desktop shell xdg autostart dex", "general_group"),
+    ("keyboard", "Keyboard", "keyboard layout xkb us th switch super space", "general_group"),
+    ("workspaces", "Workspaces", "workspace count alttab desktop menu right click", "general_group"),
+    ("wm_group", "Window Manager", "window manager behavior tiling rules bsp float", None),
+    ("wm_behavior", "Behavior", "new window behavior float tile focus follows mouse minimum size", "wm_group"),
+    ("wm_tiling", "Tiling", "tiling bsp super f1 ctrl shift arrow drag preview", "wm_group"),
+    ("wm_rules", "Window Rules", "rules conf class instance title sticky above below border center", "wm_group"),
+    ("appearance_group", "Appearance", "appearance border color width wallpaper background theme gtk", None),
+    ("borders", "Borders", "border width focus unfocus hex color", "appearance_group"),
+    ("wallpaper", "Wallpaper", "wallpaper background image feh xwallpaper png jpg", "appearance_group"),
+    ("shortcuts_group", "Shortcuts", "shortcuts keybindings hotkeys", None),
+    ("shortcuts", "Keybindings", "shortcuts conf super ctrl alt shift exec monitor", "shortcuts_group"),
+    ("backup_group", "Backup", "backup restore archive tar gz export import", None),
+    ("backup", "Backup & Restore", "backup restore export import settings rules wallpaper", "backup_group"),
+]
 
-def run_gtk_gui():
+CATEGORY_ALIASES = {
+    "general": "session",
+    "session": "session",
+    "keyboard": "keyboard",
+    "workspaces": "workspaces",
+    "window manager": "wm_behavior",
+    "window-manager": "wm_behavior",
+    "wm": "wm_behavior",
+    "behavior": "wm_behavior",
+    "tiling": "wm_tiling",
+    "rules": "wm_rules",
+    "window rules": "wm_rules",
+    "appearance": "borders",
+    "borders": "borders",
+    "wallpaper": "wallpaper",
+    "shortcuts": "shortcuts",
+    "keybindings": "shortcuts",
+    "backup": "backup",
+}
+
+DEFAULT_GROUP_PAGE = {
+    "general_group": "session",
+    "wm_group": "wm_behavior",
+    "appearance_group": "borders",
+    "shortcuts_group": "shortcuts",
+    "backup_group": "backup",
+}
+
+
+def resolve_initial_page(category_arg):
+    if not category_arg:
+        return "wm_behavior"
+    key = category_arg.strip().lower()
+    return CATEGORY_ALIASES.get(key, "wm_behavior")
+
+
+def build_and_run_gui(initial_category=None):
     import gi
     gi.require_version("Gtk", "3.0")
-    from gi.repository import Gtk, Gdk
+    gi.require_version("GdkPixbuf", "2.0")
+    from gi.repository import GdkPixbuf, Gtk
 
-    css = Gtk.CssProvider()
-    css.load_from_data(b"""
-        window, scrolledwindow, viewport, box, stack, stacksidebar, list, row {
-            background-color: #000000;
-            color: #e5e7eb;
-        }
-        entry, spinbutton, button {
-            background-color: #111111;
-            color: #f3f4f6;
-            border: 1px solid #333333;
-        }
-    """)
-    Gtk.StyleContext.add_provider_for_screen(
-        Gdk.Screen.get_default(), css, Gtk.STYLE_PROVIDER_PRIORITY_APPLICATION
-    )
-
-    class MuzuSettingsWindow(Gtk.Window):
-        def __init__(self):
+    class SettingsWindow(Gtk.Window):
+        def __init__(self, start_page):
             super().__init__(title="MUZUwm Settings")
-            self.set_default_size(760, 520)
+            self.set_default_size(780, 520)
+            self.set_border_width(8)
             self.set_position(Gtk.WindowPosition.CENTER)
+
             ConfigManager.ensure_dirs()
+            self.settings = ConfigManager.load_settings()
+            self.dirty = False
+            self.pending_wallpaper_src = None
+            self.pending_wallpaper_clear = False
+            self.widgets = {}
+            self.iter_by_id = {}
+            self.page_id_by_iter = {}
 
-            box = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=14)
-            box.set_margin_start(20)
-            box.set_margin_end(20)
-            box.set_margin_top(20)
-            box.set_margin_bottom(20)
-            self.add(box)
+            root_vbox = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=8)
+            self.add(root_vbox)
 
-            grid = Gtk.Grid(row_spacing=10, column_spacing=16)
-            box.pack_start(grid, False, False, 0)
+            # Main split: collapsible category tree (left) + framed panel (right)
+            paned = Gtk.Paned(orientation=Gtk.Orientation.HORIZONTAL)
+            paned.set_position(210)
+            root_vbox.pack_start(paned, True, True, 0)
 
-            self.alttab_sw = Gtk.Switch()
-            self.alttab_sw.set_active(ConfigManager.get_alttab_enabled())
-            grid.attach(Gtk.Label(label="Alt+Tab Switcher:", xalign=0), 0, 0, 1, 1)
-            grid.attach(self.alttab_sw, 1, 0, 1, 1)
+            tree_scroll = Gtk.ScrolledWindow()
+            tree_scroll.set_policy(Gtk.PolicyType.NEVER, Gtk.PolicyType.AUTOMATIC)
+            tree_scroll.set_shadow_type(Gtk.ShadowType.IN)
+            paned.pack1(tree_scroll, False, False)
 
-            self.ffm_sw = Gtk.Switch()
-            self.ffm_sw.set_active(ConfigManager.get_focus_follows_mouse())
-            grid.attach(Gtk.Label(label="Focus-Follows-Mouse:", xalign=0), 0, 1, 1, 1)
-            grid.attach(self.ffm_sw, 1, 1, 1, 1)
+            self.store = Gtk.TreeStore(str, str, str)  # id, label, keywords
+            for node_id, label, keywords, parent_id in TREE_NODES:
+                parent_iter = self.iter_by_id.get(parent_id) if parent_id else None
+                it = self.store.append(parent_iter, [node_id, label, keywords])
+                self.iter_by_id[node_id] = it
 
-            self.dmenu_sw = Gtk.Switch()
-            self.dmenu_sw.set_active(ConfigManager.get_desktop_menu_enabled())
-            grid.attach(Gtk.Label(label="Desktop Right-Click Menu:", xalign=0), 0, 2, 1, 1)
-            grid.attach(self.dmenu_sw, 1, 2, 1, 1)
+            self.tree = Gtk.TreeView(model=self.store)
+            self.tree.set_headers_visible(False)
+            self.tree.set_enable_search(False)
+            renderer = Gtk.CellRendererText()
+            col = Gtk.TreeViewColumn("Category", renderer, text=1)
+            self.tree.append_column(col)
+            self.tree.expand_all()
+            self.tree_sel = self.tree.get_selection()
+            self.tree_sel.set_mode(Gtk.SelectionMode.SINGLE)
+            self.tree_sel.connect("changed", self._on_tree_selection_changed)
+            tree_scroll.add(self.tree)
 
-            self.ws_spin = Gtk.SpinButton.new_with_range(1, 10, 1)
-            self.ws_spin.set_value(ConfigManager.get_workspace_count())
-            grid.attach(Gtk.Label(label="Workspaces (1-10):", xalign=0), 0, 3, 1, 1)
-            grid.attach(self.ws_spin, 1, 3, 1, 1)
+            self.stack = Gtk.Stack()
+            self.stack.set_transition_type(Gtk.StackTransitionType.NONE)
+            paned.pack2(self.stack, True, True)
 
-            self.mc_spin = Gtk.SpinButton.new_with_range(1, 8, 1)
-            self.mc_spin.set_value(ConfigManager.get_master_count())
-            grid.attach(Gtk.Label(label="Master Count (1-8):", xalign=0), 0, 4, 1, 1)
-            grid.attach(self.mc_spin, 1, 4, 1, 1)
+            self._build_pages()
 
-            self.bw_spin = Gtk.SpinButton.new_with_range(0, 16, 1)
-            self.bw_spin.set_value(ConfigManager.get_border_width())
-            grid.attach(Gtk.Label(label="Border Width (0-16 px):", xalign=0), 0, 5, 1, 1)
-            grid.attach(self.bw_spin, 1, 5, 1, 1)
+            # Bottom bar: Find (bottom-left) + OK / Cancel / Apply (bottom-right)
+            bottom_hbox = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL, spacing=6)
+            root_vbox.pack_start(bottom_hbox, False, False, 0)
 
-            self.fc_entry = Gtk.Entry()
-            self.fc_entry.set_text(ConfigManager.get_focus_border_color())
-            grid.attach(Gtk.Label(label="Focus Border Color:", xalign=0), 0, 6, 1, 1)
-            grid.attach(self.fc_entry, 1, 6, 1, 1)
+            self.search_entry = Gtk.Entry()
+            self.search_entry.set_placeholder_text("")
+            self.search_entry.set_size_request(150, -1)
+            self.search_entry.connect("activate", self._on_find_clicked)
+            bottom_hbox.pack_start(self.search_entry, False, False, 0)
 
-            self.uc_entry = Gtk.Entry()
-            self.uc_entry.set_text(ConfigManager.get_unfocus_border_color())
-            grid.attach(Gtk.Label(label="Unfocus Border Color:", xalign=0), 0, 7, 1, 1)
-            grid.attach(self.uc_entry, 1, 7, 1, 1)
+            find_btn = Gtk.Button(label="Find")
+            find_btn.set_size_request(68, -1)
+            find_btn.connect("clicked", self._on_find_clicked)
+            bottom_hbox.pack_start(find_btn, False, False, 0)
 
-            save_btn = Gtk.Button(label="Save & Reload")
-            def on_save(b):
-                ConfigManager.set_key(SETTINGS_FILE, "enable_alttab", "1" if self.alttab_sw.get_active() else "0")
-                ConfigManager.set_key(SETTINGS_FILE, "workspace_count", str(self.ws_spin.get_value_as_int()))
-                ConfigManager.set_key(SETTINGS_FILE, "master_count", str(self.mc_spin.get_value_as_int()))
-                ConfigManager.set_wm_behavior_settings(
-                    self.ffm_sw.get_active(),
-                    self.dmenu_sw.get_active(),
-                    self.bw_spin.get_value_as_int(),
-                    self.fc_entry.get_text(),
-                    self.uc_entry.get_text()
-                )
-            save_btn.connect("clicked", on_save)
-            box.pack_start(save_btn, False, False, 0)
+            self.status_label = Gtk.Label(label="")
+            self.status_label.set_halign(Gtk.Align.START)
+            self.status_label.set_ellipsize(3)  # Pango.EllipsizeMode.END
+            bottom_hbox.pack_start(self.status_label, True, True, 8)
 
-    win = MuzuSettingsWindow()
+            self.ok_btn = Gtk.Button(label="OK")
+            self.ok_btn.set_size_request(76, -1)
+            self.ok_btn.connect("clicked", self._on_ok_clicked)
+
+            # Pack right-side buttons in exact visual order: OK | Cancel | Apply
+            self.apply_btn = Gtk.Button(label="Apply")
+            self.apply_btn.set_size_request(76, -1)
+            self.apply_btn.set_sensitive(False)
+            self.apply_btn.connect("clicked", self._on_apply_clicked)
+
+            cancel_btn = Gtk.Button(label="Cancel")
+            cancel_btn.set_size_request(76, -1)
+            cancel_btn.connect("clicked", lambda _w: self.destroy())
+
+            bottom_hbox.pack_end(self.apply_btn, False, False, 0)
+            bottom_hbox.pack_end(cancel_btn, False, False, 0)
+            bottom_hbox.pack_end(self.ok_btn, False, False, 0)
+
+            self._select_page(start_page)
+            self._set_dirty(False)
+
+        def _make_page_frame(self, title):
+            frame = Gtk.Frame(label=f" {title} ")
+            frame.set_shadow_type(Gtk.ShadowType.ETCHED_IN)
+            vbox = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=10)
+            vbox.set_border_width(14)
+            frame.add(vbox)
+            return frame, vbox
+
+        def _make_grid(self):
+            grid = Gtk.Grid()
+            grid.set_row_spacing(8)
+            grid.set_column_spacing(12)
+            return grid
+
+        def _add_label(self, grid, row, text):
+            lbl = Gtk.Label(label=text)
+            lbl.set_halign(Gtk.Align.START)
+            grid.attach(lbl, 0, row, 1, 1)
+            return lbl
+
+        def _mark_dirty(self, *_args):
+            self._set_dirty(True)
+
+        def _set_dirty(self, value):
+            self.dirty = bool(value)
+            if hasattr(self, "apply_btn"):
+                self.apply_btn.set_sensitive(self.dirty)
+
+        def _add_combo(self, grid, row, key, label, options):
+            self._add_label(grid, row, label)
+            combo = Gtk.ComboBoxText()
+            for opt_id, opt_label in options:
+                combo.append(opt_id, opt_label)
+            cur = self.settings.get(key, options[0][0])
+            if not combo.set_active_id(cur):
+                combo.set_active(0)
+            combo.connect("changed", self._mark_dirty)
+            grid.attach(combo, 1, row, 1, 1)
+            self.widgets[key] = ("combo", combo)
+            return combo
+
+        def _add_entry(self, grid, row, key, label, width_chars=24):
+            self._add_label(grid, row, label)
+            entry = Gtk.Entry()
+            entry.set_text(self.settings.get(key, ""))
+            entry.set_width_chars(width_chars)
+            entry.connect("changed", self._mark_dirty)
+            grid.attach(entry, 1, row, 1, 1)
+            self.widgets[key] = ("entry", entry)
+            return entry
+
+        def _add_spin(self, grid, row, key, label, min_val, max_val, step=1):
+            self._add_label(grid, row, label)
+            adj = Gtk.Adjustment(value=int(self._safe_int(self.settings.get(key), min_val)),
+                                 lower=min_val, upper=max_val, step_increment=step, page_increment=step * 4)
+            spin = Gtk.SpinButton(adjustment=adj, climb_rate=1, digits=0)
+            spin.set_numeric(True)
+            spin.connect("value-changed", self._mark_dirty)
+            grid.attach(spin, 1, row, 1, 1)
+            self.widgets[key] = ("spin", spin)
+            return spin
+
+        def _add_check(self, box, key, label):
+            chk = Gtk.CheckButton(label=label)
+            chk.set_active(self.settings.get(key, "0") == "1")
+            chk.connect("toggled", self._mark_dirty)
+            box.pack_start(chk, False, False, 0)
+            self.widgets[key] = ("check", chk)
+            return chk
+
+        @staticmethod
+        def _safe_int(val, fallback):
+            try:
+                return int(val)
+            except (TypeError, ValueError):
+                return fallback
+
+        def _build_pages(self):
+            # 1. Session
+            frame, vbox = self._make_page_frame("Session settings")
+            grid = self._make_grid()
+            self._add_combo(grid, 0, "desktop_shell", "Desktop shell:", [
+                ("auto", "Auto (fluid-session / fluid-bar)"),
+                ("fluid-session", "fluid-session"),
+                ("fluid-bar", "fluid-bar"),
+                ("none", "None (pure WM)"),
+            ])
+            vbox.pack_start(grid, False, False, 0)
+            self._add_check(vbox, "enable_compositor", "Enable compositor (picom)")
+            self._add_check(vbox, "enable_polkit", "Enable polkit authentication agent")
+            self._add_check(vbox, "enable_xdg_autostart", "Enable XDG autostart (~/.config/autostart via dex)")
+            note = Gtk.Label(
+                label="Tip: File Chooser portals use xdg-desktop-portal-gtk via D-Bus activation.\n"
+                      "Static GTK themes live in ~/.config/gtk-3.0/settings.ini and gtk-4.0/settings.ini."
+            )
+            note.set_halign(Gtk.Align.START)
+            note.set_line_wrap(True)
+            vbox.pack_end(note, False, False, 0)
+            self.stack.add_named(frame, "session")
+
+            # 2. Keyboard
+            frame, vbox = self._make_page_frame("Keyboard settings")
+            grid = self._make_grid()
+            self._add_entry(grid, 0, "keyboard_layouts", "Keyboard layouts:", 20)
+            self._add_combo(grid, 1, "layout_switch_option", "Layout switch key:", [
+                ("super_space", "Super+Space"),
+                ("alt_shift", "Alt+Shift"),
+                ("ctrl_shift", "Ctrl+Shift"),
+                ("caps_toggle", "Caps Lock"),
+                ("none", "None"),
+            ])
+            vbox.pack_start(grid, False, False, 0)
+            self.stack.add_named(frame, "keyboard")
+
+            # 3. Workspaces
+            frame, vbox = self._make_page_frame("Workspace settings")
+            grid = self._make_grid()
+            self._add_spin(grid, 0, "workspace_count", "Workspace count:", 1, 10)
+            vbox.pack_start(grid, False, False, 0)
+            self._add_check(vbox, "enable_alttab", "Enable Alt+Tab window switcher")
+            self._add_check(vbox, "enable_desktop_menu", "Enable right-click desktop menu")
+            self.stack.add_named(frame, "workspaces")
+
+            # 4. Window Manager Behavior
+            frame, vbox = self._make_page_frame("Window Manager behavior")
+            grid = self._make_grid()
+            self._add_combo(grid, 0, "new_window_behavior", "New window behavior:", [
+                ("float", "Float (BSP-guided, unlocked)"),
+                ("tile", "Tile (BSP tree)"),
+            ])
+            self._add_spin(grid, 1, "min_window_width", "Default min width (px):", 32, 1024, 10)
+            self._add_spin(grid, 2, "min_window_height", "Default min height (px):", 32, 1024, 10)
+            vbox.pack_start(grid, False, False, 0)
+            spacer = Gtk.Box()
+            vbox.pack_start(spacer, True, True, 0)
+            self._add_check(vbox, "focus_follows_mouse", "Focus follows mouse pointer")
+            self.stack.add_named(frame, "wm_behavior")
+
+            # 5. Tiling Mode Info
+            frame, vbox = self._make_page_frame("BSP Tiling & Drag Controls")
+            info = Gtk.Label(
+                label="MUZUwm uses a binary space partitioning (BSP) tree per workspace:\n\n"
+                      "• Super+F1: Toggle keyboard-driven tiling mode on/off\n"
+                      "  (exiting keeps every window at its exact current position and size)\n"
+                      "• Ctrl+Left / Ctrl+Right: Snap window in tiling mode\n"
+                      "• Ctrl+Shift+Arrows: Move window freely in 4 directions\n"
+                      "• Super+Drag: Live edge snap preview (left / right / maximize)\n"
+                      "• Super+Shift+Drag: Fine snap preview (halves + 4 corner quarters)\n"
+                      "• Super+Alt+Left / Right: Focus previous / next monitor\n"
+                      "• Super+Alt+Shift+Left / Right: Move window to previous / next monitor"
+            )
+            info.set_halign(Gtk.Align.START)
+            info.set_valign(Gtk.Align.START)
+            info.set_line_wrap(True)
+            vbox.pack_start(info, False, False, 0)
+            self.stack.add_named(frame, "wm_tiling")
+
+            # 6. Window Rules
+            frame, vbox = self._make_page_frame("Window Rules (rules.conf)")
+            lbl = Gtk.Label(label="Format: match_type:match_value = key1=val1, key2=val2")
+            lbl.set_halign(Gtk.Align.START)
+            vbox.pack_start(lbl, False, False, 0)
+            scroll = Gtk.ScrolledWindow()
+            scroll.set_shadow_type(Gtk.ShadowType.IN)
+            self.rules_view = Gtk.TextView()
+            self.rules_view.set_monospace(True)
+            self.rules_buf = self.rules_view.get_buffer()
+            self.rules_buf.set_text(ConfigManager.read_text_file(RULES_FILE, DEFAULT_RULES_TEMPLATE))
+            self.rules_buf.connect("changed", self._mark_dirty)
+            scroll.add(self.rules_view)
+            vbox.pack_start(scroll, True, True, 0)
+            self.stack.add_named(frame, "wm_rules")
+
+            # 7. Borders
+            frame, vbox = self._make_page_frame("Border settings")
+            grid = self._make_grid()
+            self._add_spin(grid, 0, "border_width", "Border width (px):", 0, 16)
+            self._add_entry(grid, 1, "focus_border_color", "Focused border (#RRGGBB):", 12)
+            self._add_entry(grid, 2, "unfocus_border_color", "Unfocused border (#RRGGBB):", 12)
+            vbox.pack_start(grid, False, False, 0)
+            self.stack.add_named(frame, "borders")
+
+            # 8. Wallpaper
+            frame, vbox = self._make_page_frame("Wallpaper settings")
+            self.wp_preview = Gtk.Image()
+            self.wp_preview.set_size_request(360, 210)
+            preview_frame = Gtk.Frame()
+            preview_frame.set_shadow_type(Gtk.ShadowType.IN)
+            preview_frame.add(self.wp_preview)
+            vbox.pack_start(preview_frame, True, True, 0)
+
+            self.wp_path_label = Gtk.Label(label="")
+            self.wp_path_label.set_halign(Gtk.Align.START)
+            self.wp_path_label.set_ellipsize(3)
+            vbox.pack_start(self.wp_path_label, False, False, 0)
+
+            btn_row = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL, spacing=8)
+            choose_btn = Gtk.Button(label="Choose Image...")
+            choose_btn.connect("clicked", self._on_choose_wallpaper)
+            clear_btn = Gtk.Button(label="Clear Wallpaper")
+            clear_btn.connect("clicked", self._on_clear_wallpaper)
+            btn_row.pack_start(choose_btn, False, False, 0)
+            btn_row.pack_start(clear_btn, False, False, 0)
+            vbox.pack_start(btn_row, False, False, 0)
+            self._refresh_wallpaper_preview(WALLPAPER_FILE)
+            self.stack.add_named(frame, "wallpaper")
+
+            # 9. Shortcuts
+            frame, vbox = self._make_page_frame("Keyboard Shortcuts (shortcuts.conf)")
+            lbl = Gtk.Label(label="Format: MODS+KEY = ACTION (e.g. Super+F1 = toggle_tiling_mode)")
+            lbl.set_halign(Gtk.Align.START)
+            vbox.pack_start(lbl, False, False, 0)
+            scroll = Gtk.ScrolledWindow()
+            scroll.set_shadow_type(Gtk.ShadowType.IN)
+            self.shortcuts_view = Gtk.TextView()
+            self.shortcuts_view.set_monospace(True)
+            self.shortcuts_buf = self.shortcuts_view.get_buffer()
+            self.shortcuts_buf.set_text(
+                ConfigManager.read_text_file(SHORTCUTS_FILE, "\n".join(DEFAULT_SHORTCUT_LINES) + "\n")
+            )
+            self.shortcuts_buf.connect("changed", self._mark_dirty)
+            scroll.add(self.shortcuts_view)
+            vbox.pack_start(scroll, True, True, 0)
+            self.stack.add_named(frame, "shortcuts")
+
+            # 10. Backup & Restore
+            frame, vbox = self._make_page_frame("Backup & Restore")
+            info = Gtk.Label(
+                label="Backups archive settings.conf, shortcuts.conf, rules.conf, and wallpaper.png\n"
+                      f"into {BACKUP_DIR}"
+            )
+            info.set_halign(Gtk.Align.START)
+            info.set_line_wrap(True)
+            vbox.pack_start(info, False, False, 0)
+
+            b_row = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL, spacing=8)
+            exp_btn = Gtk.Button(label="Create Backup...")
+            exp_btn.connect("clicked", self._on_create_backup)
+            imp_btn = Gtk.Button(label="Restore Backup...")
+            imp_btn.connect("clicked", self._on_restore_backup)
+            b_row.pack_start(exp_btn, False, False, 0)
+            b_row.pack_start(imp_btn, False, False, 0)
+            vbox.pack_start(b_row, False, False, 0)
+            self.stack.add_named(frame, "backup")
+
+        def _refresh_wallpaper_preview(self, path):
+            if path and os.path.isfile(path):
+                try:
+                    pix = GdkPixbuf.Pixbuf.new_from_file_at_scale(path, 380, 220, True)
+                    self.wp_preview.set_from_pixbuf(pix)
+                    self.wp_path_label.set_text(f"Active: {path}")
+                    return
+                except Exception:
+                    pass
+            self.wp_preview.clear()
+            self.wp_path_label.set_text("No wallpaper image set (solid #1e1e2e)")
+
+        def _on_choose_wallpaper(self, _btn):
+            dlg = Gtk.FileChooserDialog(
+                title="Select Wallpaper Image",
+                parent=self,
+                action=Gtk.FileChooserAction.OPEN,
+            )
+            dlg.add_buttons(
+                Gtk.STOCK_CANCEL, Gtk.ResponseType.CANCEL,
+                Gtk.STOCK_OPEN, Gtk.ResponseType.OK,
+            )
+            flt = Gtk.FileFilter()
+            flt.set_name("Images (PNG, JPG, WebP)")
+            for pat in ("*.png", "*.jpg", "*.jpeg", "*.webp", "*.PNG", "*.JPG", "*.JPEG"):
+                flt.add_pattern(pat)
+            dlg.add_filter(flt)
+            if dlg.run() == Gtk.ResponseType.OK:
+                self.pending_wallpaper_src = dlg.get_filename()
+                self.pending_wallpaper_clear = False
+                self._refresh_wallpaper_preview(self.pending_wallpaper_src)
+                self._set_dirty(True)
+            dlg.destroy()
+
+        def _on_clear_wallpaper(self, _btn):
+            self.pending_wallpaper_src = None
+            self.pending_wallpaper_clear = True
+            self._refresh_wallpaper_preview(None)
+            self._set_dirty(True)
+
+        def _on_create_backup(self, _btn):
+            try:
+                out = ConfigManager.create_backup()
+                self.status_label.set_text(f"Backup saved: {os.path.basename(out)}")
+            except Exception as exc:
+                self._show_error(str(exc))
+
+        def _on_restore_backup(self, _btn):
+            dlg = Gtk.FileChooserDialog(
+                title="Select Backup Archive",
+                parent=self,
+                action=Gtk.FileChooserAction.OPEN,
+            )
+            dlg.add_buttons(
+                Gtk.STOCK_CANCEL, Gtk.ResponseType.CANCEL,
+                Gtk.STOCK_OPEN, Gtk.ResponseType.OK,
+            )
+            dlg.set_current_folder(BACKUP_DIR)
+            if dlg.run() == Gtk.ResponseType.OK:
+                try:
+                    restored = ConfigManager.restore_backup(dlg.get_filename())
+                    self.status_label.set_text(f"Restored {len(restored)} file(s)")
+                    self._reload_widgets_from_disk()
+                except Exception as exc:
+                    self._show_error(str(exc))
+            dlg.destroy()
+
+        def _reload_widgets_from_disk(self):
+            self.settings = ConfigManager.load_settings()
+            for key, (kind, widget) in self.widgets.items():
+                val = self.settings.get(key, DEFAULT_SETTINGS.get(key, ""))
+                if kind == "combo":
+                    widget.set_active_id(val)
+                elif kind == "entry":
+                    widget.set_text(val)
+                elif kind == "spin":
+                    widget.set_value(self._safe_int(val, 0))
+                elif kind == "check":
+                    widget.set_active(val == "1")
+            self.rules_buf.set_text(ConfigManager.read_text_file(RULES_FILE, DEFAULT_RULES_TEMPLATE))
+            self.shortcuts_buf.set_text(
+                ConfigManager.read_text_file(SHORTCUTS_FILE, "\n".join(DEFAULT_SHORTCUT_LINES) + "\n")
+            )
+            self._refresh_wallpaper_preview(WALLPAPER_FILE)
+            self.pending_wallpaper_src = None
+            self.pending_wallpaper_clear = False
+            self._set_dirty(False)
+
+        def _select_page(self, page_id):
+            target = DEFAULT_GROUP_PAGE.get(page_id, page_id)
+            it = self.iter_by_id.get(target)
+            if it is not None:
+                path = self.store.get_path(it)
+                self.tree.expand_to_path(path)
+                self.tree_sel.select_iter(it)
+            if self.stack.get_child_by_name(target) is not None:
+                self.stack.set_visible_child_name(target)
+
+        def _on_tree_selection_changed(self, sel):
+            model, it = sel.get_selected()
+            if not it:
+                return
+            node_id = model.get_value(it, 0)
+            target = DEFAULT_GROUP_PAGE.get(node_id, node_id)
+            if self.stack.get_child_by_name(target) is not None:
+                self.stack.set_visible_child_name(target)
+
+        def _on_find_clicked(self, _widget):
+            query = self.search_entry.get_text().strip().lower()
+            if not query:
+                return
+            for node_id, label, keywords, _parent in TREE_NODES:
+                if node_id in DEFAULT_GROUP_PAGE:
+                    continue
+                if query in label.lower() or query in keywords.lower():
+                    self._select_page(node_id)
+                    self.status_label.set_text(f"Found: {label}")
+                    return
+            self.status_label.set_text(f"No match for '{query}'")
+
+        def _collect_settings(self):
+            updates = {}
+            for key, (kind, widget) in self.widgets.items():
+                if kind == "combo":
+                    updates[key] = widget.get_active_id() or ""
+                elif kind == "entry":
+                    updates[key] = widget.get_text().strip()
+                elif kind == "spin":
+                    updates[key] = str(int(widget.get_value()))
+                elif kind == "check":
+                    updates[key] = "1" if widget.get_active() else "0"
+
+            updates["focus_border_color"] = ConfigManager.validate_hex_color(updates["focus_border_color"])
+            updates["unfocus_border_color"] = ConfigManager.validate_hex_color(updates["unfocus_border_color"])
+            updates["keyboard_layouts"] = ConfigManager.validate_xkb_token(updates["keyboard_layouts"])
+            return updates
+
+        def _apply_changes(self):
+            try:
+                updates = self._collect_settings()
+                ConfigManager.save_settings(updates)
+                rules_start, rules_end = self.rules_buf.get_bounds()
+                ConfigManager.write_text_file(RULES_FILE, self.rules_buf.get_text(rules_start, rules_end, True))
+                sc_start, sc_end = self.shortcuts_buf.get_bounds()
+                ConfigManager.write_text_file(SHORTCUTS_FILE, self.shortcuts_buf.get_text(sc_start, sc_end, True))
+                if self.pending_wallpaper_clear:
+                    ConfigManager.clear_wallpaper()
+                    self.pending_wallpaper_clear = False
+                elif self.pending_wallpaper_src:
+                    ConfigManager.set_wallpaper(self.pending_wallpaper_src)
+                    self.pending_wallpaper_src = None
+                    self._refresh_wallpaper_preview(WALLPAPER_FILE)
+                reloaded = ConfigManager.trigger_wm_reload()
+                self.settings = ConfigManager.load_settings()
+                self._set_dirty(False)
+                self.status_label.set_text("Applied" + (" & reloaded WM" if reloaded else ""))
+                return True
+            except Exception as exc:
+                self._show_error(str(exc))
+                return False
+
+        def _on_apply_clicked(self, _btn):
+            self._apply_changes()
+
+        def _on_ok_clicked(self, _btn):
+            if not self.dirty or self._apply_changes():
+                self.destroy()
+
+        def _show_error(self, message):
+            dlg = Gtk.MessageDialog(
+                transient_for=self,
+                flags=0,
+                message_type=Gtk.MessageType.ERROR,
+                buttons=Gtk.ButtonsType.OK,
+                text="Invalid Setting",
+            )
+            dlg.format_secondary_text(message)
+            dlg.run()
+            dlg.destroy()
+
+    win = SettingsWindow(resolve_initial_page(initial_category))
     win.connect("destroy", Gtk.main_quit)
     win.show_all()
     Gtk.main()
 
 
-def main():
-    if "--cli" in sys.argv or "--plain" in sys.argv:
-        run_cli_menu()
-        return
+def main(argv=None):
+    parser = argparse.ArgumentParser(description="MUZUwm GUI Settings Manager")
+    parser.add_argument("--category", default=None,
+                        help="Open directly on a category (e.g. 'Window Manager', 'wallpaper', 'session')")
+    parser.add_argument("--list-categories", action="store_true",
+                        help="Print supported category IDs (for Fluid LDE setting-manager integration)")
+    args = parser.parse_args(argv)
 
-    if "--gui" in sys.argv:
-        display = os.environ.get("DISPLAY")
-        if display:
-            try:
-                import gi
-                gi.require_version("Gtk", "3.0")
-                from gi.repository import Gtk
-                if Gtk.init_check()[0]:
-                    run_gtk_gui()
-                    return
-            except Exception:
-                pass
+    if args.list_categories:
+        for node_id, label, _kw, parent in TREE_NODES:
+            if parent is not None:
+                print(f"{node_id}\t{label}")
+        return 0
 
-    if sys.stdin.isatty() and sys.stdout.isatty():
-        try:
-            run_tui_menu()
-            return
-        except Exception:
-            pass
+    if not os.environ.get("DISPLAY"):
+        sys.stderr.write("muzuwm-settings: DISPLAY is not set (GTK3 GUI requires an X11 display).\n")
+        return 1
 
-    run_cli_menu()
+    build_and_run_gui(initial_category=args.category)
+    return 0
 
 
 if __name__ == "__main__":
-    main()
+    raise SystemExit(main())

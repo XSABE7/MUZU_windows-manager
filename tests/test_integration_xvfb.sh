@@ -1371,13 +1371,12 @@ int main(void) {
     usleep(40000);
     send_cm(dpy, root, f1, a_mr, 300, 200, 8 /* _NET_WM_MOVERESIZE_MOVE */);
     usleep(60000);
-    /* Plain warp without Shift in float mode must NOT show snap preview */
+    /* Plain Super+Drag in float mode MUST still show snap preview */
     XWarpPointer(dpy, None, root, 0, 0, 0, 0, 5, 360);
     XSync(dpy, False);
-    usleep(80000);
-    assert(has_snap_preview_visible(dpy, root) == 0);
+    WAIT_UNTIL(has_snap_preview_visible(dpy, root) == 1);
     send_cm(dpy, root, f1, a_mr, 0, 0, 11 /* _NET_WM_MOVERESIZE_CANCEL */);
-    usleep(60000);
+    WAIT_UNTIL(has_snap_preview_visible(dpy, root) == 0);
 
     /* In tiling mode, dragging f1 with plain Super (no Shift) MUST show snap preview at screen edge */
     send_key_on_root(dpy, root, Mod4Mask, XK_F1, 20500UL);

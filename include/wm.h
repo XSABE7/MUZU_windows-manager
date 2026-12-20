@@ -34,7 +34,12 @@ typedef enum {
     SNAP_NONE = 0,
     SNAP_LEFT,
     SNAP_RIGHT,
-    SNAP_TOP
+    SNAP_TOP,
+    SNAP_BOTTOM,
+    SNAP_TOP_LEFT,
+    SNAP_TOP_RIGHT,
+    SNAP_BOTTOM_LEFT,
+    SNAP_BOTTOM_RIGHT
 } SnapState;
 
 typedef struct Client {

@@ -715,18 +715,23 @@ static void handle_motion_notify(WmState *st, XEvent *ev) {
                 wm_send_synthetic_configure_notify(st, st->drag.client);
             }
 
-            int want_preview = (st->tiling_mode_enabled || (ev->xmotion.state & ShiftMask) != 0);
-            if (want_preview && st->drag.client->can_fullscreen) {
+            if (st->drag.client->can_fullscreen) {
                 int m = monitor_find_for_point(st->monitors, st->monitor_count,
                                                ev->xmotion.x_root, ev->xmotion.y_root);
                 Monitor mon = (st->monitor_count > 0) ? st->monitors[m]
                     : (Monitor){ 0, 0, st->total_screen_w, st->total_screen_h,
                                  st->cfg.left_inset, st->cfg.right_inset,
                                  st->cfg.top_inset, st->cfg.bottom_inset, 1 };
-                SnapState snap = snap_preview_detect_zone_in_monitor(
-                    ev->xmotion.x_root, ev->xmotion.y_root,
-                    mon.x, mon.y, mon.width, mon.height,
-                    mon.top_inset, SNAP_THRESHOLD);
+                int fine_mode = ((ev->xmotion.state & ShiftMask) != 0);
+                SnapState snap = fine_mode
+                    ? snap_preview_detect_zone_fine_in_monitor(
+                        ev->xmotion.x_root, ev->xmotion.y_root,
+                        mon.x, mon.y, mon.width, mon.height,
+                        mon.top_inset, mon.bottom_inset, SNAP_THRESHOLD)
+                    : snap_preview_detect_zone_in_monitor(
+                        ev->xmotion.x_root, ev->xmotion.y_root,
+                        mon.x, mon.y, mon.width, mon.height,
+                        mon.top_inset, SNAP_THRESHOLD);
                 snap_preview_update_in_monitor(
                     st->dpy, &st->snap_preview, snap,
                     mon.x, mon.y, mon.width, mon.height,
@@ -753,16 +758,41 @@ static void handle_button_release(WmState *st, XEvent *ev) {
         if (st->drag.client->can_fullscreen) {
             int m = monitor_find_for_point(st->monitors, st->monitor_count,
                                            ev->xbutton.x_root, ev->xbutton.y_root);
+            Monitor mon = (st->monitor_count > 0) ? st->monitors[m]
+                : (Monitor){ 0, 0, st->total_screen_w, st->total_screen_h,
+                             st->cfg.left_inset, st->cfg.right_inset,
+                             st->cfg.top_inset, st->cfg.bottom_inset, 1 };
             if (snap == SNAP_TOP) {
                 wm_toggle_maximize_client(st, st->drag.client);
             } else if (snap == SNAP_LEFT || snap == SNAP_RIGHT) {
                 if (st->monitor_count > 0) {
-                    st->drag.client->x = st->monitors[m].x + st->monitors[m].left_inset;
-                    st->drag.client->y = st->monitors[m].y + st->monitors[m].top_inset;
+                    st->drag.client->x = mon.x + mon.left_inset;
+                    st->drag.client->y = mon.y + mon.top_inset;
                     st->drag.client->width = 100;
                     st->drag.client->height = 100;
                 }
                 wm_bsp_place_client_snap(st, st->drag.client, snap);
+                wm_reflow_all(st);
+            } else if (snap == SNAP_BOTTOM || snap == SNAP_TOP_LEFT ||
+                       snap == SNAP_TOP_RIGHT || snap == SNAP_BOTTOM_LEFT ||
+                       snap == SNAP_BOTTOM_RIGHT) {
+                int sx = 0, sy = 0, sw = 0, sh = 0;
+                snap_preview_calculate_rect_in_monitor(
+                    snap, mon.x, mon.y, mon.width, mon.height,
+                    mon.left_inset, mon.right_inset, mon.top_inset, mon.bottom_inset,
+                    &sx, &sy, &sw, &sh);
+                Client *dc = st->drag.client;
+                int bw = (!dc->is_borderless && st->cfg.border_width > 0) ? st->cfg.border_width : 0;
+                wm_bsp_remove_client(st, dc);
+                dc->mode = CLIENT_FLOATING;
+                dc->snap_state = snap;
+                dc->x = sx;
+                dc->y = sy;
+                dc->width = sw - 2 * bw;
+                dc->height = sh - 2 * bw;
+                if (dc->width < 10) dc->width = 10;
+                if (dc->height < 10) dc->height = 10;
+                wm_client_sync_geometry(st, dc);
                 wm_reflow_all(st);
             }
         }

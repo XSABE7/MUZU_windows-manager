@@ -19,6 +19,9 @@ typedef struct {
 SnapState snap_preview_detect_zone_in_monitor(int root_x, int root_y,
                                             int mon_x, int mon_y, int mon_w, int mon_h,
                                             int top_inset, int threshold_px);
+SnapState snap_preview_detect_zone_fine_in_monitor(int root_x, int root_y,
+                                                 int mon_x, int mon_y, int mon_w, int mon_h,
+                                                 int top_inset, int bottom_inset, int threshold_px);
 void snap_preview_calculate_rect_in_monitor(SnapState snap,
                                             int mon_x, int mon_y, int mon_w, int mon_h,
                                             int left_inset, int right_inset, int top_inset, int bottom_inset,

@@ -42,6 +42,57 @@ SnapState snap_preview_detect_zone(int root_x, int root_y, int screen_w, int top
     return SNAP_NONE;
 }
 
+SnapState snap_preview_detect_zone_fine_in_monitor(int root_x, int root_y,
+                                                 int mon_x, int mon_y, int mon_w, int mon_h,
+                                                 int top_inset, int bottom_inset, int threshold_px) {
+    int th = threshold_px > 0 ? threshold_px : SNAP_THRESHOLD;
+    if (root_x < mon_x || root_x >= mon_x + mon_w ||
+        root_y < mon_y || root_y >= mon_y + mon_h) {
+        return SNAP_NONE;
+    }
+
+    int work_y = mon_y + top_inset;
+    int work_h = mon_h - top_inset - bottom_inset;
+    if (work_h < 1) work_h = mon_h;
+
+    int corner_x = mon_w / 4;
+    int corner_y = work_h / 4;
+    if (corner_x < th * 2) corner_x = th * 2;
+    if (corner_y < th * 2) corner_y = th * 2;
+
+    int near_left = (root_x <= mon_x + th);
+    int near_right = (root_x >= mon_x + mon_w - th);
+    int near_top = (root_y <= work_y + th);
+    int near_bottom = (root_y >= mon_y + mon_h - bottom_inset - th);
+
+    if (near_top && near_left) return SNAP_TOP_LEFT;
+    if (near_top && near_right) return SNAP_TOP_RIGHT;
+    if (near_bottom && near_left) return SNAP_BOTTOM_LEFT;
+    if (near_bottom && near_right) return SNAP_BOTTOM_RIGHT;
+
+    if (near_top) {
+        if (root_x <= mon_x + corner_x) return SNAP_TOP_LEFT;
+        if (root_x >= mon_x + mon_w - corner_x) return SNAP_TOP_RIGHT;
+        return SNAP_TOP;
+    }
+    if (near_bottom) {
+        if (root_x <= mon_x + corner_x) return SNAP_BOTTOM_LEFT;
+        if (root_x >= mon_x + mon_w - corner_x) return SNAP_BOTTOM_RIGHT;
+        return SNAP_BOTTOM;
+    }
+    if (near_left) {
+        if (root_y <= work_y + corner_y) return SNAP_TOP_LEFT;
+        if (root_y >= mon_y + mon_h - bottom_inset - corner_y) return SNAP_BOTTOM_LEFT;
+        return SNAP_LEFT;
+    }
+    if (near_right) {
+        if (root_y <= work_y + corner_y) return SNAP_TOP_RIGHT;
+        if (root_y >= mon_y + mon_h - bottom_inset - corner_y) return SNAP_BOTTOM_RIGHT;
+        return SNAP_RIGHT;
+    }
+    return SNAP_NONE;
+}
+
 void snap_preview_calculate_rect_in_monitor(SnapState snap,
                                             int mon_x, int mon_y, int mon_w, int mon_h,
                                             int left_inset, int right_inset, int top_inset, int bottom_inset,
@@ -51,19 +102,23 @@ void snap_preview_calculate_rect_in_monitor(SnapState snap,
     if (avail_w < 100) avail_w = 100;
     if (avail_h < 100) avail_h = 100;
 
+    int half_w = avail_w / 2;
+    int rem_w = avail_w - half_w;
+    int half_h = avail_h / 2;
+    int rem_h = avail_h - half_h;
     int x = 0, y = 0, w = 0, h = 0;
 
     switch (snap) {
         case SNAP_LEFT:
             x = mon_x + left_inset;
             y = mon_y + top_inset;
-            w = avail_w / 2;
+            w = half_w;
             h = avail_h;
             break;
         case SNAP_RIGHT:
-            x = mon_x + left_inset + (avail_w / 2);
+            x = mon_x + left_inset + half_w;
             y = mon_y + top_inset;
-            w = avail_w - (avail_w / 2);
+            w = rem_w;
             h = avail_h;
             break;
         case SNAP_TOP:
@@ -71,6 +126,36 @@ void snap_preview_calculate_rect_in_monitor(SnapState snap,
             y = mon_y + top_inset;
             w = avail_w;
             h = avail_h;
+            break;
+        case SNAP_BOTTOM:
+            x = mon_x + left_inset;
+            y = mon_y + top_inset + half_h;
+            w = avail_w;
+            h = rem_h;
+            break;
+        case SNAP_TOP_LEFT:
+            x = mon_x + left_inset;
+            y = mon_y + top_inset;
+            w = half_w;
+            h = half_h;
+            break;
+        case SNAP_TOP_RIGHT:
+            x = mon_x + left_inset + half_w;
+            y = mon_y + top_inset;
+            w = rem_w;
+            h = half_h;
+            break;
+        case SNAP_BOTTOM_LEFT:
+            x = mon_x + left_inset;
+            y = mon_y + top_inset + half_h;
+            w = half_w;
+            h = rem_h;
+            break;
+        case SNAP_BOTTOM_RIGHT:
+            x = mon_x + left_inset + half_w;
+            y = mon_y + top_inset + half_h;
+            w = rem_w;
+            h = rem_h;
             break;
         case SNAP_NONE:
         default:
