@@ -1,3 +1,6 @@
+// this for MUZU made in 2026-10-20 by peachyx86SABE7, Fix and verify by Gemini 4 Hydorgen and  peachyX86SABE7
+// MODIFINE AND PR ARE OPEN WITH APPOVE BY peachyX86SABE7 ONLY
+
 #ifndef MUZU_MENU_H
 #define MUZU_MENU_H
 
@@ -40,7 +43,8 @@ typedef enum {
     DESKTOP_ACTION_TERMINAL,
     DESKTOP_ACTION_APPLICATIONS,
     DESKTOP_ACTION_SETTINGS,
-    DESKTOP_ACTION_INTERNET
+    DESKTOP_ACTION_INTERNET,
+    DESKTOP_ACTION_LOGOUT
 } MenuActionId;
 
 typedef void (*MenuCallback)(int action_id, void *userdata);

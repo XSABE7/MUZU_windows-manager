@@ -1,3 +1,6 @@
+// this for MUZU made in 11-20-2026 21:00:21 by peachyx86SABE7, Fix and verify by Gemini 4 Hydorgen, peachyX86SABE7
+// MODIFINE AND PR ARE OPEN WITH APPOVE BY peachyX86SABE7 ONLY
+
 #ifndef MUZU_ALTTAB_H
 #define MUZU_ALTTAB_H
 
@@ -29,7 +32,8 @@ typedef struct {
     cairo_surface_t *surface;
     int is_visible;
     int x, y, width, height;
-    AltTabApp apps[ALTTAB_MAX_APPS];
+    AltTabApp *apps;
+    int app_capacity;
     int app_count;
     int selected_idx;
     const GtkTheme *theme;

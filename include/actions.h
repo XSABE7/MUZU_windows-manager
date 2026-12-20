@@ -1,3 +1,6 @@
+// this for MUZU made in 11-29-2026 11:16:08 by peachyx86SABE7, Fix and verify by Gemini 4 Hydorgen, peachyX86SABE7
+// MODIFINE AND PR ARE OPEN WITH APPOVE BY peachyX86SABE7 ONLY
+
 #ifndef MUZU_ACTIONS_H
 #define MUZU_ACTIONS_H
 
@@ -27,6 +30,7 @@ void wm_reflow_all(WmState *st);
 
 void wm_set_focused_client(WmState *st, Client *c);
 void wm_raise_client_with_transients(WmState *st, Client *target_c);
+void wm_restack_layers(WmState *st);
 void wm_update_ewmh_client_list(WmState *st);
 
 void wm_activate_client(WmState *st, Client *target_c);

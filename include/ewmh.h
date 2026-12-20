@@ -1,3 +1,6 @@
+// this for MUZU made in 2026-11-15 by peachyx86SABE7, Fix and verify by Gemini 4 Hydorgen and  peachyX86SABE7
+// MODIFINE AND PR ARE OPEN WITH APPOVE BY peachyX86SABE7 ONLY
+
 #ifndef MUZU_EWMH_H
 #define MUZU_EWMH_H
 
@@ -11,12 +14,59 @@ typedef struct {
     int has_hidden;
 } EwmhStateFlags;
 
+typedef struct {
+    int has_above;
+    int has_below;
+    int has_sticky;
+    int has_demands_attention;
+    int has_skip_taskbar;
+    int has_skip_pager;
+} EwmhExtStateFlags;
+
 // Resolve EWMH _NET_WM_STATE action: 0=REMOVE, 1=ADD, 2=TOGGLE
 int ewmh_resolve_state_action(long action, int current_val);
 
 // Parse up to two _NET_WM_STATE atoms from a ClientMessage
 EwmhStateFlags ewmh_parse_state_atoms(Atom prop1, Atom prop2,
                                       Atom a_fs, Atom a_max_h, Atom a_max_v, Atom a_hidden);
+
+// Parse up to two extended _NET_WM_STATE atoms from a ClientMessage
+EwmhExtStateFlags ewmh_parse_ext_state_atoms(Atom prop1, Atom prop2,
+                                             Atom a_above, Atom a_below, Atom a_sticky,
+                                             Atom a_attention, Atom a_skip_tb, Atom a_skip_pager);
+
+// Mutually exclusive layer state setter (above wins if both requested)
+void ewmh_apply_layer_state(Client *c, int want_above, int want_below);
+
+// Returns 1 only when a non-NULL unfocused client has urgent == 1
+int ewmh_should_mark_attention(const Client *c, int urgent);
+
+// Layer rank for stacking: 0=below, 1=normal, 2=above, 3=fullscreen
+int ewmh_client_layer(const Client *c);
+
+// Stable ascending sort by ewmh_client_layer (bottom -> top)
+void ewmh_sort_clients_by_layer(Client **list, int count);
+
+// Effective layer including transient_for ancestors (cycle-guarded)
+int ewmh_effective_client_layer(const Client *c, Client *all);
+
+// Stable ascending sort by ewmh_effective_client_layer (bottom -> top)
+void ewmh_sort_clients_by_effective_layer(Client **list, int count, Client *all);
+
+// Publish _NET_WM_STATE reflecting all Client flags
+void ewmh_sync_client_state_all(Display *dpy, const Client *c);
+
+// Read initial extended _NET_WM_STATE flags and ICCCM UrgencyHint prior to mapping
+void ewmh_read_initial_ext_states(Display *dpy, Client *c);
+
+// Check ICCCM WM_HINTS XUrgencyHint on win
+int ewmh_window_has_urgency_hint(Display *dpy, Window win);
+
+// Returns 1 if raw _NET_WM_DESKTOP value represents sticky/all-desktops (0xFFFFFFFF or LP64 -1)
+int ewmh_is_sticky_desktop_value(long raw);
+
+// Check whether win has _NET_WM_DESKTOP == 0xFFFFFFFF prior to mapping
+int ewmh_window_has_sticky_desktop(Display *dpy, Window win);
 
 // Publish _NET_WM_STATE on a client window reflecting fullscreen/maximized/hidden flags
 void ewmh_sync_client_state(Display *dpy, Window win, int is_fullscreen, int is_maximized, int is_minimized);

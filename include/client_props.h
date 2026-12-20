@@ -1,3 +1,6 @@
+// this for MUZU made in 11-20-2026 21:00:21 by peachyx86SABE7, Fix and verify by Gemini 4 Hydorgen, peachyX86SABE7
+// MODIFINE AND PR ARE OPEN WITH APPOVE BY peachyX86SABE7 ONLY
+
 #ifndef CLIENT_PROPS_H
 #define CLIENT_PROPS_H
 
@@ -5,6 +8,7 @@
 #include <X11/Xatom.h>
 #include <stddef.h>
 #include <cairo/cairo.h>
+#include "wm.h"
 
 #define DEFAULT_TITLE "MUZUwm Window"
 
@@ -83,6 +87,33 @@ int client_size_hints_allow_fullscreen(long flags, int min_w, int min_h, int max
 
 // Query WM_NORMAL_HINTS and dialog state; returns 1 when dpy is NULL or win is None
 int client_supports_fullscreen(Display *dpy, Window win);
+
+// Resolve outer-frame resize limits combining WM_NORMAL_HINTS and monitor workarea.
+// Uses app's PMinSize when provided; otherwise falls back to default_min_w/default_min_h.
+void client_resolve_size_limits_ex(long flags, int hint_min_w, int hint_min_h,
+                                   int hint_max_w, int hint_max_h,
+                                   int hint_base_w, int hint_base_h,
+                                   int hint_inc_w, int hint_inc_h,
+                                   int work_w, int work_h, int titlebar_h,
+                                   int default_min_w, int default_min_h,
+                                   SizeLimits *out);
+
+// Same as client_resolve_size_limits_ex with MUZU's 100x100 default fallback
+void client_resolve_size_limits(long flags, int hint_min_w, int hint_min_h,
+                                int hint_max_w, int hint_max_h,
+                                int hint_base_w, int hint_base_h,
+                                int hint_inc_w, int hint_inc_h,
+                                int work_w, int work_h, int titlebar_h,
+                                SizeLimits *out);
+
+// Query WM_NORMAL_HINTS and resolve outer-frame resize limits with custom fallback min
+void client_get_size_limits_ex(Display *dpy, Window win, int work_w, int work_h,
+                               int titlebar_h, int default_min_w, int default_min_h,
+                               SizeLimits *out);
+
+// Query WM_NORMAL_HINTS and resolve outer-frame resize limits clamped to workarea
+void client_get_size_limits(Display *dpy, Window win, int work_w, int work_h,
+                            int titlebar_h, SizeLimits *out);
 
 // Set or clear window opacity using _NET_WM_WINDOW_OPACITY (0xFFFFFFFF = opaque / property removed)
 void client_set_opacity(Display *dpy, Window win, unsigned int opacity);

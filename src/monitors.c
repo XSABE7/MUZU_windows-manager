@@ -1,3 +1,7 @@
+// this for MUZU made in 2026-11-15 by peachyx86SABE7, Fix and verify by Gemini 4 Hydorgen and  peachyX86SABE7
+// MODIFINE AND PR ARE OPEN WITH APPOVE BY peachyX86SABE7 ONLY
+
+#include <stdint.h>
 #include <string.h>
 #include <X11/extensions/Xrandr.h>
 #include "monitors.h"
@@ -103,16 +107,22 @@ int monitor_find_for_rect(const Monitor *mons, int count, int rx, int ry, int rw
     if (rw <= 0) rw = 1;
     if (rh <= 0) rh = 1;
 
-    long best_area = -1;
+    int64_t best_area = -1;
     int best_idx = fallback_monitor_index(mons, count);
+    int64_t rx2 = (int64_t)rx + (int64_t)rw;
+    int64_t ry2 = (int64_t)ry + (int64_t)rh;
 
     for (int i = 0; i < count; i++) {
-        int x1 = rx > mons[i].x ? rx : mons[i].x;
-        int y1 = ry > mons[i].y ? ry : mons[i].y;
-        int x2 = (rx + rw) < (mons[i].x + mons[i].width) ? (rx + rw) : (mons[i].x + mons[i].width);
-        int y2 = (ry + rh) < (mons[i].y + mons[i].height) ? (ry + rh) : (mons[i].y + mons[i].height);
+        int64_t mx1 = (int64_t)mons[i].x;
+        int64_t my1 = (int64_t)mons[i].y;
+        int64_t mx2 = mx1 + (int64_t)mons[i].width;
+        int64_t my2 = my1 + (int64_t)mons[i].height;
+        int64_t x1 = (int64_t)rx > mx1 ? (int64_t)rx : mx1;
+        int64_t y1 = (int64_t)ry > my1 ? (int64_t)ry : my1;
+        int64_t x2 = rx2 < mx2 ? rx2 : mx2;
+        int64_t y2 = ry2 < my2 ? ry2 : my2;
         if (x2 > x1 && y2 > y1) {
-            long area = (long)(x2 - x1) * (long)(y2 - y1);
+            int64_t area = (x2 - x1) * (y2 - y1);
             if (area > best_area) {
                 best_area = area;
                 best_idx = i;

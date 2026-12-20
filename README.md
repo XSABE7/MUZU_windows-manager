@@ -2,7 +2,9 @@
 
 Lightweight, floating-by-default X11 Window Manager written in C11 (`Xlib`, `Xext`, `Xcursor`, `Xrandr`, `Cairo`).
 
-MUZUwm focuses strictly on core window management, EWMH/ICCCM compliance, multi-monitor snapping, multi-workspace support, and external shell/panel interoperability (`_NET_WM_STRUT_PARTIAL`, `_NET_WORKAREA`, `_NET_CLIENT_LIST`). Desktop panels, app launchers, docks, and compositors are intentionally kept out of the WM core.
+MUZUwm focuses strictly on core window management, EWMH/ICCCM compliance, multi-monitor snapping, multi-workspace support, and external shell/panel interoperability (`_NET_WM_STRUT_PARTIAL`, `_NET_WORKAREA`, `_NET_CLIENT_LIST`, `_NET_CLIENT_LIST_STACKING`). Desktop panels, app launchers, docks, and compositors are intentionally kept out of the WM core — optional GPU window animations are provided via an external `picom` config (`config/picom.conf`) while keeping Fluid LDE UI/notification animations decoupled.
+
+See [Changelog.md](Changelog.md) for release notes and readiness status, and [doc-for-dev/](doc-for-dev/) for maintainer rules and guidelines (TH / EN).
 
 ---
 
@@ -12,7 +14,10 @@ MUZUwm focuses strictly on core window management, EWMH/ICCCM compliance, multi-
 - **Click-to-Focus, Focus-Follows-Mouse & Focus Borders:** Supports both click-to-focus (replaying clicks to clients) and pointer focus-follows-mouse (`focus_follows_mouse = 1` by default), with configurable focused/unfocused border colors (`border_width`, `focus_border_color`, `unfocus_border_color`).
 - **XRandR Multi-Monitor & Per-Monitor Struts:** Detects connected monitors via `XRandR` (`RRScreenChangeNotify`), calculates per-monitor insets/snap zones, and respects external panel/dock struts.
 - **Multi-Workspace Support:** Configurable workspaces (`workspace_count = 4` by default, up to 10) with `_NET_NUMBER_OF_DESKTOPS`, `_NET_CURRENT_DESKTOP`, and `_NET_WM_DESKTOP`.
-- **Borderless Client, CSD & EWMH Support:** Exposes `_NET_SUPPORTED`, `_NET_SUPPORTING_WM_CHECK`, `_NET_WM_NAME`, `_NET_ACTIVE_WINDOW`, `_NET_CLIENT_LIST`, `_NET_WORKAREA`, `_NET_FRAME_EXTENTS`, `_NET_WM_ALLOWED_ACTIONS`, `_NET_WM_STATE` (`_NET_WM_STATE_FOCUSED`, maximized, fullscreen, hidden), `WM_CHANGE_STATE`, `_NET_WM_MOVERESIZE`, `_NET_CLOSE_WINDOW`, `_NET_WM_WINDOW_TYPE`, and `WM_TRANSIENT_FOR` dialog stacking — supporting CSD/Electron/GTK titlebar controls and border dragging with direct pointer delivery on focused windows.
+- **Borderless Client, CSD & EWMH Support:** Exposes `_NET_SUPPORTED`, `_NET_SUPPORTING_WM_CHECK`, `_NET_WM_NAME`, `_NET_ACTIVE_WINDOW`, `_NET_CLIENT_LIST`, `_NET_CLIENT_LIST_STACKING`, `_NET_WORKAREA`, `_NET_FRAME_EXTENTS`, `_NET_WM_ALLOWED_ACTIONS`, `_NET_WM_STATE` (`_NET_WM_STATE_FOCUSED`, maximized, fullscreen, hidden, `ABOVE`/`BELOW` layers with transient inheritance, `STICKY` with `_NET_WM_DESKTOP = 0xFFFFFFFF`, `DEMANDS_ATTENTION` separated from ICCCM `XUrgencyHint`, `SKIP_TASKBAR`/`SKIP_PAGER`), `WM_CHANGE_STATE`, `_NET_WM_MOVERESIZE`, `_NET_CLOSE_WINDOW`, `_NET_WM_WINDOW_TYPE`, and `WM_TRANSIENT_FOR` dialog stacking — supporting CSD/Electron/GTK titlebar controls and border dragging with direct pointer delivery on focused windows.
+- **ICCCM Resize Limits & Workarea Clamping:** Honors application `WM_NORMAL_HINTS` (`PMinSize`, `PMaxSize`, `PBaseSize`, `PResizeInc`) when specified, falls back to configurable `min_window_width` / `min_window_height` (default `100x100`) when `PMinSize` is omitted, and clamps interactive resizing and `ConfigureRequest` inside all four edges of the active monitor workarea.
+- **Optional `picom` v12.5+ Compositor & `_MUZU_WS_SLIDE`:** Ships a minimal v12.5+/v13-compatible `config/picom.conf` (fade-only app animations + horizontal `_MUZU_WS_SLIDE` workspace slide illusion, excluding Fluid LDE/panels/menus/notifications from `picom` animations). `muzu-session` launches `picom` optionally when installed (`enable_compositor = 1 | 0`, or `MUZU_ENABLE_COMPOSITOR=0` env override).
+- **Built-in Clean Log Out:** Exit cleanly back to the display manager without killing Xorg via the desktop right-click menu (`Log Out`) or **`Super + Shift + e`** (`logout` / `exit` / `quit` shortcut action).
 - **On-Demand External SSD Titlebar Protocol (`PXMZshell`):** Borderless by default (`enabled=0`); an external desktop shell (`PXMZshell` or `xprop`) can live-toggle Server-Side Decoration titlebars, colors, typography, height, and declarative window buttons (`none`, `circle`, `symbol`, `text`) via the X11 root property `_MUZU_TITLEBAR_CONFIG` while automatically skipping CSD and fullscreen windows.
 - **Optional `Alt+Tab` / `Alt+\`` Switcher:** Built-in Cairo window switcher (including intra-app switching with `Alt+\``), toggleable via `enable_alttab = 1 | 0` in config.
 - **Toggleable Desktop Context Menu:** Right-clicking empty desktop space opens quick actions (`Terminal`, `Internet`, `Settings`). Can be disabled (`enable_desktop_menu = 0`) when using `mzshell` or another desktop shell.
@@ -40,6 +45,7 @@ MUZUwm focuses strictly on core window management, EWMH/ICCCM compliance, multi-
 | `Super + Down` | Restore to floating (`float`) |
 | `Super + q` / `Super + x` | Close focused window (`close_window`) |
 | `Super + z` | Minimize / iconify focused window (`minimize`) |
+| `Super + Shift + e` | Cleanly log out of MUZUwm (`logout` / `exit` / `quit`) |
 | `Super + 1..0` | Recall / focus client slot |
 | `Super + Return` | Launch terminal (`wezterm` / `alacritty` / `xterm`) |
 | `Super + b` | Launch browser |
@@ -59,7 +65,10 @@ MUZUwm checks `~/.config/muzuwm/settings.conf`, `~/.config/muzuwm/muzuwm.conf`, 
 - `workspace_count = 4` — Number of virtual desktops (`1` to `10`).
 - `focus_follows_mouse = 1` — Enable (`1`) or disable (`0`) pointer focus-follows-mouse (click-to-focus is always active).
 - `enable_desktop_menu = 1` — Enable (`1`) or disable (`0`) the desktop right-click menu.
+- `enable_compositor = 1` — Enable (`1`) or disable (`0`) optional `picom` launch in `muzu-session` (can also be overridden via `MUZU_ENABLE_COMPOSITOR=0|1`).
 - `border_width = 2` — Window border width in pixels (`0` to `16`).
+- `min_window_width = 100` — Default minimum window width when an app omits `PMinSize` (`1` to `4096`).
+- `min_window_height = 100` — Default minimum window height when an app omits `PMinSize` (`1` to `4096`).
 - `focus_border_color = #89b4fa` — Focused window border hex color.
 - `unfocus_border_color = #45475a` — Unfocused window border hex color.
 - `keyboard_layouts = us,th` — Global XKB layouts applied across all apps (`setxkbmap`).
@@ -146,7 +155,9 @@ muzu --help             # Show CLI usage
 Run a nested X11 test session:
 
 ```bash
-./run-xephyr.sh 1280x700
+./run-xephyr.sh 1280x700            # Nested Xephyr with -glamor + picom log
+./run-xephyr.sh --no-picom          # Nested Xephyr without compositor
+./run-xephyr.sh --no-glamor --no-picom
 ```
 
 Run the automated unit + Xvfb ASan/UBSan integration test suite:
@@ -183,6 +194,13 @@ bash tests/test_integration_xvfb.sh
 - `titlebar.c` — Declarative on-demand SSD titlebar config parser, hit-testing, and Cairo renderer
 
 ---
+
+## Maintainers & Contributing
+
+Maintainer rules, code header requirements, communication channels, and collaboration guidelines are documented in [`doc-for-dev/`](doc-for-dev/):
+
+- [English](doc-for-dev/rules-and-guidelines-for-muzuwm-maintainers-en.md)
+- [ภาษาไทย](doc-for-dev/rules-and-guidelines-for-muzuwm-maintainers%20TH.md)
 
 ## Support & Community
 

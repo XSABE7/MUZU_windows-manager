@@ -1,6 +1,11 @@
+// this for MUZU made in 2026-11-29 by peachyx86SABE7, Fix and verify by Gemini 4 Hydorgen and  peachyX86SABE7
+// MODIFINE AND PR ARE OPEN WITH APPOVE BY peachyX86SABE7 ONLY
+
+#define _POSIX_C_SOURCE 200809L
 #include <stdint.h>
 #include <stdlib.h>
 #include <string.h>
+#include <time.h>
 #include <X11/Xlib.h>
 #include <X11/keysym.h>
 #include <X11/Xatom.h>
@@ -13,9 +18,16 @@
 #include "ewmh.h"
 #include "workspace.h"
 
+static unsigned long long monotonic_ms(void) {
+    struct timespec ts;
+    if (clock_gettime(CLOCK_MONOTONIC, &ts) != 0) return 0ULL;
+    return (unsigned long long)ts.tv_sec * 1000ULL + (unsigned long long)(ts.tv_nsec / 1000000L);
+}
+
 static Client *find_focused_in_current_ws(WmState *st) {
     for (Client *c = st->clients; c; c = c->next) {
-        if (c->is_focused && !c->is_minimized && c->workspace == st->cfg.current_workspace) {
+        if (c->is_focused && !c->is_minimized &&
+            (c->workspace == st->cfg.current_workspace || c->is_sticky)) {
             return c;
         }
     }
@@ -162,6 +174,9 @@ static void handle_key_press(WmState *st, XEvent *ev) {
         case SHORTCUT_ACT_MINIMIZE:
             if (focused) wm_minimize_client(st, focused);
             break;
+        case SHORTCUT_ACT_LOGOUT:
+            st->should_quit = 1;
+            break;
         case SHORTCUT_ACT_WS_SWITCH:
             wm_switch_to_workspace(st, b->target_ws);
             break;
@@ -226,16 +241,62 @@ static void handle_map_request(WmState *st, XEvent *ev) {
     }
 }
 
+static void compute_client_size_limits_and_workarea(WmState *st, const Client *c,
+                                                    int *out_wx, int *out_wy,
+                                                    int *out_ww, int *out_wh,
+                                                    SizeLimits *out) {
+    LayoutConfig mon_cfg;
+    wm_monitor_layout_for_client(st, c, &mon_cfg);
+    int bw = (mon_cfg.border_width > 0) ? mon_cfg.border_width : 0;
+    int work_x = mon_cfg.mon_x + mon_cfg.left_inset;
+    int work_y = mon_cfg.mon_y + mon_cfg.top_inset;
+    int work_w = mon_cfg.screen_width - mon_cfg.left_inset - mon_cfg.right_inset - 2 * bw;
+    int work_h = mon_cfg.screen_height - mon_cfg.top_inset - mon_cfg.bottom_inset - 2 * bw;
+    if (work_w < 100) work_w = 100;
+    if (work_h < 100) work_h = 100;
+    int th = (c->frame != None) ? c->titlebar_height : 0;
+    int def_min_w = (st->min_window_w > 0) ? st->min_window_w : 100;
+    int def_min_h = (st->min_window_h > 0) ? st->min_window_h : 100;
+    client_get_size_limits_ex(st->dpy, c->win, work_w, work_h, th, def_min_w, def_min_h, out);
+    if (out_wx) *out_wx = work_x;
+    if (out_wy) *out_wy = work_y;
+    if (out_ww) *out_ww = work_w;
+    if (out_wh) *out_wh = work_h;
+}
+
 static void handle_configure_request(WmState *st, XEvent *ev) {
     XConfigureRequestEvent *cre = &ev->xconfigurerequest;
     Client *c = client_find(st->clients, cre->window);
     if (ewmh_allows_client_configure(c)) {
+        SizeLimits lim;
+        int work_x = 0, work_y = 0, work_w = 0, work_h = 0;
+        compute_client_size_limits_and_workarea(st, c, &work_x, &work_y, &work_w, &work_h, &lim);
         if (cre->value_mask & CWX) c->x = cre->x;
         if (cre->value_mask & CWY) c->y = cre->y;
-        if (cre->value_mask & CWWidth) c->width = cre->width > 10 ? cre->width : 10;
+        if (cre->value_mask & CWWidth) {
+            int req_w = cre->width;
+            int max_w = lim.max_w;
+            if (work_w > 0 && c->x + max_w > work_x + work_w) {
+                int edge_w = (work_x + work_w) - c->x;
+                if (edge_w < lim.min_w) edge_w = lim.min_w;
+                if (edge_w < max_w) max_w = edge_w;
+            }
+            if (req_w < lim.min_w) req_w = lim.min_w;
+            if (req_w > max_w) req_w = max_w;
+            c->width = req_w;
+        }
         if (cre->value_mask & CWHeight) {
-            int req_h = cre->height > 10 ? cre->height : 10;
-            c->height = (c->frame != None) ? (req_h + c->titlebar_height) : req_h;
+            int th = (c->frame != None) ? c->titlebar_height : 0;
+            int req_h = cre->height + th;
+            int max_h = lim.max_h;
+            if (work_h > 0 && c->y + max_h > work_y + work_h) {
+                int edge_h = (work_y + work_h) - c->y;
+                if (edge_h < lim.min_h) edge_h = lim.min_h;
+                if (edge_h < max_h) max_h = edge_h;
+            }
+            if (req_h < lim.min_h) req_h = lim.min_h;
+            if (req_h > max_h) req_h = max_h;
+            c->height = req_h;
         }
         wm_client_sync_geometry(st, c);
         if (c->frame != None) {
@@ -265,9 +326,18 @@ static void handle_unmap_or_destroy(WmState *st, XEvent *ev) {
         if (c->frame != None && w == c->frame) {
             return;
         }
-        if (ev->type == UnmapNotify &&
-            (c->is_minimized || c->ws_hidden || c->workspace != st->cfg.current_workspace)) {
-            return;
+        if (ev->type == UnmapNotify) {
+            if (!ev->xunmap.send_event && ev->xunmap.event != c->win) {
+                return;
+            }
+            if (!ev->xunmap.send_event && c->ignore_unmap > 0) {
+                c->ignore_unmap--;
+                return;
+            }
+            if (c->is_minimized || c->ws_hidden ||
+                (!c->is_sticky && c->workspace != st->cfg.current_workspace)) {
+                return;
+            }
         }
         wm_client_teardown(st, c->win);
         if (st->alttab.is_visible) {
@@ -289,57 +359,124 @@ static void handle_unmap_or_destroy(WmState *st, XEvent *ev) {
     }
 }
 
+static void apply_settings_reload(WmState *st) {
+    st->cfg.master_count = config_get_master_count();
+    int new_ws_count = config_get_workspace_count();
+    if (new_ws_count != st->num_workspaces) {
+        st->num_workspaces = new_ws_count;
+        for (Client *curr = st->clients; curr; curr = curr->next) {
+            if (curr->workspace >= st->num_workspaces) {
+                curr->workspace = st->num_workspaces - 1;
+                workspace_set_client_sticky(st->dpy, curr->win, curr->is_sticky, curr->workspace);
+                if (curr->workspace == st->cfg.current_workspace && curr->ws_hidden) {
+                    curr->ws_hidden = 0;
+                    if (!curr->is_minimized) {
+                        if (curr->frame != None && curr->win != None) {
+                            XMapWindow(st->dpy, curr->win);
+                        }
+                        if (client_outer_win(curr) != None) {
+                            workspace_set_slide_hint(st->dpy, client_outer_win(curr), NULL);
+                            XMapWindow(st->dpy, client_outer_win(curr));
+                        }
+                    }
+                }
+            }
+        }
+        if (st->cfg.current_workspace >= st->num_workspaces) {
+            wm_switch_to_workspace(st, st->num_workspaces - 1);
+        } else {
+            workspace_publish_ewmh(st->dpy, st->root, st->num_workspaces, st->cfg.current_workspace);
+        }
+        wm_refresh_struts_and_workarea(st);
+    }
+    int new_alttab = config_is_alttab_enabled();
+    if (new_alttab != st->alttab_enabled) {
+        st->alttab_enabled = new_alttab;
+        wm_grab_alttab_keys(st, st->alttab_enabled);
+        if (!st->alttab_enabled && st->alttab.is_visible) {
+            XUngrabKeyboard(st->dpy, CurrentTime);
+            alttab_hide(st->dpy, &st->alttab);
+        }
+    }
+    wm_load_appearance_settings(st);
+    wm_apply_global_keyboard_layout(st, 0);
+    for (Client *curr = st->clients; curr; curr = curr->next) {
+        wm_apply_client_border(st, curr, st->cfg.border_width);
+    }
+    wm_reflow_all(st);
+}
+
+int wm_next_reload_timeout_ms(const WmState *st) {
+    if (!st || (!st->pending_tb_reload && !st->pending_settings_reload)) {
+        return -1;
+    }
+    unsigned long long now_ms = monotonic_ms();
+    int best = -1;
+    if (st->pending_tb_reload) {
+        int rem = 0;
+        if (st->last_tb_reload_ms != 0 && now_ms >= st->last_tb_reload_ms &&
+            (now_ms - st->last_tb_reload_ms) < 100ULL) {
+            rem = (int)(100ULL - (now_ms - st->last_tb_reload_ms));
+        }
+        best = (best < 0 || rem < best) ? rem : best;
+    }
+    if (st->pending_settings_reload) {
+        int rem = 0;
+        if (st->last_settings_reload_ms != 0 && now_ms >= st->last_settings_reload_ms &&
+            (now_ms - st->last_settings_reload_ms) < 100ULL) {
+            rem = (int)(100ULL - (now_ms - st->last_settings_reload_ms));
+        }
+        best = (best < 0 || rem < best) ? rem : best;
+    }
+    return best;
+}
+
+void wm_flush_pending_reloads(WmState *st) {
+    if (!st || (!st->pending_tb_reload && !st->pending_settings_reload)) {
+        return;
+    }
+    unsigned long long now_ms = monotonic_ms();
+    if (st->pending_tb_reload &&
+        (st->last_tb_reload_ms == 0 || now_ms < st->last_tb_reload_ms ||
+         (now_ms - st->last_tb_reload_ms) >= 100ULL)) {
+        st->pending_tb_reload = 0;
+        st->last_tb_reload_ms = now_ms;
+        wm_reload_titlebar_config(st);
+    }
+    if (st->pending_settings_reload &&
+        (st->last_settings_reload_ms == 0 || now_ms < st->last_settings_reload_ms ||
+         (now_ms - st->last_settings_reload_ms) >= 100ULL)) {
+        st->pending_settings_reload = 0;
+        st->last_settings_reload_ms = now_ms;
+        apply_settings_reload(st);
+    }
+}
+
 static void handle_property_notify(WmState *st, XEvent *ev) {
     st->last_x_time = ev->xproperty.time;
     Atom atom = ev->xproperty.atom;
     Window w = ev->xproperty.window;
 
     if (w == st->root && atom == st->atoms.muzu_titlebar_config) {
+        unsigned long long now_ms = monotonic_ms();
+        if (st->last_tb_reload_ms != 0 && now_ms >= st->last_tb_reload_ms &&
+            (now_ms - st->last_tb_reload_ms) < 100ULL) {
+            st->pending_tb_reload = 1;
+            return;
+        }
+        st->pending_tb_reload = 0;
+        st->last_tb_reload_ms = now_ms;
         wm_reload_titlebar_config(st);
     } else if (w == st->root && atom == st->atoms.muzu_reload_settings) {
-        st->cfg.master_count = config_get_master_count();
-        int new_ws_count = config_get_workspace_count();
-        if (new_ws_count != st->num_workspaces) {
-            st->num_workspaces = new_ws_count;
-            for (Client *curr = st->clients; curr; curr = curr->next) {
-                if (curr->workspace >= st->num_workspaces) {
-                    curr->workspace = st->num_workspaces - 1;
-                    workspace_set_client_desktop(st->dpy, curr->win, curr->workspace);
-                    if (curr->workspace == st->cfg.current_workspace && curr->ws_hidden) {
-                        curr->ws_hidden = 0;
-                        if (!curr->is_minimized) {
-                            if (curr->frame != None && curr->win != None) {
-                                XMapWindow(st->dpy, curr->win);
-                            }
-                            if (client_outer_win(curr) != None) {
-                                XMapWindow(st->dpy, client_outer_win(curr));
-                            }
-                        }
-                    }
-                }
-            }
-            if (st->cfg.current_workspace >= st->num_workspaces) {
-                wm_switch_to_workspace(st, st->num_workspaces - 1);
-            } else {
-                workspace_publish_ewmh(st->dpy, st->root, st->num_workspaces, st->cfg.current_workspace);
-            }
-            wm_refresh_struts_and_workarea(st);
+        unsigned long long now_ms = monotonic_ms();
+        if (st->last_settings_reload_ms != 0 && now_ms >= st->last_settings_reload_ms &&
+            (now_ms - st->last_settings_reload_ms) < 100ULL) {
+            st->pending_settings_reload = 1;
+            return;
         }
-        int new_alttab = config_is_alttab_enabled();
-        if (new_alttab != st->alttab_enabled) {
-            st->alttab_enabled = new_alttab;
-            wm_grab_alttab_keys(st, st->alttab_enabled);
-            if (!st->alttab_enabled && st->alttab.is_visible) {
-                XUngrabKeyboard(st->dpy, CurrentTime);
-                alttab_hide(st->dpy, &st->alttab);
-            }
-        }
-        wm_load_appearance_settings(st);
-        wm_apply_global_keyboard_layout(st, 0);
-        for (Client *curr = st->clients; curr; curr = curr->next) {
-            wm_apply_client_border(st, curr, st->cfg.border_width);
-        }
-        wm_reflow_all(st);
+        st->pending_settings_reload = 0;
+        st->last_settings_reload_ms = now_ms;
+        apply_settings_reload(st);
     } else if (atom == st->atoms.net_wm_strut || atom == st->atoms.net_wm_strut_partial) {
         StrutPartial sp;
         if (strut_read_window_property(st->dpy, w, &sp)) {
@@ -361,6 +498,17 @@ static void handle_property_notify(WmState *st, XEvent *ev) {
                 c->can_fullscreen = client_supports_fullscreen(st->dpy, c->win);
                 if (c->frame != None && !c->is_fullscreen) {
                     titlebar_draw(st->dpy, c, &st->tb_cfg);
+                }
+            } else if (w == c->win && atom == XA_WM_HINTS) {
+                int urgent = ewmh_window_has_urgency_hint(st->dpy, c->win);
+                int want = ewmh_should_mark_attention(c, urgent);
+                if (want != (int)c->is_urgent) {
+                    int prev_eff = (c->demands_attention || c->is_urgent);
+                    c->is_urgent = (unsigned int)want;
+                    int next_eff = (c->demands_attention || c->is_urgent);
+                    if (prev_eff != next_eff) {
+                        ewmh_sync_client_state_all(st->dpy, c);
+                    }
                 }
             } else if (w == c->win &&
                        (atom == st->atoms.motif_wm_hints || atom == st->atoms.gtk_frame_extents)) {
@@ -524,17 +672,20 @@ static void handle_motion_notify(WmState *st, XEvent *ev) {
         int dy = ev->xmotion.y_root - st->drag.start_y;
         if (st->drag.is_resize) {
             if (wm_drag_prepare_resize(st->drag.client)) {
-                ewmh_sync_client_state_ex(st->dpy, st->drag.client->win, st->drag.client->is_fullscreen,
-                                          st->drag.client->is_maximized, st->drag.client->is_minimized,
-                                          st->drag.client->is_focused);
+                ewmh_sync_client_state_all(st->dpy, st->drag.client);
                 wm_reflow_all(st);
             }
-            int min_h = 60 + ((st->drag.client->frame != None) ? st->drag.client->titlebar_height : 0);
+            SizeLimits lim;
+            int work_x = 0, work_y = 0, work_w = 0, work_h = 0;
+            compute_client_size_limits_and_workarea(st, st->drag.client,
+                                                    &work_x, &work_y, &work_w, &work_h, &lim);
             int nx = st->drag.client->x, ny = st->drag.client->y;
             int nw = st->drag.client->width, nh = st->drag.client->height;
-            wm_compute_resize_rect(st->drag.orig_x, st->drag.orig_y, st->drag.orig_w, st->drag.orig_h,
-                                   dx, dy, st->drag.resize_dir, 100, min_h,
-                                   &nx, &ny, &nw, &nh);
+            wm_compute_resize_rect_in_bounds(st->drag.orig_x, st->drag.orig_y,
+                                             st->drag.orig_w, st->drag.orig_h,
+                                             dx, dy, st->drag.resize_dir, &lim,
+                                             work_x, work_y, work_w, work_h,
+                                             &nx, &ny, &nw, &nh);
             st->drag.client->x = nx;
             st->drag.client->y = ny;
             st->drag.client->width = nw;
@@ -545,9 +696,7 @@ static void handle_motion_notify(WmState *st, XEvent *ev) {
             }
         } else if (abs(dx) > 4 || abs(dy) > 4) {
             if (ewmh_begin_move_clears_maximized(st->drag.client)) {
-                ewmh_sync_client_state_ex(st->dpy, st->drag.client->win, st->drag.client->is_fullscreen,
-                                          st->drag.client->is_maximized, st->drag.client->is_minimized,
-                                          st->drag.client->is_focused);
+                ewmh_sync_client_state_all(st->dpy, st->drag.client);
             }
             if (st->drag.client->mode == CLIENT_TILED) {
                 st->drag.client->mode = CLIENT_FLOATING;
@@ -676,7 +825,105 @@ static void handle_client_message(WmState *st, XEvent *ev) {
             if (want != c->is_minimized) {
                 if (want) wm_minimize_client(st, c);
                 else wm_activate_client(st, c);
+                c = client_find_by_any(st->clients, cm->window);
+                if (!c) return;
             }
+        }
+        EwmhExtStateFlags ext = ewmh_parse_ext_state_atoms(
+            (Atom)cm->data.l[1], (Atom)cm->data.l[2],
+            st->atoms.net_wm_state_above, st->atoms.net_wm_state_below,
+            st->atoms.net_wm_state_sticky, st->atoms.net_wm_state_demands_attention,
+            st->atoms.net_wm_state_skip_taskbar, st->atoms.net_wm_state_skip_pager);
+        int state_changed = 0;
+        int restack_needed = 0;
+        if (ext.has_above || ext.has_below) {
+            int want_above = ext.has_above ? ewmh_resolve_state_action(action, c->is_above) : (int)c->is_above;
+            int want_below = ext.has_below ? ewmh_resolve_state_action(action, c->is_below) : (int)c->is_below;
+            int prev_above = (int)c->is_above;
+            int prev_below = (int)c->is_below;
+            if (ext.has_above && want_above && !ext.has_below) want_below = 0;
+            if (ext.has_below && want_below && !ext.has_above) want_above = 0;
+            ewmh_apply_layer_state(c, want_above, want_below);
+            if (prev_above != (int)c->is_above || prev_below != (int)c->is_below) {
+                state_changed = 1;
+                restack_needed = 1;
+            }
+        }
+        if (ext.has_sticky) {
+            int want = ewmh_resolve_state_action(action, c->is_sticky);
+            if (want != (int)c->is_sticky) {
+                c->is_sticky = (unsigned int)want;
+                workspace_set_client_sticky(st->dpy, c->win, c->is_sticky, c->workspace);
+                workspace_set_slide_hint(st->dpy, client_outer_win(c), NULL);
+                if (c->is_sticky && c->ws_hidden) {
+                    c->ws_hidden = 0;
+                    if (!c->is_minimized) {
+                        if (c->frame != None && c->win != None) {
+                            XMapWindow(st->dpy, c->win);
+                        }
+                        Window outer = client_outer_win(c);
+                        if (outer != None) XMapWindow(st->dpy, outer);
+                        restack_needed = 1;
+                    }
+                } else if (!c->is_sticky && c->workspace != st->cfg.current_workspace) {
+                    c->ws_hidden = 1;
+                    if (!c->is_minimized) {
+                        Window outer = client_outer_win(c);
+                        if (outer != None) {
+                            if (c->frame == None) c->ignore_unmap++;
+                            XUnmapWindow(st->dpy, outer);
+                        }
+                    }
+                    if (c->is_focused) {
+                        Client *next_focus = NULL;
+                        for (Client *curr = st->clients; curr; curr = curr->next) {
+                            if (curr != c && !curr->is_minimized &&
+                                (curr->workspace == st->cfg.current_workspace || curr->is_sticky)) {
+                                next_focus = curr;
+                                break;
+                            }
+                        }
+                        wm_set_focused_client(st, next_focus);
+                    }
+                    restack_needed = 1;
+                }
+                state_changed = 1;
+            }
+        }
+        if (ext.has_demands_attention) {
+            int cur_eff = (c->demands_attention || c->is_urgent);
+            int raw_want = ewmh_resolve_state_action(action, cur_eff);
+            int want = ewmh_should_mark_attention(c, raw_want);
+            if (!want) {
+                if (cur_eff) {
+                    c->demands_attention = 0;
+                    c->is_urgent = 0;
+                    state_changed = 1;
+                }
+            } else if (!c->demands_attention) {
+                c->demands_attention = 1;
+                state_changed = 1;
+            }
+        }
+        if (ext.has_skip_taskbar) {
+            int want = ewmh_resolve_state_action(action, c->skip_taskbar);
+            if (want != (int)c->skip_taskbar) {
+                c->skip_taskbar = (unsigned int)want;
+                state_changed = 1;
+            }
+        }
+        if (ext.has_skip_pager) {
+            int want = ewmh_resolve_state_action(action, c->skip_pager);
+            if (want != (int)c->skip_pager) {
+                c->skip_pager = (unsigned int)want;
+                state_changed = 1;
+            }
+        }
+        if (state_changed) {
+            ewmh_sync_client_state_all(st->dpy, c);
+        }
+        if (restack_needed) {
+            wm_restack_layers(st);
         }
     } else if (cm->message_type == st->atoms.wm_change_state) {
         Client *c = client_find_by_any(st->clients, cm->window);
@@ -723,10 +970,31 @@ static void handle_client_message(WmState *st, XEvent *ev) {
         int target_ws = ewmh_parse_desktop_index(cm->data.l[0], st->num_workspaces);
         if (target_ws >= 0) wm_switch_to_workspace(st, target_ws);
     } else if (cm->message_type == st->atoms.net_wm_desktop) {
-        int target_ws = ewmh_parse_desktop_index(cm->data.l[0], st->num_workspaces);
-        if (target_ws >= 0) {
-            Client *c = client_find_by_any(st->clients, cm->window);
-            if (c) wm_move_client_to_workspace(st, c, target_ws);
+        Client *c = client_find_by_any(st->clients, cm->window);
+        if (!c) return;
+        if (ewmh_is_sticky_desktop_value(cm->data.l[0])) {
+            if (!c->is_sticky) {
+                c->is_sticky = 1;
+                workspace_set_client_sticky(st->dpy, c->win, 1, c->workspace);
+                workspace_set_slide_hint(st->dpy, client_outer_win(c), NULL);
+                if (c->ws_hidden) {
+                    c->ws_hidden = 0;
+                    if (!c->is_minimized) {
+                        if (c->frame != None && c->win != None) {
+                            XMapWindow(st->dpy, c->win);
+                        }
+                        Window outer = client_outer_win(c);
+                        if (outer != None) XMapWindow(st->dpy, outer);
+                        wm_restack_layers(st);
+                    }
+                }
+                ewmh_sync_client_state_all(st->dpy, c);
+            }
+        } else {
+            int target_ws = ewmh_parse_desktop_index(cm->data.l[0], st->num_workspaces);
+            if (target_ws >= 0) {
+                wm_move_client_to_workspace(st, c, target_ws);
+            }
         }
     }
 }

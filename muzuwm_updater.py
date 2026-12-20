@@ -1,4 +1,7 @@
 #!/usr/bin/env python3
+# this for MUZU made in 2026-11-22 by peachyx86SABE7, Fix and verify by Gemini 4 Hydorgen and  peachyX86SABE7
+# MODIFINE AND PR ARE OPEN WITH APPOVE BY peachyX86SABE7 ONLY
+
 """
 MUZUwm Updater
 Check and install updates from GitHub Stable or unstable channels.
@@ -7,6 +10,7 @@ Check and install updates from GitHub Stable or unstable channels.
 import argparse
 import json
 import os
+import re
 import shutil
 import subprocess
 import sys
@@ -27,6 +31,28 @@ CHANNELS = ("Stable", "unstable")
 CONFIG_DIR = os.path.expanduser("~/.config/muzuwm")
 STATE_FILE = os.path.join(CONFIG_DIR, "update_state.json")
 CACHE_DIR = os.path.expanduser("~/.cache/muzuwm")
+
+_SAFE_PREFIX_RE = re.compile(r"^/[A-Za-z0-9._/+@-]+$")
+_FORBIDDEN_PREFIXES = frozenset({
+    "/", "/bin", "/boot", "/dev", "/etc", "/home", "/lib", "/lib64",
+    "/proc", "/root", "/run", "/sbin", "/sys", "/tmp", "/usr/bin", "/var",
+})
+_MAX_TARBALL_BYTES = 50 * 1024 * 1024
+_MAX_EXTRACTED_BYTES = 100 * 1024 * 1024
+
+
+def validate_install_prefix(prefix):
+    if not prefix or not isinstance(prefix, str):
+        raise ValueError("Install prefix cannot be empty")
+    raw = prefix.strip()
+    if any(ch in raw for ch in ("\r", "\n", "\0", " ", "\t", "$", "`", ";", "&", "|", "=")):
+        raise ValueError(f"Unsafe characters in install prefix: {raw!r}")
+    if ".." in raw.split("/"):
+        raise ValueError(f"Path traversal not allowed in install prefix: {raw!r}")
+    norm = os.path.normpath(raw)
+    if norm in _FORBIDDEN_PREFIXES or not _SAFE_PREFIX_RE.match(norm):
+        raise ValueError(f"Invalid install prefix: {raw!r}")
+    return norm
 
 
 def normalize_channel(name):
@@ -102,7 +128,7 @@ def load_local_state():
 
 
 def save_local_state(channel, sha, message, prefix):
-    os.makedirs(CONFIG_DIR, exist_ok=True)
+    os.makedirs(CONFIG_DIR, mode=0o700, exist_ok=True)
     payload = {
         "channel": channel,
         "sha": sha,
@@ -111,10 +137,22 @@ def save_local_state(channel, sha, message, prefix):
         "prefix": prefix,
         "updated_at": time.strftime("%Y-%m-%d %H:%M:%S"),
     }
-    tmp = f"{STATE_FILE}.tmp.{os.getpid()}"
-    with open(tmp, "w", encoding="utf-8") as f:
-        json.dump(payload, f, indent=2)
-    os.replace(tmp, STATE_FILE)
+    tmp_path = None
+    try:
+        with tempfile.NamedTemporaryFile(
+            mode="w", encoding="utf-8", dir=CONFIG_DIR, prefix=".state_", delete=False
+        ) as f:
+            tmp_path = f.name
+            os.chmod(tmp_path, 0o600)
+            json.dump(payload, f, indent=2)
+        os.replace(tmp_path, STATE_FILE)
+        tmp_path = None
+    finally:
+        if tmp_path and os.path.exists(tmp_path):
+            try:
+                os.unlink(tmp_path)
+            except OSError:
+                pass
 
 
 def fetch_github_branch_info(channel, timeout=8):
@@ -202,18 +240,50 @@ def _download_source_tarball(channel, dest_dir, log_fn=None):
         log_fn(f"Downloading {url} ...")
     tgz_path = os.path.join(dest_dir, "src.tar.gz")
     req = urllib.request.Request(url, headers={"User-Agent": "MUZUwm-Updater/1.0"})
+    downloaded = 0
     with urllib.request.urlopen(req, timeout=30) as resp, open(tgz_path, "wb") as out:
-        shutil.copyfileobj(resp, out)
+        while True:
+            chunk = resp.read(65536)
+            if not chunk:
+                break
+            downloaded += len(chunk)
+            if downloaded > _MAX_TARBALL_BYTES:
+                raise RuntimeError("Downloaded archive exceeded maximum allowed size")
+            out.write(chunk)
 
     extract_dir = os.path.join(dest_dir, "extracted")
-    os.makedirs(extract_dir, exist_ok=True)
+    os.makedirs(extract_dir, mode=0o700, exist_ok=True)
     with tarfile.open(tgz_path, "r:gz") as tar:
-        base_abs = os.path.abspath(extract_dir)
-        for member in tar.getmembers():
-            target_abs = os.path.abspath(os.path.join(extract_dir, member.name))
-            if not target_abs.startswith(base_abs + os.sep) and target_abs != base_abs:
-                raise RuntimeError("Unsafe path in archive")
-        tar.extractall(extract_dir)
+        base_abs = os.path.realpath(extract_dir)
+        members = tar.getmembers()
+        total_extracted = 0
+        for member in members:
+            if member.issym() or member.islnk() or not (member.isreg() or member.isdir()):
+                raise RuntimeError(f"Unsafe entry type in archive: {member.name}")
+            if os.path.isabs(member.name) or ".." in member.name.replace("\\", "/").split("/"):
+                raise RuntimeError(f"Unsafe path in archive: {member.name}")
+            target_abs = os.path.abspath(os.path.join(base_abs, member.name))
+            if os.path.commonpath([base_abs, target_abs]) != base_abs:
+                raise RuntimeError(f"Path traversal in archive: {member.name}")
+            if member.size < 0:
+                raise RuntimeError(f"Invalid size in archive: {member.name}")
+            total_extracted += member.size
+            if total_extracted > _MAX_EXTRACTED_BYTES:
+                raise RuntimeError("Extracted archive exceeded maximum allowed size")
+
+        for member in members:
+            target_abs = os.path.abspath(os.path.join(base_abs, member.name))
+            if member.isdir():
+                os.makedirs(target_abs, exist_ok=True)
+            elif member.isreg():
+                os.makedirs(os.path.dirname(target_abs), exist_ok=True)
+                src_f = tar.extractfile(member)
+                if src_f is None:
+                    continue
+                with src_f, open(target_abs, "wb") as dst:
+                    shutil.copyfileobj(src_f, dst, 65536)
+                safe_mode = (member.mode & 0o755) | 0o600
+                os.chmod(target_abs, safe_mode)
 
     entries = [os.path.join(extract_dir, e) for e in os.listdir(extract_dir) if os.path.isdir(os.path.join(extract_dir, e))]
     if not entries:
@@ -226,12 +296,12 @@ def perform_update(channel, prefix=None, dry_run=False, log_fn=None):
     if not chan:
         raise ValueError(f"Invalid channel '{channel}'. Expected Stable or unstable.")
 
-    target_prefix = detect_install_prefix(prefix)
+    target_prefix = validate_install_prefix(detect_install_prefix(prefix))
     info = fetch_github_branch_info(chan)
     if info.get("error") and not info.get("sha"):
         raise RuntimeError(f"Unable to reach GitHub for {chan}: {info['error']}")
 
-    os.makedirs(CACHE_DIR, exist_ok=True)
+    os.makedirs(CACHE_DIR, mode=0o700, exist_ok=True)
     work_dir = tempfile.mkdtemp(prefix=f"muzuwm-update-{chan}-", dir=CACHE_DIR)
     src_dir = os.path.join(work_dir, "repo")
     try:
@@ -240,11 +310,17 @@ def perform_update(channel, prefix=None, dry_run=False, log_fn=None):
                 ["git", "clone", "--depth", "1", "--branch", chan, GITHUB_GIT_URL, src_dir],
                 log_fn=log_fn,
             )
-            if not info.get("sha"):
-                info["sha"] = subprocess.check_output(
-                    ["git", "-C", src_dir, "rev-parse", "HEAD"], text=True
-                ).strip()
-                info["short_sha"] = info["sha"][:7]
+            cloned_sha = subprocess.check_output(
+                ["git", "-C", src_dir, "rev-parse", "HEAD"], text=True
+            ).strip()
+            expected_sha = info.get("sha", "")
+            if expected_sha and cloned_sha != expected_sha:
+                raise RuntimeError(
+                    f"Commit SHA mismatch after clone (expected {expected_sha[:7]}, got {cloned_sha[:7]})"
+                )
+            if not expected_sha:
+                info["sha"] = cloned_sha
+                info["short_sha"] = cloned_sha[:7]
             if not info.get("message") or info["message"].startswith("(fetched"):
                 info["message"] = subprocess.check_output(
                     ["git", "-C", src_dir, "log", "-1", "--pretty=%s"], text=True

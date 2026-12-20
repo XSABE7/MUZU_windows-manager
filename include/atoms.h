@@ -1,16 +1,20 @@
+// this for MUZU made in 11-29-2026 11:16:08 by peachyx86SABE7, Fix and verify by Gemini 4 Hydorgen, peachyX86SABE7
+// MODIFINE AND PR ARE OPEN WITH APPOVE BY peachyX86SABE7 ONLY
+
 #ifndef MUZU_ATOMS_H
 #define MUZU_ATOMS_H
 
 #include <stddef.h>
 #include <X11/Xlib.h>
 
-#define WM_ATOM_COUNT 43
-#define WM_SUPPORTED_ATOM_COUNT 38
+#define WM_ATOM_COUNT 50
+#define WM_SUPPORTED_ATOM_COUNT 45
 
 typedef struct {
     Atom net_supported;
     Atom net_supporting_wm_check;
     Atom net_client_list;
+    Atom net_client_list_stacking;
     Atom net_wm_strut;
     Atom net_wm_strut_partial;
     Atom net_workarea;
@@ -29,6 +33,12 @@ typedef struct {
     Atom net_wm_state_max_vert;
     Atom net_wm_state_hidden;
     Atom net_wm_state_focused;
+    Atom net_wm_state_above;
+    Atom net_wm_state_below;
+    Atom net_wm_state_sticky;
+    Atom net_wm_state_demands_attention;
+    Atom net_wm_state_skip_taskbar;
+    Atom net_wm_state_skip_pager;
     Atom net_wm_moveresize;
     Atom net_frame_extents;
     Atom net_wm_allowed_actions;

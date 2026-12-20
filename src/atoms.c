@@ -1,3 +1,6 @@
+// this for MUZU made in 2026-11-29 by peachyx86SABE7, Fix and verify by Gemini 4 Hydorgen and  peachyX86SABE7
+// MODIFINE AND PR ARE OPEN WITH APPOVE BY peachyX86SABE7 ONLY
+
 #include <stdio.h>
 #include <string.h>
 #include "atoms.h"
@@ -6,6 +9,7 @@ static const char *const ATOM_NAMES[WM_ATOM_COUNT] = {
     "_NET_SUPPORTED",
     "_NET_SUPPORTING_WM_CHECK",
     "_NET_CLIENT_LIST",
+    "_NET_CLIENT_LIST_STACKING",
     "_NET_WM_STRUT",
     "_NET_WM_STRUT_PARTIAL",
     "_NET_WORKAREA",
@@ -24,6 +28,12 @@ static const char *const ATOM_NAMES[WM_ATOM_COUNT] = {
     "_NET_WM_STATE_MAXIMIZED_VERT",
     "_NET_WM_STATE_HIDDEN",
     "_NET_WM_STATE_FOCUSED",
+    "_NET_WM_STATE_ABOVE",
+    "_NET_WM_STATE_BELOW",
+    "_NET_WM_STATE_STICKY",
+    "_NET_WM_STATE_DEMANDS_ATTENTION",
+    "_NET_WM_STATE_SKIP_TASKBAR",
+    "_NET_WM_STATE_SKIP_PAGER",
     "_NET_WM_MOVERESIZE",
     "_NET_FRAME_EXTENTS",
     "_NET_WM_ALLOWED_ACTIONS",
@@ -76,6 +86,7 @@ void wm_atoms_init(Display *dpy, WmAtoms *atoms) {
     atoms->net_supported = tmp[idx++];
     atoms->net_supporting_wm_check = tmp[idx++];
     atoms->net_client_list = tmp[idx++];
+    atoms->net_client_list_stacking = tmp[idx++];
     atoms->net_wm_strut = tmp[idx++];
     atoms->net_wm_strut_partial = tmp[idx++];
     atoms->net_workarea = tmp[idx++];
@@ -94,6 +105,12 @@ void wm_atoms_init(Display *dpy, WmAtoms *atoms) {
     atoms->net_wm_state_max_vert = tmp[idx++];
     atoms->net_wm_state_hidden = tmp[idx++];
     atoms->net_wm_state_focused = tmp[idx++];
+    atoms->net_wm_state_above = tmp[idx++];
+    atoms->net_wm_state_below = tmp[idx++];
+    atoms->net_wm_state_sticky = tmp[idx++];
+    atoms->net_wm_state_demands_attention = tmp[idx++];
+    atoms->net_wm_state_skip_taskbar = tmp[idx++];
+    atoms->net_wm_state_skip_pager = tmp[idx++];
     atoms->net_wm_moveresize = tmp[idx++];
     atoms->net_frame_extents = tmp[idx++];
     atoms->net_wm_allowed_actions = tmp[idx++];
@@ -125,6 +142,7 @@ int wm_atoms_get_supported_list(const WmAtoms *a, Atom *out, int max_count) {
         a->net_supported,
         a->net_supporting_wm_check,
         a->net_client_list,
+        a->net_client_list_stacking,
         a->net_wm_strut,
         a->net_wm_strut_partial,
         a->net_workarea,
@@ -143,6 +161,12 @@ int wm_atoms_get_supported_list(const WmAtoms *a, Atom *out, int max_count) {
         a->net_wm_state_max_vert,
         a->net_wm_state_hidden,
         a->net_wm_state_focused,
+        a->net_wm_state_above,
+        a->net_wm_state_below,
+        a->net_wm_state_sticky,
+        a->net_wm_state_demands_attention,
+        a->net_wm_state_skip_taskbar,
+        a->net_wm_state_skip_pager,
         a->net_wm_moveresize,
         a->net_frame_extents,
         a->net_wm_allowed_actions,

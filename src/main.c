@@ -1,3 +1,6 @@
+// this for MUZU made in 2026-10-19 by peachyx86SABE7, Fix and verify by Gemini 4 Hydorgen and  peachyX86SABE7
+// MODIFINE AND PR ARE OPEN WITH APPOVE BY peachyX86SABE7 ONLY
+
 #define _GNU_SOURCE
 #include <stdio.h>
 #include <stdlib.h>
@@ -6,6 +9,7 @@
 #include <unistd.h>
 #include <errno.h>
 #include <fcntl.h>
+#include <poll.h>
 #include <sys/wait.h>
 #include <X11/Xlib.h>
 #include <X11/keysym.h>
@@ -180,98 +184,130 @@ int main(void) {
 
     signal(SIGPIPE, SIG_IGN);
 
-    WmState st;
-    memset(&st, 0, sizeof(st));
-    st.num_workspaces = DEFAULT_WORKSPACE_COUNT;
-    st.focus_follows_mouse_enabled = 1;
-    st.desktop_menu_enabled = 1;
-    st.current_border_width = 2;
-    st.last_x_time = CurrentTime;
-
-    st.dpy = XOpenDisplay(NULL);
-    if (!st.dpy) {
-        fprintf(stderr, "muzuwm: cannot open display\n");
+    WmState *st = calloc(1, sizeof(*st));
+    if (!st) {
+        fprintf(stderr, "muzuwm: out of memory\n");
         if (sig_pipe[0] >= 0) close(sig_pipe[0]);
         if (sig_pipe[1] >= 0) close(sig_pipe[1]);
         return 1;
     }
-    int x11_fd = ConnectionNumber(st.dpy);
+    st->num_workspaces = DEFAULT_WORKSPACE_COUNT;
+    st->focus_follows_mouse_enabled = 1;
+    st->desktop_menu_enabled = 1;
+    st->current_border_width = 2;
+    st->last_x_time = CurrentTime;
+
+    st->dpy = XOpenDisplay(NULL);
+    if (!st->dpy) {
+        fprintf(stderr, "muzuwm: cannot open display\n");
+        free(st);
+        if (sig_pipe[0] >= 0) close(sig_pipe[0]);
+        if (sig_pipe[1] >= 0) close(sig_pipe[1]);
+        return 1;
+    }
+    int x11_fd = ConnectionNumber(st->dpy);
     int fd_flags = fcntl(x11_fd, F_GETFD);
     if (fd_flags >= 0) {
         fcntl(x11_fd, F_SETFD, fd_flags | FD_CLOEXEC);
     }
 
-    st.screen = DefaultScreen(st.dpy);
-    st.root = RootWindow(st.dpy, st.screen);
-    st.total_screen_w = DisplayWidth(st.dpy, st.screen);
-    st.total_screen_h = DisplayHeight(st.dpy, st.screen);
+    st->screen = DefaultScreen(st->dpy);
+    st->root = RootWindow(st->dpy, st->screen);
+    st->total_screen_w = DisplayWidth(st->dpy, st->screen);
+    st->total_screen_h = DisplayHeight(st->dpy, st->screen);
 
     wm_conflict_detected = 0;
     XSetErrorHandler(startup_xerror_handler);
-    XSelectInput(st.dpy, st.root, ROOT_EVENT_MASK);
-    XSync(st.dpy, False);
+    XSelectInput(st->dpy, st->root, ROOT_EVENT_MASK);
+    XSync(st->dpy, False);
     if (wm_conflict_detected) {
         fprintf(stderr, "muzuwm: another window manager is already running\n");
-        XCloseDisplay(st.dpy);
+        XCloseDisplay(st->dpy);
+        free(st);
         if (sig_pipe[0] >= 0) close(sig_pipe[0]);
         if (sig_pipe[1] >= 0) close(sig_pipe[1]);
         return 1;
     }
 
     int rr_error_base = 0;
-    st.has_xrandr = XRRQueryExtension(st.dpy, &st.rr_event_base, &rr_error_base);
-    if (st.has_xrandr) {
-        XRRSelectInput(st.dpy, st.root, RRScreenChangeNotifyMask);
+    st->has_xrandr = XRRQueryExtension(st->dpy, &st->rr_event_base, &rr_error_base);
+    if (st->has_xrandr) {
+        XRRSelectInput(st->dpy, st->root, RRScreenChangeNotifyMask);
     }
-    st.monitor_count = monitors_query_xrandr(st.dpy, st.root, st.monitors, MAX_MONITORS);
+    st->monitor_count = monitors_query_xrandr(st->dpy, st->root, st->monitors, MAX_MONITORS);
 
     XSetErrorHandler(x_error_handler);
 
-    wm_atoms_init(st.dpy, &st.atoms);
-    titlebar_config_init_defaults(&st.tb_cfg);
-    publish_wm_identity(&st);
+    wm_atoms_init(st->dpy, &st->atoms);
+    titlebar_config_init_defaults(&st->tb_cfg);
+    publish_wm_identity(st);
 
-    st.cfg.mon_x = st.monitors[0].x;
-    st.cfg.mon_y = st.monitors[0].y;
-    st.cfg.screen_width = st.monitors[0].width > 0 ? st.monitors[0].width : st.total_screen_w;
-    st.cfg.screen_height = st.monitors[0].height > 0 ? st.monitors[0].height : st.total_screen_h;
-    st.cfg.master_count = 1;
-    st.cfg.current_workspace = 0;
+    st->cfg.mon_x = st->monitors[0].x;
+    st->cfg.mon_y = st->monitors[0].y;
+    st->cfg.screen_width = st->monitors[0].width > 0 ? st->monitors[0].width : st->total_screen_w;
+    st->cfg.screen_height = st->monitors[0].height > 0 ? st->monitors[0].height : st->total_screen_h;
+    st->cfg.master_count = 1;
+    st->cfg.current_workspace = 0;
 
-    snap_preview_init(st.dpy, st.root, &st.snap_preview);
-    menu_init(st.dpy, &st.desktop_menu, NULL, wm_desktop_menu_callback, &st);
-    menu_add_item(&st.desktop_menu, "Terminal", DESKTOP_ACTION_TERMINAL);
-    menu_add_item(&st.desktop_menu, "Internet", DESKTOP_ACTION_INTERNET);
-    menu_add_separator(&st.desktop_menu);
-    menu_add_item(&st.desktop_menu, "Settings", DESKTOP_ACTION_SETTINGS);
-    alttab_init(st.dpy, &st.alttab, NULL);
+    snap_preview_init(st->dpy, st->root, &st->snap_preview);
+    menu_init(st->dpy, &st->desktop_menu, NULL, wm_desktop_menu_callback, st);
+    menu_add_item(&st->desktop_menu, "Terminal", DESKTOP_ACTION_TERMINAL);
+    menu_add_item(&st->desktop_menu, "Internet", DESKTOP_ACTION_INTERNET);
+    menu_add_separator(&st->desktop_menu);
+    menu_add_item(&st->desktop_menu, "Settings", DESKTOP_ACTION_SETTINGS);
+    menu_add_separator(&st->desktop_menu);
+    menu_add_item(&st->desktop_menu, "Log Out", DESKTOP_ACTION_LOGOUT);
+    alttab_init(st->dpy, &st->alttab, NULL);
 
     config_rules_ensure_files();
-    st.cfg.master_count = config_get_master_count();
-    wm_load_appearance_settings(&st);
-    wm_apply_global_keyboard_layout(&st, 1);
-    st.num_workspaces = config_get_workspace_count();
-    workspace_publish_ewmh(st.dpy, st.root, st.num_workspaces, st.cfg.current_workspace);
-    st.alttab_enabled = config_is_alttab_enabled();
-    shortcuts_load(&st.sc);
-    shortcuts_grab_keys(st.dpy, st.root, &st.sc);
-    wm_grab_alttab_keys(&st, st.alttab_enabled);
-    grab_super_action_keys(&st);
+    st->cfg.master_count = config_get_master_count();
+    wm_load_appearance_settings(st);
+    wm_apply_global_keyboard_layout(st, 1);
+    st->num_workspaces = config_get_workspace_count();
+    workspace_publish_ewmh(st->dpy, st->root, st->num_workspaces, st->cfg.current_workspace);
+    st->alttab_enabled = config_is_alttab_enabled();
+    shortcuts_load(&st->sc);
+    shortcuts_grab_keys(st->dpy, st->root, &st->sc);
+    wm_grab_alttab_keys(st, st->alttab_enabled);
+    grab_super_action_keys(st);
 
-    wm_refresh_struts_and_workarea(&st);
-    discover_existing_windows(&st);
-    wm_reload_titlebar_config(&st);
+    wm_refresh_struts_and_workarea(st);
+    discover_existing_windows(st);
+    wm_reload_titlebar_config(st);
     config_run_autostart();
 
     XEvent ev;
-    while (running) {
-        while (running && XPending(st.dpy) > 0) {
-            XNextEvent(st.dpy, &ev);
-            wm_handle_event(&st, &ev);
+    while (running && !st->should_quit) {
+        while (running && !st->should_quit && XPending(st->dpy) > 0) {
+            XNextEvent(st->dpy, &ev);
+            wm_handle_event(st, &ev);
         }
-        if (!running) break;
-        XFlush(st.dpy);
-        int wr = wm_wait_x11_or_signal(x11_fd, sig_pipe[0]);
+        if (!running || st->should_quit) break;
+        wm_flush_pending_reloads(st);
+        XFlush(st->dpy);
+        int timeout_ms = wm_next_reload_timeout_ms(st);
+        int wr = 0;
+        if (timeout_ms < 0) {
+            wr = wm_wait_x11_or_signal(x11_fd, sig_pipe[0]);
+        } else {
+            struct pollfd pfds[2];
+            nfds_t nfds = 1;
+            pfds[0].fd = x11_fd;
+            pfds[0].events = POLLIN;
+            pfds[0].revents = 0;
+            if (sig_pipe[0] >= 0) {
+                pfds[1].fd = sig_pipe[0];
+                pfds[1].events = POLLIN;
+                pfds[1].revents = 0;
+                nfds = 2;
+            }
+            int pr = poll(pfds, nfds, timeout_ms);
+            if (pr < 0) {
+                wr = (errno == EINTR) ? 1 : -1;
+            } else if (pr > 0 && nfds == 2 && (pfds[1].revents & POLLIN)) {
+                wr = 1;
+            }
+        }
         if (wr < 0) break;
         if (wr > 0 && sig_pipe[0] >= 0) {
             char drain[32];
@@ -279,7 +315,8 @@ int main(void) {
         }
     }
 
-    shutdown_wm(&st);
+    shutdown_wm(st);
+    free(st);
     if (sig_pipe[0] >= 0) close(sig_pipe[0]);
     if (sig_pipe[1] >= 0) close(sig_pipe[1]);
     return 0;

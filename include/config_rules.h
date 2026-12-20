@@ -1,3 +1,6 @@
+// this for MUZU made in 11-21-2026 11:06:39 by peachyx86SABE7, Fix and verify by Gemini 4 Hydorgen, peachyX86SABE7
+// MODIFINE AND PR ARE OPEN WITH APPOVE BY peachyX86SABE7 ONLY
+
 #ifndef MUZU_CONFIG_RULES_H
 #define MUZU_CONFIG_RULES_H
 
@@ -22,7 +25,8 @@ typedef enum {
     SHORTCUT_ACT_WS_SWITCH,
     SHORTCUT_ACT_WS_MOVE,
     SHORTCUT_ACT_WS_NEXT,
-    SHORTCUT_ACT_WS_PREV
+    SHORTCUT_ACT_WS_PREV,
+    SHORTCUT_ACT_LOGOUT
 } ShortcutActionType;
 
 typedef struct {
@@ -30,7 +34,7 @@ typedef struct {
     KeySym keysym;
     ShortcutActionType type;
     int target_ws;
-    char exec_cmd[256];
+    char exec_cmd[128];
 } ShortcutBinding;
 
 typedef struct {
@@ -49,6 +53,8 @@ int config_is_alttab_enabled(void);
 int config_is_focus_follows_mouse_enabled(void);
 int config_is_desktop_menu_enabled(void);
 int config_get_border_width(void);
+int config_get_min_window_width(void);
+int config_get_min_window_height(void);
 int config_parse_hex_color(const char *hex, unsigned short *r16, unsigned short *g16, unsigned short *b16);
 void config_get_focus_border_color(char *out, size_t out_len);
 void config_get_unfocus_border_color(char *out, size_t out_len);

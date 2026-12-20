@@ -1,4 +1,7 @@
 #!/usr/bin/env bash
+# this for MUZU made in 2026-11-20 by peachyx86SABE7, Fix and verify by Gemini 4 Hydorgen and  peachyX86SABE7
+# MODIFINE AND PR ARE OPEN WITH APPOVE BY peachyX86SABE7 ONLY
+
 set -euo pipefail
 
 if ! command -v Xvfb >/dev/null 2>&1; then
@@ -796,6 +799,377 @@ echo "PASS: Duplicate WM failed fast (rc=$WM2_RC)"
 
 # 4. Run real X11 client scenarios
 "$TMP_DIR/x11_driver"
+
+# 4a. Verify FLDE EWMH gaps (_NET_CLIENT_LIST_STACKING, ABOVE/BELOW, STICKY, DEMANDS_ATTENTION/Urgency, SKIP_*)
+cat > "$TMP_DIR/ewmh_flde_check.c" << 'EOF'
+#define _DEFAULT_SOURCE
+#include <assert.h>
+#include <stdio.h>
+#include <string.h>
+#include <unistd.h>
+#include <X11/Xlib.h>
+#include <X11/Xatom.h>
+#include <X11/Xutil.h>
+
+static int prop_has_atom(Display *dpy, Window w, Atom prop, Atom target) {
+    Atom type;
+    int fmt;
+    unsigned long n, after;
+    unsigned char *data = NULL;
+    int found = 0;
+    if (XGetWindowProperty(dpy, w, prop, 0, 64, False, XA_ATOM, &type, &fmt, &n, &after, &data) == Success && data) {
+        if (type == XA_ATOM && fmt == 32) {
+            Atom *atoms = (Atom *)data;
+            for (unsigned long i = 0; i < n; i++) {
+                if (atoms[i] == target) { found = 1; break; }
+            }
+        }
+        XFree(data);
+    }
+    return found;
+}
+
+static int get_card(Display *dpy, Window w, Atom prop, unsigned long *out) {
+    Atom type;
+    int fmt;
+    unsigned long n, after;
+    unsigned char *data = NULL;
+    if (XGetWindowProperty(dpy, w, prop, 0, 1, False, XA_CARDINAL, &type, &fmt, &n, &after, &data) == Success && data) {
+        int ok = (type == XA_CARDINAL && fmt == 32 && n >= 1);
+        if (ok) *out = ((unsigned long *)data)[0];
+        XFree(data);
+        return ok;
+    }
+    return 0;
+}
+
+static int stacking_index(Display *dpy, Window root, Atom a_stack, Window target) {
+    Atom type;
+    int fmt;
+    unsigned long n, after;
+    unsigned char *data = NULL;
+    int idx = -1;
+    if (XGetWindowProperty(dpy, root, a_stack, 0, 64, False, XA_WINDOW, &type, &fmt, &n, &after, &data) == Success && data) {
+        if (type == XA_WINDOW && fmt == 32) {
+            Window *wins = (Window *)data;
+            for (unsigned long i = 0; i < n; i++) {
+                if (wins[i] == target) { idx = (int)i; break; }
+            }
+        }
+        XFree(data);
+    }
+    return idx;
+}
+
+static void send_cm(Display *dpy, Window root, Window w, Atom type, long l0, long l1, long l2) {
+    XEvent ev;
+    memset(&ev, 0, sizeof(ev));
+    ev.xclient.type = ClientMessage;
+    ev.xclient.window = w;
+    ev.xclient.message_type = type;
+    ev.xclient.format = 32;
+    ev.xclient.data.l[0] = l0;
+    ev.xclient.data.l[1] = l1;
+    ev.xclient.data.l[2] = l2;
+    XSendEvent(dpy, root, False, SubstructureRedirectMask | SubstructureNotifyMask, &ev);
+    XSync(dpy, False);
+}
+
+static void wait_sync(Display *dpy) {
+    XSync(dpy, False);
+    usleep(60000);
+    XSync(dpy, False);
+}
+
+int main(void) {
+    Display *dpy = XOpenDisplay(NULL);
+    assert(dpy != NULL);
+    Window root = DefaultRootWindow(dpy);
+
+    Atom a_supported = XInternAtom(dpy, "_NET_SUPPORTED", False);
+    Atom a_stack = XInternAtom(dpy, "_NET_CLIENT_LIST_STACKING", False);
+    Atom a_state = XInternAtom(dpy, "_NET_WM_STATE", False);
+    Atom a_above = XInternAtom(dpy, "_NET_WM_STATE_ABOVE", False);
+    Atom a_below = XInternAtom(dpy, "_NET_WM_STATE_BELOW", False);
+    Atom a_sticky = XInternAtom(dpy, "_NET_WM_STATE_STICKY", False);
+    Atom a_attn = XInternAtom(dpy, "_NET_WM_STATE_DEMANDS_ATTENTION", False);
+    Atom a_skip_tb = XInternAtom(dpy, "_NET_WM_STATE_SKIP_TASKBAR", False);
+    Atom a_skip_pg = XInternAtom(dpy, "_NET_WM_STATE_SKIP_PAGER", False);
+    Atom a_active = XInternAtom(dpy, "_NET_ACTIVE_WINDOW", False);
+    Atom a_desktop = XInternAtom(dpy, "_NET_WM_DESKTOP", False);
+    Atom a_cur_desk = XInternAtom(dpy, "_NET_CURRENT_DESKTOP", False);
+
+    /* 1. All 7 new atoms must be advertised in _NET_SUPPORTED */
+    assert(prop_has_atom(dpy, root, a_supported, a_stack));
+    assert(prop_has_atom(dpy, root, a_supported, a_above));
+    assert(prop_has_atom(dpy, root, a_supported, a_below));
+    assert(prop_has_atom(dpy, root, a_supported, a_sticky));
+    assert(prop_has_atom(dpy, root, a_supported, a_attn));
+    assert(prop_has_atom(dpy, root, a_supported, a_skip_tb));
+    assert(prop_has_atom(dpy, root, a_supported, a_skip_pg));
+
+    Window w_a = XCreateSimpleWindow(dpy, root, 40, 40, 220, 160, 0, 0, 0);
+    Window w_b = XCreateSimpleWindow(dpy, root, 80, 80, 220, 160, 0, 0, 0);
+    XMapWindow(dpy, w_a);
+    wait_sync(dpy);
+    XMapWindow(dpy, w_b);
+    wait_sync(dpy);
+
+    /* 2. Stacking list reflects z-order (w_b raised above w_a) */
+    assert(stacking_index(dpy, root, a_stack, w_a) >= 0);
+    assert(stacking_index(dpy, root, a_stack, w_b) > stacking_index(dpy, root, a_stack, w_a));
+
+    /* 3. ABOVE keeps w_a above w_b even after activating w_b */
+    send_cm(dpy, root, w_a, a_state, 1, (long)a_above, 0);
+    wait_sync(dpy);
+    assert(prop_has_atom(dpy, w_a, a_state, a_above));
+    send_cm(dpy, root, w_b, a_active, 2, 0, 0);
+    wait_sync(dpy);
+    assert(stacking_index(dpy, root, a_stack, w_a) > stacking_index(dpy, root, a_stack, w_b));
+
+    /* 4. BELOW clears ABOVE and drops w_a beneath w_b */
+    send_cm(dpy, root, w_a, a_state, 1, (long)a_below, 0);
+    wait_sync(dpy);
+    assert(prop_has_atom(dpy, w_a, a_state, a_below));
+    assert(!prop_has_atom(dpy, w_a, a_state, a_above));
+    assert(stacking_index(dpy, root, a_stack, w_a) < stacking_index(dpy, root, a_stack, w_b));
+
+    /* 5. SKIP_TASKBAR & SKIP_PAGER persist across focus changes */
+    send_cm(dpy, root, w_a, a_state, 1, (long)a_skip_tb, (long)a_skip_pg);
+    wait_sync(dpy);
+    send_cm(dpy, root, w_a, a_active, 2, 0, 0);
+    wait_sync(dpy);
+    send_cm(dpy, root, w_b, a_active, 2, 0, 0);
+    wait_sync(dpy);
+    assert(prop_has_atom(dpy, w_a, a_state, a_skip_tb));
+    assert(prop_has_atom(dpy, w_a, a_state, a_skip_pg));
+    assert(prop_has_atom(dpy, w_a, a_state, a_below));
+
+    /* 6. STICKY sets _NET_WM_DESKTOP = 0xFFFFFFFF and stays mapped across workspace switch */
+    send_cm(dpy, root, w_a, a_state, 1, (long)a_sticky, 0);
+    wait_sync(dpy);
+    unsigned long desk = 0;
+    assert(get_card(dpy, w_a, a_desktop, &desk) && (desk & 0xFFFFFFFFUL) == 0xFFFFFFFFUL);
+    send_cm(dpy, root, root, a_cur_desk, 1, 0, 0);
+    wait_sync(dpy);
+    XWindowAttributes wa;
+    assert(XGetWindowAttributes(dpy, w_a, &wa) != 0 && wa.map_state == IsViewable);
+    assert(XGetWindowAttributes(dpy, w_b, &wa) != 0 && wa.map_state != IsViewable);
+
+    /* Activating sticky w_a on workspace 1 must NOT yank back to workspace 0 */
+    send_cm(dpy, root, w_a, a_active, 2, 0, 0);
+    wait_sync(dpy);
+    unsigned long cd = 99;
+    assert(get_card(dpy, root, a_cur_desk, &cd) && cd == 1);
+
+    /* Unsticking focused non-origin w_a must hide it and release _NET_ACTIVE_WINDOW */
+    send_cm(dpy, root, w_a, a_state, 0, (long)a_sticky, 0);
+    wait_sync(dpy);
+    assert(XGetWindowAttributes(dpy, w_a, &wa) != 0 && wa.map_state != IsViewable);
+    assert(!prop_has_atom(dpy, w_a, a_state, XInternAtom(dpy, "_NET_WM_STATE_FOCUSED", False)));
+
+    /* Re-stick on workspace 0, switch to 1, verify UnmapNotify removes sticky window cleanly */
+    send_cm(dpy, root, root, a_cur_desk, 0, 0, 0);
+    wait_sync(dpy);
+    send_cm(dpy, root, w_a, a_state, 1, (long)a_sticky, 0);
+    wait_sync(dpy);
+    send_cm(dpy, root, root, a_cur_desk, 1, 0, 0);
+    wait_sync(dpy);
+    Window w_s = XCreateSimpleWindow(dpy, root, 120, 120, 200, 140, 0, 0, 0);
+    XMapWindow(dpy, w_s);
+    wait_sync(dpy);
+    send_cm(dpy, root, w_s, a_state, 1, (long)a_sticky, 0);
+    wait_sync(dpy);
+    send_cm(dpy, root, root, a_cur_desk, 2, 0, 0);
+    wait_sync(dpy);
+    XUnmapWindow(dpy, w_s);
+    wait_sync(dpy);
+    assert(stacking_index(dpy, root, a_stack, w_s) == -1);
+    XDestroyWindow(dpy, w_s);
+    send_cm(dpy, root, root, a_cur_desk, 0, 0, 0);
+    wait_sync(dpy);
+
+    /* 6b. Transient dialog over ABOVE parent stays above parent, and fullscreen exit restacks */
+    Atom a_fs = XInternAtom(dpy, "_NET_WM_STATE_FULLSCREEN", False);
+    send_cm(dpy, root, w_a, a_state, 1, (long)a_above, 0);
+    wait_sync(dpy);
+    Window w_dlg = XCreateSimpleWindow(dpy, root, 90, 90, 140, 100, 0, 0, 0);
+    XSetTransientForHint(dpy, w_dlg, w_a);
+    XMapWindow(dpy, w_dlg);
+    wait_sync(dpy);
+    assert(stacking_index(dpy, root, a_stack, w_dlg) > stacking_index(dpy, root, a_stack, w_a));
+    send_cm(dpy, root, w_a, a_active, 2, 0, 0);
+    wait_sync(dpy);
+    assert(stacking_index(dpy, root, a_stack, w_dlg) > stacking_index(dpy, root, a_stack, w_a));
+    XDestroyWindow(dpy, w_dlg);
+    wait_sync(dpy);
+
+    send_cm(dpy, root, w_b, a_state, 1, (long)a_fs, 0);
+    wait_sync(dpy);
+    assert(stacking_index(dpy, root, a_stack, w_b) > stacking_index(dpy, root, a_stack, w_a));
+    send_cm(dpy, root, w_b, a_state, 0, (long)a_fs, 0);
+    wait_sync(dpy);
+    assert(stacking_index(dpy, root, a_stack, w_a) > stacking_index(dpy, root, a_stack, w_b));
+
+    /* 7. DEMANDS_ATTENTION via ClientMessage and XUrgencyHint clears on focus */
+    XWarpPointer(dpy, None, root, 0, 0, 0, 0, 10, 10);
+    XSync(dpy, False);
+    send_cm(dpy, root, w_a, a_state, 0, (long)a_above, 0);
+    wait_sync(dpy);
+    send_cm(dpy, root, w_b, a_active, 2, 0, 0);
+    wait_sync(dpy);
+    send_cm(dpy, root, w_a, a_state, 1, (long)a_attn, 0);
+    wait_sync(dpy);
+    assert(prop_has_atom(dpy, w_a, a_state, a_attn));
+    send_cm(dpy, root, w_a, a_active, 2, 0, 0);
+    wait_sync(dpy);
+    assert(!prop_has_atom(dpy, w_a, a_state, a_attn));
+
+    send_cm(dpy, root, w_b, a_active, 2, 0, 0);
+    wait_sync(dpy);
+    XWMHints hints;
+    memset(&hints, 0, sizeof(hints));
+    hints.flags = XUrgencyHint;
+    XSetWMHints(dpy, w_a, &hints);
+    wait_sync(dpy);
+    assert(prop_has_atom(dpy, w_a, a_state, a_attn));
+    send_cm(dpy, root, w_a, a_active, 2, 0, 0);
+    wait_sync(dpy);
+    assert(!prop_has_atom(dpy, w_a, a_state, a_attn));
+
+    /* Unrelated WM_HINTS update without XUrgencyHint must NOT clear EWMH DEMANDS_ATTENTION */
+    send_cm(dpy, root, w_b, a_active, 2, 0, 0);
+    wait_sync(dpy);
+    send_cm(dpy, root, w_a, a_state, 1, (long)a_attn, 0);
+    wait_sync(dpy);
+    assert(prop_has_atom(dpy, w_a, a_state, a_attn));
+    hints.flags = InputHint;
+    hints.input = True;
+    XSetWMHints(dpy, w_a, &hints);
+    wait_sync(dpy);
+    assert(prop_has_atom(dpy, w_a, a_state, a_attn));
+    send_cm(dpy, root, w_a, a_active, 2, 0, 0);
+    wait_sync(dpy);
+    assert(!prop_has_atom(dpy, w_a, a_state, a_attn));
+
+    /* _NET_WM_DESKTOP = 0xFFFFFFFF ClientMessage marks window sticky */
+    send_cm(dpy, root, w_a, a_state, 0, (long)a_sticky, 0);
+    wait_sync(dpy);
+    send_cm(dpy, root, w_a, a_desktop, 0xFFFFFFFFL, 0, 0);
+    wait_sync(dpy);
+    assert(prop_has_atom(dpy, w_a, a_state, a_sticky));
+    assert(get_card(dpy, w_a, a_desktop, &desk) && (desk & 0xFFFFFFFFUL) == 0xFFFFFFFFUL);
+
+    /* Transient dialog spawned by sticky window on non-origin workspace inherits sticky */
+    send_cm(dpy, root, root, a_cur_desk, 1, 0, 0);
+    wait_sync(dpy);
+    Window w_sdlg = XCreateSimpleWindow(dpy, root, 110, 110, 140, 90, 0, 0, 0);
+    XSetTransientForHint(dpy, w_sdlg, w_a);
+    XMapWindow(dpy, w_sdlg);
+    wait_sync(dpy);
+    assert(prop_has_atom(dpy, w_sdlg, a_state, a_sticky));
+    assert(XGetWindowAttributes(dpy, w_sdlg, &wa) != 0 && wa.map_state == IsViewable);
+    XDestroyWindow(dpy, w_sdlg);
+    send_cm(dpy, root, root, a_cur_desk, 0, 0, 0);
+    wait_sync(dpy);
+
+    /* 8. _MUZU_WS_SLIDE direction hints on workspace switch & clear on minimize */
+    Atom a_ws_slide = XInternAtom(dpy, "_MUZU_WS_SLIDE", False);
+    Atom a_wm_change = XInternAtom(dpy, "WM_CHANGE_STATE", False);
+    Window rr = None, p_a = None, p_b = None, *ch = NULL;
+    unsigned int nc = 0;
+    Window outer_a = w_a, outer_b = w_b;
+    if (XQueryTree(dpy, w_a, &rr, &p_a, &ch, &nc)) { if (ch) XFree(ch); if (p_a && p_a != root) outer_a = p_a; }
+    if (XQueryTree(dpy, w_b, &rr, &p_b, &ch, &nc)) { if (ch) XFree(ch); if (p_b && p_b != root) outer_b = p_b; }
+
+    /* Move w_b to ws 1 (single-window move clears _MUZU_WS_SLIDE), ensure w_a is non-sticky on ws 0 */
+    send_cm(dpy, root, w_a, a_state, 0, (long)a_sticky, 0);
+    wait_sync(dpy);
+    send_cm(dpy, root, w_b, a_desktop, 1, 0, 0);
+    wait_sync(dpy);
+
+    /* Switch 0 -> 1: w_a outgoing slide_out_left, w_b incoming slide_in_right */
+    send_cm(dpy, root, root, a_cur_desk, 1, 0, 0);
+    wait_sync(dpy);
+    {
+        Atom t; int f; unsigned long n, af; unsigned char *d = NULL;
+        assert(XGetWindowProperty(dpy, outer_a, a_ws_slide, 0, 32, False, XA_STRING, &t, &f, &n, &af, &d) == Success && d);
+        assert(t == XA_STRING && f == 8 && strcmp((char *)d, "slide_out_left") == 0);
+        XFree(d); d = NULL;
+        assert(XGetWindowProperty(dpy, outer_b, a_ws_slide, 0, 32, False, XA_STRING, &t, &f, &n, &af, &d) == Success && d);
+        assert(t == XA_STRING && f == 8 && strcmp((char *)d, "slide_in_right") == 0);
+        XFree(d);
+    }
+
+    /* Switch 1 -> 0: w_b outgoing slide_out_right, w_a incoming slide_in_left */
+    send_cm(dpy, root, root, a_cur_desk, 0, 0, 0);
+    wait_sync(dpy);
+    {
+        Atom t; int f; unsigned long n, af; unsigned char *d = NULL;
+        assert(XGetWindowProperty(dpy, outer_b, a_ws_slide, 0, 32, False, XA_STRING, &t, &f, &n, &af, &d) == Success && d);
+        assert(t == XA_STRING && f == 8 && strcmp((char *)d, "slide_out_right") == 0);
+        XFree(d); d = NULL;
+        assert(XGetWindowProperty(dpy, outer_a, a_ws_slide, 0, 32, False, XA_STRING, &t, &f, &n, &af, &d) == Success && d);
+        assert(t == XA_STRING && f == 8 && strcmp((char *)d, "slide_in_left") == 0);
+        XFree(d);
+    }
+
+    /* Minimizing w_a deletes _MUZU_WS_SLIDE, and switching workspaces while minimized keeps it unset */
+    send_cm(dpy, root, w_a, a_wm_change, IconicState, 0, 0);
+    wait_sync(dpy);
+    send_cm(dpy, root, root, a_cur_desk, 1, 0, 0);
+    wait_sync(dpy);
+    send_cm(dpy, root, root, a_cur_desk, 0, 0, 0);
+    wait_sync(dpy);
+    {
+        Atom t; int f; unsigned long n, af; unsigned char *d = NULL;
+        XGetWindowProperty(dpy, outer_a, a_ws_slide, 0, 32, False, XA_STRING, &t, &f, &n, &af, &d);
+        assert(n == 0);
+        if (d) XFree(d);
+    }
+
+    /* Sticky window keeps no stale _MUZU_WS_SLIDE during workspace switch */
+    send_cm(dpy, root, w_a, a_active, 2, 0, 0);
+    wait_sync(dpy);
+    send_cm(dpy, root, w_a, a_state, 1, (long)a_sticky, 0);
+    wait_sync(dpy);
+    send_cm(dpy, root, root, a_cur_desk, 1, 0, 0);
+    wait_sync(dpy);
+    {
+        Atom t; int f; unsigned long n, af; unsigned char *d = NULL;
+        XGetWindowProperty(dpy, outer_a, a_ws_slide, 0, 32, False, XA_STRING, &t, &f, &n, &af, &d);
+        assert(n == 0);
+        if (d) XFree(d);
+    }
+    send_cm(dpy, root, root, a_cur_desk, 0, 0, 0);
+    wait_sync(dpy);
+
+    /* Sticky toggle on a non-minimized window clears stale _MUZU_WS_SLIDE (w_b has slide_out_right) */
+    send_cm(dpy, root, root, a_cur_desk, 1, 0, 0);
+    wait_sync(dpy);
+    send_cm(dpy, root, w_b, a_state, 1, (long)a_sticky, 0);
+    wait_sync(dpy);
+    {
+        Atom t; int f; unsigned long n, af; unsigned char *d = NULL;
+        XGetWindowProperty(dpy, outer_b, a_ws_slide, 0, 32, False, XA_STRING, &t, &f, &n, &af, &d);
+        assert(n == 0);
+        if (d) XFree(d);
+    }
+    send_cm(dpy, root, w_b, a_state, 0, (long)a_sticky, 0);
+    wait_sync(dpy);
+    send_cm(dpy, root, root, a_cur_desk, 0, 0, 0);
+    wait_sync(dpy);
+
+    XDestroyWindow(dpy, w_a);
+    XDestroyWindow(dpy, w_b);
+    wait_sync(dpy);
+    XCloseDisplay(dpy);
+    printf("PASS: FLDE EWMH gaps + _MUZU_WS_SLIDE (stacking, above/below, sticky, skip_*, urgency, ws_slide)\n");
+    return 0;
+}
+EOF
+gcc -Wall -Wextra -pedantic -std=c11 -O1 "$TMP_DIR/ewmh_flde_check.c" -o "$TMP_DIR/ewmh_flde_check" -lX11
+"$TMP_DIR/ewmh_flde_check"
 
 # 4b. Verify SIGTERM reparents a live framed client cleanly back to root (Review Focus #5)
 cat > "$TMP_DIR/framed_survivor.c" << 'EOF'

@@ -1,3 +1,6 @@
+// this for MUZU made in 2026-10-22 by peachyx86SABE7, Fix and verify by Gemini 4 Hydorgen and  peachyX86SABE7
+// MODIFINE AND PR ARE OPEN WITH APPOVE BY peachyX86SABE7 ONLY
+
 #define _GNU_SOURCE
 #include <stdio.h>
 #include <stdlib.h>
@@ -51,23 +54,45 @@ static void sanitize_app_name(const char *raw, char *out, size_t out_sz) {
     }
 }
 
-void alttab_populate_workspace(Display *dpy, AltTab *at, Client *clients, int workspace) {
+static void alttab_release_apps(AltTab *at, int free_array) {
     if (!at) return;
-
-    // Free previously owned icon surfaces
-    for (int i = 0; i < at->app_count; i++) {
-        if (at->apps[i].owns_icon_surface && at->apps[i].icon_surface) {
-            cairo_surface_finish(at->apps[i].icon_surface);
-            cairo_surface_destroy(at->apps[i].icon_surface);
-            at->apps[i].icon_surface = NULL;
+    if (at->apps) {
+        for (int i = 0; i < at->app_count; i++) {
+            if (at->apps[i].icon_surface) {
+                cairo_surface_destroy(at->apps[i].icon_surface);
+                at->apps[i].icon_surface = NULL;
+            }
+        }
+        if (free_array) {
+            free(at->apps);
+            at->apps = NULL;
+            at->app_capacity = 0;
         }
     }
-
     at->app_count = 0;
     at->selected_idx = 0;
+}
+
+static int alttab_ensure_capacity(AltTab *at, int needed) {
+    if (!at || needed <= 0) return 0;
+    if (needed > ALTTAB_MAX_APPS) needed = ALTTAB_MAX_APPS;
+    if (at->apps && at->app_capacity >= needed) return 1;
+    int new_cap = (at->app_capacity > 0) ? at->app_capacity * 2 : 8;
+    if (new_cap < needed) new_cap = needed;
+    if (new_cap > ALTTAB_MAX_APPS) new_cap = ALTTAB_MAX_APPS;
+    AltTabApp *grown = realloc(at->apps, (size_t)new_cap * sizeof(AltTabApp));
+    if (!grown) return 0;
+    at->apps = grown;
+    at->app_capacity = new_cap;
+    return 1;
+}
+
+void alttab_populate_workspace(Display *dpy, AltTab *at, Client *clients, int workspace) {
+    if (!at) return;
+    alttab_release_apps(at, 0);
 
     for (Client *c = clients; c; c = c->next) {
-        if (workspace >= 0 && c->workspace != workspace) continue;
+        if (workspace >= 0 && !c->is_sticky && c->workspace != workspace) continue;
         char cls[128] = {0};
         char name[128] = {0};
 
@@ -106,9 +131,10 @@ void alttab_populate_workspace(Display *dpy, AltTab *at, Client *clients, int wo
             }
             app->win_count++;
             if (!app->icon_surface && c->icon_surface) {
-                app->icon_surface = c->icon_surface;
+                app->icon_surface = cairo_surface_reference(c->icon_surface);
+                app->owns_icon_surface = 1;
             }
-        } else if (at->app_count < ALTTAB_MAX_APPS) {
+        } else if (at->app_count < ALTTAB_MAX_APPS && alttab_ensure_capacity(at, at->app_count + 1)) {
             AltTabApp *app = &at->apps[at->app_count];
             memset(app, 0, sizeof(AltTabApp));
             snprintf(app->app_class, sizeof(app->app_class), "%s", cls);
@@ -119,8 +145,8 @@ void alttab_populate_workspace(Display *dpy, AltTab *at, Client *clients, int wo
             app->win_count = 1;
             app->selected_win = 0;
             if (c->icon_surface) {
-                app->icon_surface = c->icon_surface;
-                app->owns_icon_surface = 0;
+                app->icon_surface = cairo_surface_reference(c->icon_surface);
+                app->owns_icon_surface = 1;
             }
             at->app_count++;
         }
@@ -156,7 +182,7 @@ static int app_stored_wins(const AltTabApp *app) {
 }
 
 void alttab_select_next_win(AltTab *at) {
-    if (!at || at->app_count <= 0 || at->selected_idx < 0 || at->selected_idx >= at->app_count) return;
+    if (!at || !at->apps || at->app_count <= 0 || at->selected_idx < 0 || at->selected_idx >= at->app_count) return;
     AltTabApp *app = &at->apps[at->selected_idx];
     int n = app_stored_wins(app);
     if (n <= 0) return;
@@ -164,7 +190,7 @@ void alttab_select_next_win(AltTab *at) {
 }
 
 void alttab_select_prev_win(AltTab *at) {
-    if (!at || at->app_count <= 0 || at->selected_idx < 0 || at->selected_idx >= at->app_count) return;
+    if (!at || !at->apps || at->app_count <= 0 || at->selected_idx < 0 || at->selected_idx >= at->app_count) return;
     AltTabApp *app = &at->apps[at->selected_idx];
     int n = app_stored_wins(app);
     if (n <= 0) return;
@@ -172,7 +198,7 @@ void alttab_select_prev_win(AltTab *at) {
 }
 
 void alttab_select_window(AltTab *at, Window win) {
-    if (!at || win == None) return;
+    if (!at || !at->apps || win == None) return;
     for (int i = 0; i < at->app_count; i++) {
         int n = app_stored_wins(&at->apps[i]);
         for (int j = 0; j < n; j++) {
@@ -186,7 +212,7 @@ void alttab_select_window(AltTab *at, Window win) {
 }
 
 Window alttab_get_selected_window(const AltTab *at) {
-    if (!at || at->app_count <= 0 || at->selected_idx < 0 || at->selected_idx >= at->app_count) {
+    if (!at || !at->apps || at->app_count <= 0 || at->selected_idx < 0 || at->selected_idx >= at->app_count) {
         return None;
     }
     const AltTabApp *app = &at->apps[at->selected_idx];
@@ -200,7 +226,7 @@ Window alttab_get_selected_window(const AltTab *at) {
 
 void alttab_render(Display *dpy, AltTab *at) {
     (void)dpy;
-    if (!at || !at->surface) return;
+    if (!at || !at->surface || !at->apps) return;
 
     cairo_t *cr = cairo_create(at->surface);
     if (!cr) return;
@@ -306,10 +332,14 @@ void alttab_render(Display *dpy, AltTab *at) {
         const char *raw_label = (is_selected && app->win_count > 1 && app->win_titles[sel_w][0] != '\0')
                                 ? app->win_titles[sel_w] : app->app_name;
 
-        char label[16];
-        snprintf(label, sizeof(label), "%s", raw_label);
+        char label[24];
+        snprintf(label, sizeof(label), "%.*s", (int)(sizeof(label) - 1), raw_label);
         if (strlen(raw_label) >= sizeof(label)) {
-            memcpy(label + 12, "...", 4);
+            size_t cut = sizeof(label) - 4;
+            while (cut > 0 && (((unsigned char)label[cut] & 0xC0u) == 0x80u)) {
+                cut--;
+            }
+            memcpy(label + cut, "...", 4);
         }
 
         cairo_text_extents_t te;
@@ -330,19 +360,32 @@ void alttab_show(Display *dpy, AltTab *at, int screen_w, int screen_h) {
 
     if (!at->win) {
         XSetWindowAttributes wa;
+        memset(&wa, 0, sizeof(wa));
         wa.override_redirect = True;
         wa.event_mask = ExposureMask | KeyPressMask | KeyReleaseMask;
 
         at->win = XCreateWindow(dpy, DefaultRootWindow(dpy),
-                                at->x, at->y, at->width, at->height, 0,
+                                at->x, at->y, (unsigned int)at->width, (unsigned int)at->height, 0,
                                 CopyFromParent, InputOutput, CopyFromParent,
                                 CWOverrideRedirect | CWEventMask, &wa);
+        if (at->win == None) return;
+    } else {
+        XMoveResizeWindow(dpy, at->win, at->x, at->y, (unsigned int)at->width, (unsigned int)at->height);
+    }
 
+    if (!at->surface) {
         at->surface = cairo_xlib_surface_create(dpy, at->win,
                                                 DefaultVisual(dpy, DefaultScreen(dpy)),
                                                 at->width, at->height);
+        if (at->surface && cairo_surface_status(at->surface) != CAIRO_STATUS_SUCCESS) {
+            cairo_surface_destroy(at->surface);
+            at->surface = NULL;
+        }
+        if (!at->surface) {
+            at->is_visible = 0;
+            return;
+        }
     } else {
-        XMoveResizeWindow(dpy, at->win, at->x, at->y, at->width, at->height);
         cairo_xlib_surface_set_size(at->surface, at->width, at->height);
     }
 
@@ -356,19 +399,18 @@ void alttab_hide(Display *dpy, AltTab *at) {
     if (at->win && dpy) {
         XUnmapWindow(dpy, at->win);
     }
+    if (at->surface) {
+        cairo_surface_finish(at->surface);
+        cairo_surface_destroy(at->surface);
+        at->surface = NULL;
+    }
+    alttab_release_apps(at, 1);
     at->is_visible = 0;
 }
 
 void alttab_cleanup(AltTab *at) {
     if (!at) return;
-    for (int i = 0; i < at->app_count; i++) {
-        if (at->apps[i].owns_icon_surface && at->apps[i].icon_surface) {
-            cairo_surface_finish(at->apps[i].icon_surface);
-            cairo_surface_destroy(at->apps[i].icon_surface);
-            at->apps[i].icon_surface = NULL;
-        }
-    }
-    at->app_count = 0;
+    alttab_release_apps(at, 1);
     if (at->surface) {
         cairo_surface_finish(at->surface);
         cairo_surface_destroy(at->surface);

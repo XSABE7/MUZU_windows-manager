@@ -1,3 +1,6 @@
+// this for MUZU made in 2026-11-29 by peachyx86SABE7, Fix and verify by Gemini 4 Hydorgen and  peachyX86SABE7
+// MODIFINE AND PR ARE OPEN WITH APPOVE BY peachyX86SABE7 ONLY
+
 #define _POSIX_C_SOURCE 200809L
 #include <stdio.h>
 #include <stdlib.h>
@@ -52,7 +55,6 @@ void wm_launch_settings_app(void) {
     const char *candidates[] = {
         local_py[0] ? local_py : NULL,
         local_bin[0] ? local_bin : NULL,
-        "./muzuwm_settings.py",
         "/usr/local/bin/muzuwm-settings",
         "/usr/bin/muzuwm-settings",
         NULL
@@ -97,6 +99,8 @@ void wm_load_appearance_settings(WmState *st) {
     st->focus_follows_mouse_enabled = config_is_focus_follows_mouse_enabled();
     st->desktop_menu_enabled = config_is_desktop_menu_enabled();
     st->current_border_width = config_get_border_width();
+    st->min_window_w = config_get_min_window_width();
+    st->min_window_h = config_get_min_window_height();
     st->cfg.border_width = st->current_border_width;
 
     if (st->dpy) {
@@ -185,7 +189,6 @@ void wm_spawn_terminal(void) {
 
 void wm_desktop_menu_callback(int action_id, void *userdata) {
     WmState *st = (WmState *)userdata;
-    (void)st;
     switch (action_id) {
         case DESKTOP_ACTION_TERMINAL:
             wm_spawn_terminal();
@@ -195,6 +198,9 @@ void wm_desktop_menu_callback(int action_id, void *userdata) {
             break;
         case DESKTOP_ACTION_SETTINGS:
             wm_launch_settings_app();
+            break;
+        case DESKTOP_ACTION_LOGOUT:
+            if (st) st->should_quit = 1;
             break;
         default:
             break;
@@ -255,11 +261,18 @@ void wm_set_focused_client(WmState *st, Client *c) {
     Display *d = st->dpy;
     for (Client *curr = st->clients; curr; curr = curr->next) {
         int was_focused = curr->is_focused;
+        int had_attention = (curr->demands_attention || curr->is_urgent);
         curr->is_focused = (curr == c);
-        if (was_focused != curr->is_focused) {
-            wm_update_client_focus_button_grabs(d, curr);
-            ewmh_sync_client_state_ex(d, curr->win, curr->is_fullscreen, curr->is_maximized,
-                                      curr->is_minimized, curr->is_focused);
+        if (curr == c && had_attention) {
+            curr->demands_attention = 0;
+            curr->is_urgent = 0;
+        }
+        int has_attention = (curr->demands_attention || curr->is_urgent);
+        if (was_focused != curr->is_focused || had_attention != has_attention) {
+            if (was_focused != curr->is_focused) {
+                wm_update_client_focus_button_grabs(d, curr);
+            }
+            ewmh_sync_client_state_all(d, curr);
         }
         if (was_focused != curr->is_focused || curr == c) {
             wm_apply_client_border(st, curr, st->current_border_width);
@@ -290,7 +303,8 @@ void wm_dismiss_desktop_menu(WmState *st) {
     XUngrabPointer(st->dpy, CurrentTime);
     Client *refocus = NULL;
     for (Client *curr = st->clients; curr; curr = curr->next) {
-        if (curr->is_focused && !curr->is_minimized && curr->workspace == st->cfg.current_workspace) {
+        if (curr->is_focused && !curr->is_minimized &&
+            (curr->workspace == st->cfg.current_workspace || curr->is_sticky)) {
             refocus = curr;
             break;
         }
@@ -370,7 +384,7 @@ void wm_reflow_all(WmState *st) {
             int idx = 0;
             for (Client *curr = st->clients; curr && idx < 128; curr = curr->next) {
                 if (curr->mode == CLIENT_TILED && !curr->is_minimized && !curr->is_fullscreen &&
-                    curr->workspace == st->cfg.current_workspace &&
+                    (curr->workspace == st->cfg.current_workspace || curr->is_sticky) &&
                     monitor_find_for_rect(st->monitors, st->monitor_count,
                                           curr->x, curr->y, curr->width, curr->height) == m) {
                     tiled[idx++] = curr;
@@ -388,7 +402,8 @@ void wm_reflow_all(WmState *st) {
     }
 
     for (Client *c = st->clients; c; c = c->next) {
-        if (c->is_minimized || c->is_fullscreen || c->workspace != st->cfg.current_workspace) continue;
+        if (c->is_minimized || c->is_fullscreen ||
+            (!c->is_sticky && c->workspace != st->cfg.current_workspace)) continue;
         if (c->mode == CLIENT_TILED || c->is_maximized) {
             if (c->is_maximized) {
                 LayoutConfig mon_cfg;
@@ -409,47 +424,109 @@ void wm_reflow_all(WmState *st) {
     XFlush(st->dpy);
 }
 
+void wm_restack_layers(WmState *st) {
+    if (!st || !st->dpy || st->root == None) return;
+
+    int total = 0;
+    for (Client *c = st->clients; c; c = c->next) {
+        if (!c->is_minimized && !c->ws_hidden) total++;
+    }
+    if (total <= 1) {
+        wm_update_ewmh_client_list(st);
+        return;
+    }
+
+    Client *stack_arr[64];
+    Window stack_wins[64];
+    Client **arr = (total <= 64) ? stack_arr : malloc((size_t)total * sizeof(Client *));
+    Window *top_to_bottom = (total <= 64) ? stack_wins : malloc((size_t)total * sizeof(Window));
+    if (!arr || !top_to_bottom) {
+        if (arr && arr != stack_arr) free(arr);
+        if (top_to_bottom && top_to_bottom != stack_wins) free(top_to_bottom);
+        wm_update_ewmh_client_list(st);
+        return;
+    }
+
+    int n = 0;
+    Window qroot = None, qparent = None;
+    Window *children = NULL;
+    unsigned int nchildren = 0;
+    if (XQueryTree(st->dpy, st->root, &qroot, &qparent, &children, &nchildren) && children) {
+        for (unsigned int i = 0; i < nchildren; i++) {
+            Client *c = client_find_by_any(st->clients, children[i]);
+            if (!c || c->is_minimized || c->ws_hidden) continue;
+            if (client_outer_win(c) != children[i]) continue;
+            if (n < total) arr[n++] = c;
+        }
+        XFree(children);
+    }
+    for (Client *c = st->clients; c; c = c->next) {
+        if (c->is_minimized || c->ws_hidden) continue;
+        int seen = 0;
+        for (int i = 0; i < n; i++) {
+            if (arr[i] == c) { seen = 1; break; }
+        }
+        if (!seen && n < total) arr[n++] = c;
+    }
+
+    ewmh_sort_clients_by_effective_layer(arr, n, st->clients);
+    for (int i = 0; i < n; i++) {
+        top_to_bottom[i] = client_outer_win(arr[n - 1 - i]);
+    }
+    if (n > 1) {
+        XRestackWindows(st->dpy, top_to_bottom, n);
+    }
+
+    if (arr != stack_arr) free(arr);
+    if (top_to_bottom != stack_wins) free(top_to_bottom);
+    wm_update_ewmh_client_list(st);
+}
+
 void wm_raise_client_with_transients(WmState *st, Client *target_c) {
     if (!st || !st->dpy || !target_c) return;
     XRaiseWindow(st->dpy, client_outer_win(target_c));
 
     for (Client *c = st->clients; c; c = c->next) {
-        if (c == target_c || c->is_minimized || c->workspace != target_c->workspace) continue;
+        if (c == target_c || c->is_minimized ||
+            (!c->is_sticky && c->workspace != target_c->workspace)) continue;
         if (c->transient_for == target_c->win) {
             XRaiseWindow(st->dpy, client_outer_win(c));
             for (Client *gc = st->clients; gc; gc = gc->next) {
-                if (gc == c || gc == target_c || gc->is_minimized || gc->workspace != target_c->workspace) continue;
+                if (gc == c || gc == target_c || gc->is_minimized ||
+                    (!gc->is_sticky && gc->workspace != target_c->workspace)) continue;
                 if (gc->transient_for == c->win) {
                     XRaiseWindow(st->dpy, client_outer_win(gc));
                 }
             }
         }
     }
+    wm_restack_layers(st);
 }
 
 void wm_activate_client(WmState *st, Client *target_c) {
     if (!st || !st->dpy || !target_c) return;
 
     int switched = 0;
-    if (target_c->workspace != st->cfg.current_workspace) {
+    if (!target_c->is_sticky && target_c->workspace != st->cfg.current_workspace) {
         switched = workspace_switch(st->dpy, st->root, st->clients, &st->cfg,
                                     target_c->workspace, st->num_workspaces, NULL);
     }
 
     if (target_c->is_minimized) {
         target_c->is_minimized = 0;
+        ewmh_set_wm_state(st->dpy, target_c->win, NormalState);
+        ewmh_sync_client_state_all(st->dpy, target_c);
         if (target_c->frame != None && target_c->win != None) {
             XMapWindow(st->dpy, target_c->win);
         }
         Window outer = client_outer_win(target_c);
         if (outer != None) {
+            workspace_set_slide_hint(st->dpy, outer, NULL);
             XMapWindow(st->dpy, outer);
         }
-        ewmh_set_wm_state(st->dpy, target_c->win, NormalState);
         wm_raise_client_with_transients(st, target_c);
         wm_set_focused_client(st, target_c);
-        ewmh_sync_client_state_ex(st->dpy, target_c->win, target_c->is_fullscreen,
-                                  target_c->is_maximized, target_c->is_minimized, target_c->is_focused);
+        ewmh_sync_client_state_all(st->dpy, target_c);
         if (target_c->frame != None && !target_c->is_fullscreen) {
             titlebar_draw(st->dpy, target_c, &st->tb_cfg);
         }
@@ -483,7 +560,7 @@ void wm_move_client_to_workspace(WmState *st, Client *c, int target_ws) {
     Client *next_focus = NULL;
     if (workspace_move_client(st->dpy, c, st->clients, &st->cfg,
                               target_ws, st->num_workspaces, &next_focus)) {
-        if (c->workspace != st->cfg.current_workspace) {
+        if (!c->is_sticky && c->workspace != st->cfg.current_workspace) {
             wm_set_focused_client(st, next_focus);
         } else {
             wm_set_focused_client(st, c);
@@ -498,25 +575,31 @@ void wm_minimize_client(WmState *st, Client *c) {
     if (wm_drag_should_cancel(&st->drag, c)) {
         wm_cancel_active_drag(st);
     }
+    int was_focused = c->is_focused;
     c->is_minimized = 1;
+    c->is_focused = 0;
+    ewmh_set_wm_state(st->dpy, c->win, IconicState);
+    ewmh_sync_client_state_all(st->dpy, c);
     Window outer = client_outer_win(c);
     if (outer != None) {
+        workspace_set_slide_hint(st->dpy, outer, NULL);
+        if (c->frame == None) {
+            c->ignore_unmap++;
+        }
         XUnmapWindow(st->dpy, outer);
     }
-    ewmh_set_wm_state(st->dpy, c->win, IconicState);
-    if (c->is_focused) {
-        c->is_focused = 0;
+    if (was_focused) {
         wm_update_client_focus_button_grabs(st->dpy, c);
         Client *next_focus = NULL;
         for (Client *curr = st->clients; curr; curr = curr->next) {
-            if (!curr->is_minimized && curr->workspace == st->cfg.current_workspace) {
+            if (!curr->is_minimized &&
+                (curr->workspace == st->cfg.current_workspace || curr->is_sticky)) {
                 next_focus = curr;
                 break;
             }
         }
         wm_set_focused_client(st, next_focus);
     }
-    ewmh_sync_client_state_ex(st->dpy, c->win, c->is_fullscreen, c->is_maximized, c->is_minimized, 0);
     wm_reflow_all(st);
 }
 
@@ -550,7 +633,8 @@ void wm_start_alttab_switcher(WmState *st, int same_app_only, int reverse) {
     AltTab *at = &st->alttab;
     Client *focused_win = NULL;
     for (Client *c = st->clients; c; c = c->next) {
-        if (c->is_focused && !c->is_minimized && c->workspace == st->cfg.current_workspace) {
+        if (c->is_focused && !c->is_minimized &&
+            (c->workspace == st->cfg.current_workspace || c->is_sticky)) {
             focused_win = c;
             break;
         }
@@ -592,9 +676,13 @@ void wm_update_ewmh_client_list(WmState *st) {
     for (Client *c = st->clients; c; c = c->next) count++;
     if (count == 0) {
         XDeleteProperty(st->dpy, st->root, st->atoms.net_client_list);
+        if (st->atoms.net_client_list_stacking != None) {
+            XDeleteProperty(st->dpy, st->root, st->atoms.net_client_list_stacking);
+        }
         return;
     }
-    Window *wins = malloc((size_t)count * sizeof(Window));
+    Window stack_wins[64];
+    Window *wins = (count <= 64) ? stack_wins : malloc((size_t)count * sizeof(Window));
     if (!wins) return;
     int i = 0;
     for (Client *c = st->clients; c; c = c->next) {
@@ -602,7 +690,38 @@ void wm_update_ewmh_client_list(WmState *st) {
     }
     XChangeProperty(st->dpy, st->root, st->atoms.net_client_list, XA_WINDOW, 32, PropModeReplace,
                     (unsigned char *)wins, count);
-    free(wins);
+
+    if (st->atoms.net_client_list_stacking != None) {
+        int s = 0;
+        Window qroot = None, qparent = None;
+        Window *children = NULL;
+        unsigned int nchildren = 0;
+        if (XQueryTree(st->dpy, st->root, &qroot, &qparent, &children, &nchildren) && children) {
+            for (unsigned int k = 0; k < nchildren; k++) {
+                Client *c = client_find_by_any(st->clients, children[k]);
+                if (!c || client_outer_win(c) != children[k]) continue;
+                int dup = 0;
+                for (int j = 0; j < s; j++) {
+                    if (wins[j] == c->win) { dup = 1; break; }
+                }
+                if (!dup && s < count) wins[s++] = c->win;
+            }
+            XFree(children);
+        }
+        for (Client *c = st->clients; c; c = c->next) {
+            int seen = 0;
+            for (int j = 0; j < s; j++) {
+                if (wins[j] == c->win) { seen = 1; break; }
+            }
+            if (!seen && s < count) wins[s++] = c->win;
+        }
+        XChangeProperty(st->dpy, st->root, st->atoms.net_client_list_stacking,
+                        XA_WINDOW, 32, PropModeReplace, (unsigned char *)wins, s);
+    }
+
+    if (wins != stack_wins) {
+        free(wins);
+    }
 }
 
 void wm_toggle_maximize_client(WmState *st, Client *c) {
@@ -610,8 +729,7 @@ void wm_toggle_maximize_client(WmState *st, Client *c) {
     LayoutConfig mon_cfg;
     wm_monitor_layout_for_client(st, c, &mon_cfg);
     client_toggle_maximize(st->dpy, c, &mon_cfg);
-    ewmh_sync_client_state_ex(st->dpy, c->win, c->is_fullscreen, c->is_maximized,
-                              c->is_minimized, c->is_focused);
+    ewmh_sync_client_state_all(st->dpy, c);
     wm_reflow_all(st);
     if (c->frame != None && !c->is_fullscreen) {
         titlebar_draw(st->dpy, c, &st->tb_cfg);
@@ -654,8 +772,8 @@ void wm_apply_fullscreen_client(WmState *st, Client *c, int want) {
         wm_reflow_all(st);
         wm_publish_titlebar_state(st);
     }
-    ewmh_sync_client_state_ex(st->dpy, c->win, c->is_fullscreen, c->is_maximized,
-                              c->is_minimized, c->is_focused);
+    ewmh_sync_client_state_all(st->dpy, c);
+    wm_restack_layers(st);
 }
 
 void wm_client_manage(WmState *st, Window w) {
@@ -753,14 +871,20 @@ void wm_client_manage(WmState *st, Window w) {
     ewmh_set_frame_extents(d, w, 0, 0, 0, 0);
     ewmh_set_allowed_actions(d, w, can_fs);
     ewmh_set_wm_state(d, w, NormalState);
+    workspace_set_slide_hint(d, w, NULL);
+    ewmh_read_initial_ext_states(d, c);
+    if (parent && parent->is_sticky) {
+        c->is_sticky = 1;
+    }
 
-    workspace_set_client_desktop(d, w, c->workspace);
-    if (c->workspace != st->cfg.current_workspace) {
+    workspace_set_client_sticky(d, w, c->is_sticky, c->workspace);
+    if (!c->is_sticky && c->workspace != st->cfg.current_workspace) {
         c->ws_hidden = 1;
         XMoveResizeWindow(d, w, c->x, c->y, (unsigned int)c->width, (unsigned int)c->height);
         if (titlebar_should_frame_client(&st->tb_cfg, c)) {
             wm_client_attach_frame(st, c);
         }
+        ewmh_sync_client_state_all(d, c);
     } else {
         XMapWindow(d, w);
         if (ewmh_window_has_fullscreen_state(d, w)) {
@@ -774,12 +898,14 @@ void wm_client_manage(WmState *st, Window w) {
             wm_client_attach_frame(st, c);
         }
         if (client_find(st->clients, w)) {
+            int was_focused = c->is_focused;
             wm_set_focused_client(st, c);
-            ewmh_sync_client_state_ex(d, w, c->is_fullscreen, c->is_maximized,
-                                      c->is_minimized, c->is_focused);
+            if (was_focused == c->is_focused) {
+                ewmh_sync_client_state_all(d, c);
+            }
         }
     }
-    wm_update_ewmh_client_list(st);
+    wm_restack_layers(st);
     wm_publish_titlebar_state(st);
 }
 
@@ -828,7 +954,8 @@ void wm_client_teardown(WmState *st, Window w) {
     if (was_focused) {
         Client *next_focus = NULL;
         for (Client *curr = st->clients; curr; curr = curr->next) {
-            if (!curr->is_minimized && curr->workspace == st->cfg.current_workspace) {
+            if (!curr->is_minimized &&
+                (curr->workspace == st->cfg.current_workspace || curr->is_sticky)) {
                 next_focus = curr;
                 break;
             }

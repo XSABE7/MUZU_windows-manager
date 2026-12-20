@@ -1,3 +1,6 @@
+// this for MUZU made in 2026-11-29 by peachyx86SABE7, Fix and verify by Gemini 4 Hydorgen and  peachyX86SABE7
+// MODIFINE AND PR ARE OPEN WITH APPOVE BY peachyX86SABE7 ONLY
+
 #ifndef MUZU_WM_STATE_H
 #define MUZU_WM_STATE_H
 
@@ -50,6 +53,8 @@ typedef struct WmState {
     int focus_follows_mouse_enabled;
     int desktop_menu_enabled;
     int current_border_width;
+    int min_window_w;
+    int min_window_h;
     unsigned long focus_border_pixel;
     unsigned long unfocus_border_pixel;
 
@@ -60,6 +65,11 @@ typedef struct WmState {
     TitlebarConfig tb_cfg;
     Window tb_last_click_win;
     Time tb_last_click_time;
+    unsigned long long last_tb_reload_ms;
+    unsigned long long last_settings_reload_ms;
+    unsigned int pending_tb_reload : 1;
+    unsigned int pending_settings_reload : 1;
+    unsigned int should_quit : 1;
 } WmState;
 
 #endif

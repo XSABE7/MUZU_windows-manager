@@ -1,3 +1,6 @@
+// this for MUZU made in 2026-10-21 by peachyx86SABE7, Fix and verify by Gemini 4 Hydorgen and  peachyX86SABE7
+// MODIFINE AND PR ARE OPEN WITH APPOVE BY peachyX86SABE7 ONLY
+
 #define _GNU_SOURCE
 #include <stdio.h>
 #include <stdlib.h>
@@ -5,6 +8,8 @@
 #include <strings.h>
 #include <unistd.h>
 #include <ctype.h>
+#include <fcntl.h>
+#include <pwd.h>
 #include <signal.h>
 #include <sys/stat.h>
 #include <X11/Xlib.h>
@@ -27,36 +32,50 @@ static void discard_rest_of_line(FILE *f, const char *buf) {
     while ((ch = fgetc(f)) != EOF && ch != '\n') {}
 }
 
-static int config_dir(char *out, size_t len) {
+static const char *resolve_home_dir(void) {
     const char *home = getenv("HOME");
-    if (!home) home = "/tmp";
-    return snprintf(out, len, "%s/.config/muzuwm", home) < (int)len;
+    if (home && home[0] == '/') return home;
+    struct passwd *pw = getpwuid(getuid());
+    if (pw && pw->pw_dir && pw->pw_dir[0] == '/') return pw->pw_dir;
+    return NULL;
+}
+
+static int config_dir(char *out, size_t len) {
+    const char *home = resolve_home_dir();
+    if (!home) return 0;
+    int n = snprintf(out, len, "%s/.config/muzuwm", home);
+    return (n > 0 && (size_t)n < len);
 }
 
 static int config_path(const char *name, char *out, size_t len) {
     char dir[512];
     if (!config_dir(dir, sizeof(dir))) return 0;
-    return snprintf(out, len, "%s/%s", dir, name) < (int)len;
+    int n = snprintf(out, len, "%s/%s", dir, name);
+    return (n > 0 && (size_t)n < len);
 }
 
 static void write_default(const char *name, const char *content) {
     char path[600];
     if (!config_path(name, path, sizeof(path))) return;
-    if (access(path, F_OK) == 0) return;
-    FILE *f = fopen(path, "w");
-    if (!f) return;
+    int fd = open(path, O_WRONLY | O_CREAT | O_EXCL | O_CLOEXEC, 0600);
+    if (fd < 0) return;
+    FILE *f = fdopen(fd, "w");
+    if (!f) {
+        close(fd);
+        return;
+    }
     fputs(content, f);
     fclose(f);
 }
 
 void config_rules_ensure_files(void) {
-    const char *home = getenv("HOME");
-    if (!home) home = "/tmp";
+    const char *home = resolve_home_dir();
+    if (!home) return;
     char dir[512];
-    snprintf(dir, sizeof(dir), "%s/.config", home);
-    mkdir(dir, 0755);
+    if (snprintf(dir, sizeof(dir), "%s/.config", home) >= (int)sizeof(dir)) return;
+    mkdir(dir, 0700);
     if (!config_dir(dir, sizeof(dir))) return;
-    mkdir(dir, 0755);
+    mkdir(dir, 0700);
 
     write_default("fullscreen_allowlist",
         "# Apps listed here open maximized. One WM_CLASS name or window title per line\n"
@@ -198,6 +217,25 @@ int config_get_border_width(void) {
     return (int)bw;
 }
 
+static int config_get_min_window_dim(const char *key, int fallback) {
+    char value[32];
+    if (!config_get_setting(key, value, sizeof(value))) return fallback;
+    char *end = NULL;
+    long v = strtol(value, &end, 10);
+    if (!end || *end != '\0') return fallback;
+    if (v < 1) return 1;
+    if (v > 4096) return 4096;
+    return (int)v;
+}
+
+int config_get_min_window_width(void) {
+    return config_get_min_window_dim("min_window_width", 100);
+}
+
+int config_get_min_window_height(void) {
+    return config_get_min_window_dim("min_window_height", 100);
+}
+
 static int hex_nibble(char ch) {
     if (ch >= '0' && ch <= '9') return ch - '0';
     if (ch >= 'a' && ch <= 'f') return 10 + (ch - 'a');
@@ -250,6 +288,7 @@ void config_get_unfocus_border_color(char *out, size_t out_len) {
 
 static int is_safe_xkb_chars(const char *s, int allow_colon) {
     if (!s || s[0] == '\0') return 0;
+    if (!isalnum((unsigned char)s[0])) return 0;
     for (size_t i = 0; s[i] != '\0'; i++) {
         unsigned char c = (unsigned char)s[i];
         int ok = isalnum(c) || c == ',' || c == '_' || c == '-' || c == '(' || c == ')';
@@ -382,11 +421,18 @@ void config_spawn_command(const char *cmd) {
 void config_run_autostart(void) {
     char path[600];
     if (!config_path("auto_allowlist", path, sizeof(path))) return;
-    char cmds[MAX_AUTOSTART_CMDS][256];
-    int n = config_load_auto_allowlist_file(path, cmds, MAX_AUTOSTART_CMDS);
-    for (int i = 0; i < n; i++) {
-        config_spawn_command(cmds[i]);
+    FILE *f = fopen(path, "r");
+    if (!f) return;
+    int count = 0;
+    char line[512];
+    while (count < MAX_AUTOSTART_CMDS && fgets(line, sizeof(line), f)) {
+        discard_rest_of_line(f, line);
+        char *cmd = trim(line);
+        if (cmd[0] == '\0' || cmd[0] == '#') continue;
+        config_spawn_command(cmd);
+        count++;
     }
+    fclose(f);
 }
 
 /* ---------------------------------------------------------------- shortcuts */
@@ -456,6 +502,7 @@ static int parse_action(char *action, ShortcutActionType *type, int *target_ws, 
     else if (strcmp(action, "layout_next") == 0 || strcmp(action, "layout_toggle") == 0) *type = SHORTCUT_ACT_LAYOUT_NEXT;
     else if (strcmp(action, "workspace_next") == 0) *type = SHORTCUT_ACT_WS_NEXT;
     else if (strcmp(action, "workspace_prev") == 0) *type = SHORTCUT_ACT_WS_PREV;
+    else if (strcmp(action, "logout") == 0 || strcmp(action, "exit") == 0 || strcmp(action, "quit") == 0) *type = SHORTCUT_ACT_LOGOUT;
     else if (strncmp(action, "workspace_", 10) == 0) {
         char *end = NULL;
         long n = strtol(action + 10, &end, 10);
@@ -523,6 +570,7 @@ void shortcuts_init_defaults(ShortcutConfig *sc) {
     shortcuts_set(sc, Mod4Mask | ShiftMask, XK_4, SHORTCUT_ACT_WS_MOVE, 3, NULL);
     shortcuts_set(sc, Mod4Mask, XK_Page_Up, SHORTCUT_ACT_WS_PREV, 0, NULL);
     shortcuts_set(sc, Mod4Mask, XK_Page_Down, SHORTCUT_ACT_WS_NEXT, 0, NULL);
+    shortcuts_set(sc, Mod4Mask | ShiftMask, XK_e, SHORTCUT_ACT_LOGOUT, 0, NULL);
 }
 
 void shortcuts_load_file(ShortcutConfig *sc, const char *path) {

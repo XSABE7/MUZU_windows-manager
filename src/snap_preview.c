@@ -1,3 +1,6 @@
+// this for MUZU made in 2026-11-06 by peachyx86SABE7, Fix and verify by Gemini 4 Hydorgen and  peachyX86SABE7
+// MODIFINE AND PR ARE OPEN WITH APPOVE BY peachyX86SABE7 ONLY
+
 #include <stdlib.h>
 #include <string.h>
 #include <X11/Xlib.h>
@@ -88,20 +91,14 @@ void snap_preview_calculate_rect(SnapState snap, int screen_w, int screen_h,
                                            out_x, out_y, out_w, out_h);
 }
 
-void snap_preview_init(Display *dpy, Window root, SnapPreview *preview) {
-    if (!preview) return;
-    preview->win = None;
-    preview->is_visible = 0;
-    preview->current_snap = SNAP_NONE;
-    preview->x = 0;
-    preview->y = 0;
-    preview->width = 100;
-    preview->height = 100;
-
-    if (!dpy || root == None) return;
+static int snap_preview_ensure_window(Display *dpy, SnapPreview *preview) {
+    if (!dpy || !preview) return 0;
+    if (preview->win != None) return 1;
 
     int screen = DefaultScreen(dpy);
+    Window root = RootWindow(dpy, screen);
     XSetWindowAttributes attrs;
+    memset(&attrs, 0, sizeof(attrs));
     attrs.override_redirect = True;
     attrs.background_pixel = BlackPixel(dpy, screen);
     attrs.border_pixel = WhitePixel(dpy, screen);
@@ -110,12 +107,26 @@ void snap_preview_init(Display *dpy, Window root, SnapPreview *preview) {
                                  CopyFromParent, InputOutput, CopyFromParent,
                                  CWOverrideRedirect | CWBackPixel | CWBorderPixel,
                                  &attrs);
+    if (preview->win == None) return 0;
 
-    // Set 40% opacity via _NET_WM_WINDOW_OPACITY if compositor is active
     Atom net_wm_opacity = XInternAtom(dpy, "_NET_WM_WINDOW_OPACITY", False);
     unsigned long opacity = (unsigned long)(0.40 * 0xFFFFFFFF);
     XChangeProperty(dpy, preview->win, net_wm_opacity, XA_CARDINAL, 32,
                     PropModeReplace, (unsigned char *)&opacity, 1);
+    return 1;
+}
+
+void snap_preview_init(Display *dpy, Window root, SnapPreview *preview) {
+    (void)dpy;
+    (void)root;
+    if (!preview) return;
+    preview->win = None;
+    preview->is_visible = 0;
+    preview->current_snap = SNAP_NONE;
+    preview->x = 0;
+    preview->y = 0;
+    preview->width = 100;
+    preview->height = 100;
 }
 
 void snap_preview_update_in_monitor(Display *dpy, SnapPreview *preview, SnapState snap,
@@ -138,8 +149,8 @@ void snap_preview_update_in_monitor(Display *dpy, SnapPreview *preview, SnapStat
     preview->width = w;
     preview->height = h;
 
-    if (dpy && preview->win != None) {
-        XMoveResizeWindow(dpy, preview->win, x, y, w, h);
+    if (dpy && snap_preview_ensure_window(dpy, preview)) {
+        XMoveResizeWindow(dpy, preview->win, x, y, (unsigned int)w, (unsigned int)h);
         if (!preview->is_visible) {
             XMapRaised(dpy, preview->win);
             preview->is_visible = 1;

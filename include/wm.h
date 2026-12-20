@@ -1,3 +1,6 @@
+// this for MUZU made in 2026-10-19 by peachyx86SABE7, Fix and verify by Gemini 4 Hydorgen and  peachyX86SABE7
+// MODIFINE AND PR ARE OPEN WITH APPOVE BY peachyX86SABE7 ONLY
+
 #ifndef MUZU_WM_H
 #define MUZU_WM_H
 
@@ -39,33 +42,39 @@ typedef enum {
 typedef struct Client {
     Window win;
     Window frame;
+    Window transient_for;
+    cairo_surface_t *icon_surface;
+    struct Client *next;
     int x, y, width, height;
-    ClientMode mode;
-    SnapState snap_state;
-    int is_csd;
-    int is_splash;
-    int is_minimized;
-    int is_maximized;
-    int is_fullscreen;
     int saved_x, saved_y, saved_width, saved_height;
-    ClientMode saved_mode;
     int saved_fs_x, saved_fs_y, saved_fs_w, saved_fs_h;
-    ClientMode saved_fs_mode;
-    SnapState saved_fs_snap;
-    int saved_fs_maximized;
-    char title[256];
-    cairo_surface_t *titlebar_surface;
     int titlebar_height;
     int titlebar_hover_btn;
-    cairo_surface_t *icon_surface;
-    time_t last_unfocus_time;
-    int is_focused;
-    int can_fullscreen;
     int slot;
     int workspace;
-    int ws_hidden;
-    Window transient_for;
-    struct Client *next;
+    ClientMode mode;
+    SnapState snap_state;
+    ClientMode saved_mode;
+    ClientMode saved_fs_mode;
+    SnapState saved_fs_snap;
+    unsigned int is_csd : 1;
+    unsigned int is_splash : 1;
+    unsigned int is_minimized : 1;
+    unsigned int is_maximized : 1;
+    unsigned int is_fullscreen : 1;
+    unsigned int saved_fs_maximized : 1;
+    unsigned int is_focused : 1;
+    unsigned int can_fullscreen : 1;
+    unsigned int ws_hidden : 1;
+    unsigned int is_above : 1;
+    unsigned int is_below : 1;
+    unsigned int is_sticky : 1;
+    unsigned int demands_attention : 1;
+    unsigned int is_urgent : 1;
+    unsigned int skip_taskbar : 1;
+    unsigned int skip_pager : 1;
+    unsigned int ignore_unmap;
+    char title[128];
 } Client;
 
 typedef struct {
@@ -126,9 +135,27 @@ int wm_drag_commit_if_grabbed(DragState *drag, Client *c, int is_resize,
                               int start_x, int start_y, int grab_status);
 int wm_drag_commit_with_dir(DragState *drag, Client *c, int is_resize, int resize_dir,
                             int start_x, int start_y, int grab_status);
+typedef struct {
+    int min_w;
+    int min_h;
+    int max_w;
+    int max_h;
+    int base_w;
+    int base_h;
+    int inc_w;
+    int inc_h;
+} SizeLimits;
+
 void wm_compute_resize_rect(int orig_x, int orig_y, int orig_w, int orig_h,
                             int dx, int dy, int dir, int min_w, int min_h,
                             int *out_x, int *out_y, int *out_w, int *out_h);
+void wm_compute_resize_rect_clamped(int orig_x, int orig_y, int orig_w, int orig_h,
+                                    int dx, int dy, int dir, const SizeLimits *limits,
+                                    int *out_x, int *out_y, int *out_w, int *out_h);
+void wm_compute_resize_rect_in_bounds(int orig_x, int orig_y, int orig_w, int orig_h,
+                                      int dx, int dy, int dir, const SizeLimits *limits,
+                                      int work_x, int work_y, int work_w, int work_h,
+                                      int *out_x, int *out_y, int *out_w, int *out_h);
 int wm_drag_prepare_resize(Client *c);
 int wm_drag_should_cancel(const DragState *drag, const Client *c);
 void wm_drag_reset(DragState *drag);

@@ -1,4 +1,7 @@
 #!/usr/bin/env bash
+# this for MUZU made in 2026-10-19 by peachyx86SABE7, Fix and verify by Gemini 4 Hydorgen and  peachyX86SABE7
+# MODIFINE AND PR ARE OPEN WITH APPOVE BY peachyX86SABE7 ONLY
+
 set -euo pipefail
 
 echo "================================================="

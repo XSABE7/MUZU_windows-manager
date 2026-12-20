@@ -1,3 +1,6 @@
+// this for MUZU made in 2026-10-19 by peachyx86SABE7, Fix and verify by Gemini 4 Hydorgen and  peachyX86SABE7
+// MODIFINE AND PR ARE OPEN WITH APPOVE BY peachyX86SABE7 ONLY
+
 #define _POSIX_C_SOURCE 200809L
 #include <ctype.h>
 #include <math.h>
@@ -449,19 +452,21 @@ void titlebar_draw(Display *dpy, Client *c, const TitlebarConfig *cfg) {
     int screen = DefaultScreen(dpy);
     Visual *visual = DefaultVisual(dpy, screen);
     int width = (c->width > 0) ? c->width : 100;
+    if (width > 16384) width = 16384;
     int h = c->titlebar_height;
+    if (h > TITLEBAR_MAX_HEIGHT) h = TITLEBAR_MAX_HEIGHT;
 
-    if (!c->titlebar_surface) {
-        c->titlebar_surface = cairo_xlib_surface_create(dpy, c->frame, visual, width, h);
-    } else {
-        cairo_xlib_surface_set_size(c->titlebar_surface, width, h);
-    }
-    if (!c->titlebar_surface || cairo_surface_status(c->titlebar_surface) != CAIRO_STATUS_SUCCESS) {
+    cairo_surface_t *surf = cairo_xlib_surface_create(dpy, c->frame, visual, width, h);
+    if (!surf) return;
+    if (cairo_surface_status(surf) != CAIRO_STATUS_SUCCESS) {
+        cairo_surface_destroy(surf);
         return;
     }
 
-    titlebar_draw_surface(c->titlebar_surface, width, c, cfg);
-    cairo_surface_flush(c->titlebar_surface);
+    titlebar_draw_surface(surf, width, c, cfg);
+    cairo_surface_flush(surf);
+    cairo_surface_finish(surf);
+    cairo_surface_destroy(surf);
     XFlush(dpy);
 }
 
@@ -532,10 +537,5 @@ void client_toggle_maximize(Display *dpy, Client *c, LayoutConfig *cfg) {
 }
 
 void titlebar_cleanup(Client *c) {
-    if (!c) return;
-    if (c->titlebar_surface) {
-        cairo_surface_finish(c->titlebar_surface);
-        cairo_surface_destroy(c->titlebar_surface);
-        c->titlebar_surface = NULL;
-    }
+    (void)c;
 }
