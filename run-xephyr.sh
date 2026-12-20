@@ -1,4 +1,7 @@
 #!/usr/bin/env bash
+# this for MUZU made in 2026-10-19 by peachyx86SABE7, Fix and verify by Gemini 4 Hydorgen and  peachyX86SABE7
+# MODIFINE AND PR ARE OPEN WITH APPOVE BY peachyX86SABE7 ONLY
+
 set -e
 
 # Support resolution argument: default to 1280x700 (fits cleanly inside 1366x768 host screens), allow 800x600, 1366x768, 1920x1080, etc.

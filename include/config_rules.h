@@ -1,3 +1,6 @@
+// this for MUZU made in 11-21-2026 11:06:39 by peachyx86SABE7, Fix and verify by Gemini 4 Hydorgen, peachyX86SABE7
+// MODIFINE AND PR ARE OPEN WITH APPOVE BY peachyX86SABE7 ONLY
+
 #ifndef MUZU_CONFIG_RULES_H
 #define MUZU_CONFIG_RULES_H
 
