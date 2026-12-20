@@ -58,21 +58,26 @@ DEFAULT_SETTINGS = {
 }
 
 DEFAULT_SHORTCUT_LINES = [
+    "# MUZUwm Keyboard Shortcuts (~/.config/muzuwm/shortcuts.conf)",
+    "# Format: MODS+KEY = ACTION",
+    "# Modifiers: Super, Alt, Ctrl, Shift",
+    "",
+    "# --- Window Management ---",
     "Super+Left = tile_left",
     "Super+Right = tile_right",
     "Super+Up = maximize",
     "Super+Down = float",
-    "Super+F1 = toggle_tiling_mode",
-    "Super+Ctrl+Left = free_move_left",
-    "Super+Ctrl+Right = free_move_right",
-    "Super+Ctrl+Up = free_move_up",
-    "Super+Ctrl+Down = free_move_down",
-    "Ctrl+Left = tiling_snap_left",
-    "Ctrl+Right = tiling_snap_right",
+    "Super+m = maximize",
+    "Super+f = fullscreen",
+    "Super+z = minimize",
+    "Super+q = close_window",
+    "Super+x = close_window",
+    "",
+    "# --- Window Switcher (Alt+Tab) ---",
     "Alt+Tab = alttab_next",
     "Alt+grave = alttab_same_app",
-    "Super+Space = layout_next",
-    "# Super+v = exec copyq toggle",
+    "",
+    "# --- Window Slots (1-10) ---",
     "Super+1 = slot_1",
     "Super+2 = slot_2",
     "Super+3 = slot_3",
@@ -83,15 +88,8 @@ DEFAULT_SHORTCUT_LINES = [
     "Super+8 = slot_8",
     "Super+9 = slot_9",
     "Super+0 = slot_10",
-    "Super+Alt+Left = monitor_focus_prev",
-    "Super+Alt+Right = monitor_focus_next",
-    "Super+Alt+Shift+Left = monitor_move_prev",
-    "Super+Alt+Shift+Right = monitor_move_next",
-    "Super+Return = exec wezterm",
-    "Super+b = exec google-chrome",
-    "Super+q = close_window",
-    "Super+m = maximize",
-    "Super+z = minimize",
+    "",
+    "# --- Workspaces ---",
     "Super+Ctrl+1 = workspace_1",
     "Super+Ctrl+2 = workspace_2",
     "Super+Ctrl+3 = workspace_3",
@@ -102,6 +100,33 @@ DEFAULT_SHORTCUT_LINES = [
     "Super+Shift+4 = move_workspace_4",
     "Super+Page_Up = workspace_prev",
     "Super+Page_Down = workspace_next",
+    "",
+    "# --- Multi-Monitor ---",
+    "Super+Alt+Left = monitor_focus_prev",
+    "Super+Alt+Right = monitor_focus_next",
+    "Super+Alt+Shift+Left = monitor_move_prev",
+    "Super+Alt+Shift+Right = monitor_move_next",
+    "",
+    "# --- BSP Tiling Mode (Super+F1) ---",
+    "Super+F1 = toggle_tiling_mode",
+    "Ctrl+Left = tiling_snap_left",
+    "Ctrl+Right = tiling_snap_right",
+    "Super+Ctrl+Left = free_move_left",
+    "Super+Ctrl+Right = free_move_right",
+    "Super+Ctrl+Up = free_move_up",
+    "Super+Ctrl+Down = free_move_down",
+    "",
+    "# --- Keyboard Language Layout ---",
+    "Super+Space = layout_next",
+    "",
+    "# --- Apps, Launcher & Clipboard ---",
+    "Super+Return = exec wezterm start --always-new-process || alacritty || xterm",
+    "Super+b = exec x-www-browser || firefox || google-chrome",
+    "Super+d = launcher",
+    "# Super+v = exec copyq toggle",
+    "",
+    "# --- Session ---",
+    "Super+Shift+e = logout",
 ]
 
 DEFAULT_RULES_TEMPLATE = (
@@ -793,9 +818,12 @@ def build_and_run_gui(initial_category=None):
             edit_btn.connect("clicked", self._on_sc_edit)
             del_btn = Gtk.Button(label="Remove")
             del_btn.connect("clicked", self._on_sc_remove)
+            reset_btn = Gtk.Button(label="Load Full Defaults")
+            reset_btn.connect("clicked", self._on_sc_reset_defaults)
             sc_btns.pack_start(add_btn, False, False, 0)
             sc_btns.pack_start(edit_btn, False, False, 0)
             sc_btns.pack_start(del_btn, False, False, 0)
+            sc_btns.pack_end(reset_btn, False, False, 0)
             tbl_box.pack_start(sc_btns, False, False, 0)
             nb.append_page(tbl_box, Gtk.Label(label="Shortcuts"))
 
@@ -1036,6 +1064,11 @@ def build_and_run_gui(initial_category=None):
             model.remove(it)
             self._sync_table_to_raw()
             self._set_dirty(True)
+
+        def _on_sc_reset_defaults(self, _btn):
+            self._load_shortcuts_into_ui("\n".join(DEFAULT_SHORTCUT_LINES) + "\n")
+            self._set_dirty(True)
+            self.status_label.set_text("Loaded full default shortcuts (click Apply to save)")
 
         def _select_page(self, page_id):
             target = DEFAULT_GROUP_PAGE.get(page_id, page_id)

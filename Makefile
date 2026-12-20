@@ -87,6 +87,7 @@ install: muzuwm
 	install -m 644 config/muzuwm-portals.conf "$(DESTDIR)$(PREFIX)/share/xdg-desktop-portal/muzuwm-portals.conf"
 	install -d "$(DESTDIR)/etc/muzuwm"
 	install -m 644 config/muzuwm.conf "$(DESTDIR)/etc/muzuwm/muzuwm.conf"
+	install -m 644 config/shortcuts.conf "$(DESTDIR)/etc/muzuwm/shortcuts.conf"
 	install -m 644 config/picom.conf "$(DESTDIR)/etc/muzuwm/picom.conf"
 
 uninstall:
