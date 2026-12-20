@@ -99,6 +99,8 @@ void wm_load_appearance_settings(WmState *st) {
     st->focus_follows_mouse_enabled = config_is_focus_follows_mouse_enabled();
     st->desktop_menu_enabled = config_is_desktop_menu_enabled();
     st->current_border_width = config_get_border_width();
+    st->min_window_w = config_get_min_window_width();
+    st->min_window_h = config_get_min_window_height();
     st->cfg.border_width = st->current_border_width;
 
     if (st->dpy) {

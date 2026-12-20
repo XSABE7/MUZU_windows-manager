@@ -217,6 +217,25 @@ int config_get_border_width(void) {
     return (int)bw;
 }
 
+static int config_get_min_window_dim(const char *key, int fallback) {
+    char value[32];
+    if (!config_get_setting(key, value, sizeof(value))) return fallback;
+    char *end = NULL;
+    long v = strtol(value, &end, 10);
+    if (!end || *end != '\0') return fallback;
+    if (v < 1) return 1;
+    if (v > 4096) return 4096;
+    return (int)v;
+}
+
+int config_get_min_window_width(void) {
+    return config_get_min_window_dim("min_window_width", 100);
+}
+
+int config_get_min_window_height(void) {
+    return config_get_min_window_dim("min_window_height", 100);
+}
+
 static int hex_nibble(char ch) {
     if (ch >= '0' && ch <= '9') return ch - '0';
     if (ch >= 'a' && ch <= 'f') return 10 + (ch - 'a');

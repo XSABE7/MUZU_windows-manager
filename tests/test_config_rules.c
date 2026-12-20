@@ -291,9 +291,18 @@ int main(void) {
 
     f = fopen(settings_path, "w");
     assert(f != NULL);
-    fprintf(f, "border_width=99\n");
+    fprintf(f, "border_width=99\nmin_window_width=250\nmin_window_height=180\n");
     fclose(f);
     assert(config_get_border_width() == 16);
+    assert(config_get_min_window_width() == 250);
+    assert(config_get_min_window_height() == 180);
+
+    f = fopen(settings_path, "w");
+    assert(f != NULL);
+    fprintf(f, "min_window_width=-10\nmin_window_height=invalid\n");
+    fclose(f);
+    assert(config_get_min_window_width() == 1);
+    assert(config_get_min_window_height() == 100);
 
     // Verify default logout shortcut (Super+Shift+e) and logout/exit/quit aliases
     ShortcutConfig lsc;

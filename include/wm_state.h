@@ -53,6 +53,8 @@ typedef struct WmState {
     int focus_follows_mouse_enabled;
     int desktop_menu_enabled;
     int current_border_width;
+    int min_window_w;
+    int min_window_h;
     unsigned long focus_border_pixel;
     unsigned long unfocus_border_pixel;
 

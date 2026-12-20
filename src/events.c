@@ -255,7 +255,9 @@ static void compute_client_size_limits_and_workarea(WmState *st, const Client *c
     if (work_w < 100) work_w = 100;
     if (work_h < 100) work_h = 100;
     int th = (c->frame != None) ? c->titlebar_height : 0;
-    client_get_size_limits(st->dpy, c->win, work_w, work_h, th, out);
+    int def_min_w = (st->min_window_w > 0) ? st->min_window_w : 100;
+    int def_min_h = (st->min_window_h > 0) ? st->min_window_h : 100;
+    client_get_size_limits_ex(st->dpy, c->win, work_w, work_h, th, def_min_w, def_min_h, out);
     if (out_wx) *out_wx = work_x;
     if (out_wy) *out_wy = work_y;
     if (out_ww) *out_ww = work_w;

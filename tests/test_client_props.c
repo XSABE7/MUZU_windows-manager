@@ -232,26 +232,30 @@ int main(void) {
     assert(set_input == 1 && send_tf == 0);
     assert(client_send_take_focus(NULL, None, CurrentTime) == 0);
 
-    // Test 12: ICCCM WM_NORMAL_HINTS + monitor workarea size limits (hard min 100x100)
+    // Test 12: Use app WM_NORMAL_HINTS when set; otherwise use configurable MUZU default
     SizeLimits lim;
-    // No hints -> hard min 100x100, max clamped to workarea
+    // No hints -> MUZU default 100x100, max clamped to workarea
     client_resolve_size_limits(0, 0, 0, 0, 0, 0, 0, 0, 0, 1366, 740, 0, &lim);
     assert(lim.min_w == 100 && lim.min_h == 100);
     assert(lim.max_w == 1366 && lim.max_h == 740);
     assert(lim.inc_w == 1 && lim.inc_h == 1);
 
-    // Tiny app PMinSize (e.g. WezTerm 1x1) -> still clamped up to 100x100 (+ titlebar_h)
-    client_resolve_size_limits(PMinSize, 1, 1, 0, 0, 0, 0, 0, 0, 1366, 740, 0, &lim);
-    assert(lim.min_w == 100 && lim.min_h == 100);
-    client_resolve_size_limits(PMinSize, 1, 1, 0, 0, 0, 0, 0, 0, 1366, 740, 28, &lim);
-    assert(lim.min_w == 100 && lim.min_h == 128);
+    // No hints with custom MUZU default 240x180
+    client_resolve_size_limits_ex(0, 0, 0, 0, 0, 0, 0, 0, 0, 1366, 740, 28, 240, 180, &lim);
+    assert(lim.min_w == 240 && lim.min_h == 208);
 
-    // Tiny app PMaxSize (50x50) -> floor 100x100 still applies
+    // App explicitly defines PMinSize (even smaller than MUZU default) -> honor app limit
+    client_resolve_size_limits_ex(PMinSize, 50, 40, 0, 0, 0, 0, 0, 0, 1366, 740, 0, 240, 180, &lim);
+    assert(lim.min_w == 50 && lim.min_h == 40);
+    client_resolve_size_limits_ex(PMinSize, 50, 40, 0, 0, 0, 0, 0, 0, 1366, 740, 28, 240, 180, &lim);
+    assert(lim.min_w == 50 && lim.min_h == 68);
+
+    // App explicitly defines PMinSize + PMaxSize (50x50) -> honor app limit
     client_resolve_size_limits(PMinSize | PMaxSize, 20, 20, 50, 50, 0, 0, 0, 0, 1366, 740, 0, &lim);
-    assert(lim.min_w == 100 && lim.max_w == 100);
-    assert(lim.min_h == 100 && lim.max_h == 100);
+    assert(lim.min_w == 20 && lim.max_w == 50);
+    assert(lim.min_h == 20 && lim.max_h == 50);
 
-    // App PMinSize + PMaxSize smaller than screen + SSD titlebar height
+    // App PMinSize + PMaxSize larger than MUZU default + SSD titlebar height
     client_resolve_size_limits(PMinSize | PMaxSize, 400, 300, 800, 500, 0, 0, 0, 0, 1366, 740, 28, &lim);
     assert(lim.min_w == 400 && lim.min_h == 328);
     assert(lim.max_w == 800 && lim.max_h == 528);
@@ -266,7 +270,7 @@ int main(void) {
     assert(lim.min_w == 1280 && lim.max_w == 1280);
     assert(lim.min_h == 720 && lim.max_h == 720);
 
-    // Terminal PBaseSize + PResizeInc (with PMinSize omitted -> floor 100x100 + titlebar_h)
+    // Terminal PBaseSize + PResizeInc (with PMinSize omitted -> uses MUZU default)
     client_resolve_size_limits(PBaseSize | PResizeInc, 0, 0, 0, 0, 20, 16, 10, 20, 1280, 720, 28, &lim);
     assert(lim.base_w == 20 && lim.base_h == 44);
     assert(lim.min_w == 100 && lim.min_h == 128);

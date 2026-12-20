@@ -387,8 +387,8 @@ void wm_compute_resize_rect_in_bounds(int orig_x, int orig_y, int orig_w, int or
         .inc_h = 1
     };
     if (limits) eff = *limits;
-    if (eff.min_w < 100) eff.min_w = 100;
-    if (eff.min_h < 100) eff.min_h = 100;
+    if (eff.min_w < 1) eff.min_w = 1;
+    if (eff.min_h < 1) eff.min_h = 1;
 
     if (work_w > 0 && work_h > 0) {
         long work_left = (long)work_x;
