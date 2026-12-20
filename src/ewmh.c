@@ -147,6 +147,34 @@ void ewmh_sort_clients_by_layer(Client **list, int count) {
     }
 }
 
+int ewmh_effective_client_layer(const Client *c, Client *all) {
+    int best = ewmh_client_layer(c);
+    if (!c || c->transient_for == None || !all) return best;
+    Window parent_win = c->transient_for;
+    for (int depth = 0; depth < 8 && parent_win != None; depth++) {
+        Client *p = client_find(all, parent_win);
+        if (!p || p == c) break;
+        int pl = ewmh_client_layer(p);
+        if (pl > best) best = pl;
+        parent_win = p->transient_for;
+    }
+    return best;
+}
+
+void ewmh_sort_clients_by_effective_layer(Client **list, int count, Client *all) {
+    if (!list || count <= 1) return;
+    for (int i = 1; i < count; i++) {
+        Client *key = list[i];
+        int key_layer = ewmh_effective_client_layer(key, all);
+        int j = i - 1;
+        while (j >= 0 && ewmh_effective_client_layer(list[j], all) > key_layer) {
+            list[j + 1] = list[j];
+            j--;
+        }
+        list[j + 1] = key;
+    }
+}
+
 void ewmh_sync_client_state_all(Display *dpy, const Client *c) {
     if (!dpy || !c || c->win == None) return;
 

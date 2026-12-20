@@ -206,6 +206,24 @@ int main(void) {
     enter_c.ws_hidden = 0;
     enter_c.is_focused = 1;
     assert(wm_should_focus_on_enter(1, NotifyNormal, NotifyAncestor, 0, 0, 0, &enter_c, 1) == 0);
+    // Sticky client on non-origin workspace is still eligible for focus-follows-mouse
+    enter_c.is_focused = 0;
+    enter_c.is_sticky = 1;
+    assert(wm_should_focus_on_enter(1, NotifyNormal, NotifyAncestor, 0, 0, 0, &enter_c, 0) == 1);
+
+    // Sticky tiled client participates in layout calculation on non-origin workspace
+    Client *sticky_head = NULL;
+    client_add(&sticky_head, 801, CLIENT_TILED);
+    client_add(&sticky_head, 802, CLIENT_TILED);
+    Client *sc1 = client_find(sticky_head, 801);
+    Client *sc2 = client_find(sticky_head, 802);
+    sc1->workspace = 0;
+    sc1->is_sticky = 1;
+    sc2->workspace = 1;
+    LayoutConfig scfg = { .screen_width = 1000, .screen_height = 600, .master_count = 1, .current_workspace = 1 };
+    layout_calculate(&scfg, sticky_head, 2);
+    assert(sc1->width == 500 && sc2->width == 500);
+    free_clients(&sticky_head);
 
     // Test 13: Client frame fields initialization & client_outer_win helper
     Client *frame_head = NULL;

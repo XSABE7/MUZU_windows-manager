@@ -260,6 +260,40 @@ int main(void) {
     ewmh_read_initial_ext_states(NULL, NULL);
     assert(ewmh_window_has_urgency_hint(NULL, None) == 0);
 
+    // Test 11: Transient dialogs inherit parent's effective layer (with cycle guard)
+    Client *t_head = NULL;
+    client_add(&t_head, 701, CLIENT_FLOATING); // ABOVE parent
+    client_add(&t_head, 702, CLIENT_FLOATING); // normal child transient for 701
+    client_add(&t_head, 703, CLIENT_FLOATING); // normal grandchild transient for 702
+    client_add(&t_head, 704, CLIENT_FLOATING); // cycle A
+    client_add(&t_head, 705, CLIENT_FLOATING); // cycle B
+    Client *tp = client_find(t_head, 701);
+    Client *tc = client_find(t_head, 702);
+    Client *tg = client_find(t_head, 703);
+    Client *ca = client_find(t_head, 704);
+    Client *cb = client_find(t_head, 705);
+    tp->is_above = 1;
+    tc->transient_for = 701;
+    tg->transient_for = 702;
+    ca->transient_for = 705;
+    cb->transient_for = 704;
+    assert(ewmh_effective_client_layer(tp, t_head) == 2);
+    assert(ewmh_effective_client_layer(tc, t_head) == 2);
+    assert(ewmh_effective_client_layer(tg, t_head) == 2);
+    assert(ewmh_effective_client_layer(ca, t_head) == 1);
+    tp->is_fullscreen = 1;
+    assert(ewmh_effective_client_layer(tc, t_head) == 3);
+    Client *t_list[3] = { tp, tc, &normal1 };
+    ewmh_sort_clients_by_effective_layer(t_list, 3, t_head);
+    assert(t_list[0] == &normal1);
+    assert(t_list[1] == tp);
+    assert(t_list[2] == tc);
+    client_remove(&t_head, 701);
+    client_remove(&t_head, 702);
+    client_remove(&t_head, 703);
+    client_remove(&t_head, 704);
+    client_remove(&t_head, 705);
+
     client_remove(&head, 501);
     printf("test_ewmh passed!\n");
     return 0;

@@ -224,7 +224,7 @@ void layout_calculate(const LayoutConfig *cfg, Client *head, int count) {
     int idx = 0;
     for (Client *curr = head; curr && idx < 128; curr = curr->next) {
         if (curr->mode == CLIENT_TILED && !curr->is_minimized && !curr->is_fullscreen &&
-            curr->workspace == cfg->current_workspace) {
+            (curr->workspace == cfg->current_workspace || curr->is_sticky)) {
             tiled[idx++] = curr;
         }
     }
@@ -389,6 +389,6 @@ int wm_should_focus_on_enter(int ffm_enabled, int enter_mode, int enter_detail,
     if (enter_mode != NotifyNormal || enter_detail == NotifyInferior) return 0;
     if (has_drag || menu_visible || alttab_visible) return 0;
     if (!c || c->is_minimized || c->ws_hidden) return 0;
-    if (c->workspace != current_ws || c->is_focused) return 0;
+    if ((!c->is_sticky && c->workspace != current_ws) || c->is_focused) return 0;
     return 1;
 }

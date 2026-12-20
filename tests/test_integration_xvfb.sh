@@ -955,10 +955,67 @@ int main(void) {
     XWindowAttributes wa;
     assert(XGetWindowAttributes(dpy, w_a, &wa) != 0 && wa.map_state == IsViewable);
     assert(XGetWindowAttributes(dpy, w_b, &wa) != 0 && wa.map_state != IsViewable);
+
+    /* Activating sticky w_a on workspace 1 must NOT yank back to workspace 0 */
+    send_cm(dpy, root, w_a, a_active, 2, 0, 0);
+    wait_sync(dpy);
+    unsigned long cd = 99;
+    assert(get_card(dpy, root, a_cur_desk, &cd) && cd == 1);
+
+    /* Unsticking focused non-origin w_a must hide it and release _NET_ACTIVE_WINDOW */
+    send_cm(dpy, root, w_a, a_state, 0, (long)a_sticky, 0);
+    wait_sync(dpy);
+    assert(XGetWindowAttributes(dpy, w_a, &wa) != 0 && wa.map_state != IsViewable);
+    assert(!prop_has_atom(dpy, w_a, a_state, XInternAtom(dpy, "_NET_WM_STATE_FOCUSED", False)));
+
+    /* Re-stick on workspace 0, switch to 1, verify UnmapNotify removes sticky window cleanly */
+    send_cm(dpy, root, root, a_cur_desk, 0, 0, 0);
+    wait_sync(dpy);
+    send_cm(dpy, root, w_a, a_state, 1, (long)a_sticky, 0);
+    wait_sync(dpy);
+    send_cm(dpy, root, root, a_cur_desk, 1, 0, 0);
+    wait_sync(dpy);
+    Window w_s = XCreateSimpleWindow(dpy, root, 120, 120, 200, 140, 0, 0, 0);
+    XMapWindow(dpy, w_s);
+    wait_sync(dpy);
+    send_cm(dpy, root, w_s, a_state, 1, (long)a_sticky, 0);
+    wait_sync(dpy);
+    send_cm(dpy, root, root, a_cur_desk, 2, 0, 0);
+    wait_sync(dpy);
+    XUnmapWindow(dpy, w_s);
+    wait_sync(dpy);
+    assert(stacking_index(dpy, root, a_stack, w_s) == -1);
+    XDestroyWindow(dpy, w_s);
     send_cm(dpy, root, root, a_cur_desk, 0, 0, 0);
     wait_sync(dpy);
 
+    /* 6b. Transient dialog over ABOVE parent stays above parent, and fullscreen exit restacks */
+    Atom a_fs = XInternAtom(dpy, "_NET_WM_STATE_FULLSCREEN", False);
+    send_cm(dpy, root, w_a, a_state, 1, (long)a_above, 0);
+    wait_sync(dpy);
+    Window w_dlg = XCreateSimpleWindow(dpy, root, 90, 90, 140, 100, 0, 0, 0);
+    XSetTransientForHint(dpy, w_dlg, w_a);
+    XMapWindow(dpy, w_dlg);
+    wait_sync(dpy);
+    assert(stacking_index(dpy, root, a_stack, w_dlg) > stacking_index(dpy, root, a_stack, w_a));
+    send_cm(dpy, root, w_a, a_active, 2, 0, 0);
+    wait_sync(dpy);
+    assert(stacking_index(dpy, root, a_stack, w_dlg) > stacking_index(dpy, root, a_stack, w_a));
+    XDestroyWindow(dpy, w_dlg);
+    wait_sync(dpy);
+
+    send_cm(dpy, root, w_b, a_state, 1, (long)a_fs, 0);
+    wait_sync(dpy);
+    assert(stacking_index(dpy, root, a_stack, w_b) > stacking_index(dpy, root, a_stack, w_a));
+    send_cm(dpy, root, w_b, a_state, 0, (long)a_fs, 0);
+    wait_sync(dpy);
+    assert(stacking_index(dpy, root, a_stack, w_a) > stacking_index(dpy, root, a_stack, w_b));
+
     /* 7. DEMANDS_ATTENTION via ClientMessage and XUrgencyHint clears on focus */
+    XWarpPointer(dpy, None, root, 0, 0, 0, 0, 10, 10);
+    XSync(dpy, False);
+    send_cm(dpy, root, w_a, a_state, 0, (long)a_above, 0);
+    wait_sync(dpy);
     send_cm(dpy, root, w_b, a_active, 2, 0, 0);
     wait_sync(dpy);
     send_cm(dpy, root, w_a, a_state, 1, (long)a_attn, 0);

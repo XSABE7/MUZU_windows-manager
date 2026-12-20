@@ -92,7 +92,7 @@ void alttab_populate_workspace(Display *dpy, AltTab *at, Client *clients, int wo
     alttab_release_apps(at, 0);
 
     for (Client *c = clients; c; c = c->next) {
-        if (workspace >= 0 && c->workspace != workspace) continue;
+        if (workspace >= 0 && !c->is_sticky && c->workspace != workspace) continue;
         char cls[128] = {0};
         char name[128] = {0};
 

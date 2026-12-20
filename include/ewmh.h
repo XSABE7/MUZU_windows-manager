@@ -47,6 +47,12 @@ int ewmh_client_layer(const Client *c);
 // Stable ascending sort by ewmh_client_layer (bottom -> top)
 void ewmh_sort_clients_by_layer(Client **list, int count);
 
+// Effective layer including transient_for ancestors (cycle-guarded)
+int ewmh_effective_client_layer(const Client *c, Client *all);
+
+// Stable ascending sort by ewmh_effective_client_layer (bottom -> top)
+void ewmh_sort_clients_by_effective_layer(Client **list, int count, Client *all);
+
 // Publish _NET_WM_STATE reflecting all Client flags
 void ewmh_sync_client_state_all(Display *dpy, const Client *c);
 

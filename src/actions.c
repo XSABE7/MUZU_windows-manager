@@ -297,7 +297,8 @@ void wm_dismiss_desktop_menu(WmState *st) {
     XUngrabPointer(st->dpy, CurrentTime);
     Client *refocus = NULL;
     for (Client *curr = st->clients; curr; curr = curr->next) {
-        if (curr->is_focused && !curr->is_minimized && curr->workspace == st->cfg.current_workspace) {
+        if (curr->is_focused && !curr->is_minimized &&
+            (curr->workspace == st->cfg.current_workspace || curr->is_sticky)) {
             refocus = curr;
             break;
         }
@@ -377,7 +378,7 @@ void wm_reflow_all(WmState *st) {
             int idx = 0;
             for (Client *curr = st->clients; curr && idx < 128; curr = curr->next) {
                 if (curr->mode == CLIENT_TILED && !curr->is_minimized && !curr->is_fullscreen &&
-                    curr->workspace == st->cfg.current_workspace &&
+                    (curr->workspace == st->cfg.current_workspace || curr->is_sticky) &&
                     monitor_find_for_rect(st->monitors, st->monitor_count,
                                           curr->x, curr->y, curr->width, curr->height) == m) {
                     tiled[idx++] = curr;
@@ -395,7 +396,8 @@ void wm_reflow_all(WmState *st) {
     }
 
     for (Client *c = st->clients; c; c = c->next) {
-        if (c->is_minimized || c->is_fullscreen || c->workspace != st->cfg.current_workspace) continue;
+        if (c->is_minimized || c->is_fullscreen ||
+            (!c->is_sticky && c->workspace != st->cfg.current_workspace)) continue;
         if (c->mode == CLIENT_TILED || c->is_maximized) {
             if (c->is_maximized) {
                 LayoutConfig mon_cfg;
@@ -461,7 +463,7 @@ void wm_restack_layers(WmState *st) {
         if (!seen && n < total) arr[n++] = c;
     }
 
-    ewmh_sort_clients_by_layer(arr, n);
+    ewmh_sort_clients_by_effective_layer(arr, n, st->clients);
     for (int i = 0; i < n; i++) {
         top_to_bottom[i] = client_outer_win(arr[n - 1 - i]);
     }
@@ -499,7 +501,7 @@ void wm_activate_client(WmState *st, Client *target_c) {
     if (!st || !st->dpy || !target_c) return;
 
     int switched = 0;
-    if (target_c->workspace != st->cfg.current_workspace) {
+    if (!target_c->is_sticky && target_c->workspace != st->cfg.current_workspace) {
         switched = workspace_switch(st->dpy, st->root, st->clients, &st->cfg,
                                     target_c->workspace, st->num_workspaces, NULL);
     }
@@ -618,7 +620,8 @@ void wm_start_alttab_switcher(WmState *st, int same_app_only, int reverse) {
     AltTab *at = &st->alttab;
     Client *focused_win = NULL;
     for (Client *c = st->clients; c; c = c->next) {
-        if (c->is_focused && !c->is_minimized && c->workspace == st->cfg.current_workspace) {
+        if (c->is_focused && !c->is_minimized &&
+            (c->workspace == st->cfg.current_workspace || c->is_sticky)) {
             focused_win = c;
             break;
         }
@@ -757,6 +760,7 @@ void wm_apply_fullscreen_client(WmState *st, Client *c, int want) {
         wm_publish_titlebar_state(st);
     }
     ewmh_sync_client_state_all(st->dpy, c);
+    wm_restack_layers(st);
 }
 
 void wm_client_manage(WmState *st, Window w) {

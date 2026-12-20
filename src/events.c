@@ -26,7 +26,8 @@ static unsigned long long monotonic_ms(void) {
 
 static Client *find_focused_in_current_ws(WmState *st) {
     for (Client *c = st->clients; c; c = c->next) {
-        if (c->is_focused && !c->is_minimized && c->workspace == st->cfg.current_workspace) {
+        if (c->is_focused && !c->is_minimized &&
+            (c->workspace == st->cfg.current_workspace || c->is_sticky)) {
             return c;
         }
     }
@@ -283,7 +284,8 @@ static void handle_unmap_or_destroy(WmState *st, XEvent *ev) {
             return;
         }
         if (ev->type == UnmapNotify &&
-            (c->is_minimized || c->ws_hidden || c->workspace != st->cfg.current_workspace)) {
+            (c->is_minimized || c->ws_hidden ||
+             (!c->is_sticky && c->workspace != st->cfg.current_workspace))) {
             return;
         }
         wm_client_teardown(st, c->win);
@@ -314,7 +316,7 @@ static void apply_settings_reload(WmState *st) {
         for (Client *curr = st->clients; curr; curr = curr->next) {
             if (curr->workspace >= st->num_workspaces) {
                 curr->workspace = st->num_workspaces - 1;
-                workspace_set_client_desktop(st->dpy, curr->win, curr->workspace);
+                workspace_set_client_sticky(st->dpy, curr->win, curr->is_sticky, curr->workspace);
                 if (curr->workspace == st->cfg.current_workspace && curr->ws_hidden) {
                     curr->ws_hidden = 0;
                     if (!curr->is_minimized) {
@@ -807,6 +809,18 @@ static void handle_client_message(WmState *st, XEvent *ev) {
                         Window outer = client_outer_win(c);
                         if (outer != None) XUnmapWindow(st->dpy, outer);
                     }
+                    if (c->is_focused) {
+                        Client *next_focus = NULL;
+                        for (Client *curr = st->clients; curr; curr = curr->next) {
+                            if (curr != c && !curr->is_minimized &&
+                                (curr->workspace == st->cfg.current_workspace || curr->is_sticky)) {
+                                next_focus = curr;
+                                break;
+                            }
+                        }
+                        wm_set_focused_client(st, next_focus);
+                    }
+                    restack_needed = 1;
                 }
                 state_changed = 1;
             }
