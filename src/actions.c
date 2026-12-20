@@ -1004,18 +1004,20 @@ void wm_client_call_back_slot(WmState *st, int slot) {
 
 void wm_grab_alttab_keys(WmState *st, int enable) {
     if (!st || !st->dpy || st->root == None) return;
-    const KeySym keys[2] = { XK_Tab, XK_grave };
     const unsigned int locks[4] = { 0, LockMask, Mod2Mask, LockMask | Mod2Mask };
-    for (int k = 0; k < 2; k++) {
-        KeyCode kc = XKeysymToKeycode(st->dpy, keys[k]);
+    for (int i = 0; i < st->sc.count; i++) {
+        ShortcutActionType t = st->sc.bindings[i].type;
+        if (t != SHORTCUT_ACT_ALTTAB_NEXT && t != SHORTCUT_ACT_ALTTAB_SAME_APP) continue;
+        KeyCode kc = XKeysymToKeycode(st->dpy, st->sc.bindings[i].keysym);
         if (kc == 0) continue;
+        unsigned int m = st->sc.bindings[i].mod_mask;
         for (int l = 0; l < 4; l++) {
             if (enable) {
-                XGrabKey(st->dpy, kc, Mod1Mask | locks[l], st->root, True, GrabModeAsync, GrabModeAsync);
-                XGrabKey(st->dpy, kc, Mod1Mask | ShiftMask | locks[l], st->root, True, GrabModeAsync, GrabModeAsync);
+                XGrabKey(st->dpy, kc, m | locks[l], st->root, True, GrabModeAsync, GrabModeAsync);
+                XGrabKey(st->dpy, kc, m | ShiftMask | locks[l], st->root, True, GrabModeAsync, GrabModeAsync);
             } else {
-                XUngrabKey(st->dpy, kc, Mod1Mask | locks[l], st->root);
-                XUngrabKey(st->dpy, kc, Mod1Mask | ShiftMask | locks[l], st->root);
+                XUngrabKey(st->dpy, kc, m | locks[l], st->root);
+                XUngrabKey(st->dpy, kc, m | ShiftMask | locks[l], st->root);
             }
         }
     }
@@ -1122,7 +1124,11 @@ void wm_grab_tiling_mode_keys(WmState *st, int enable) {
     const unsigned int locks[4] = { 0, LockMask, Mod2Mask, LockMask | Mod2Mask };
     for (int i = 0; i < st->sc.count; i++) {
         ShortcutActionType t = st->sc.bindings[i].type;
-        if (t < SHORTCUT_ACT_FREE_MOVE_LEFT || t > SHORTCUT_ACT_FREE_MOVE_DOWN) continue;
+        if (t != SHORTCUT_ACT_SNAP_LEFT_TILING &&
+            t != SHORTCUT_ACT_SNAP_RIGHT_TILING &&
+            (t < SHORTCUT_ACT_FREE_MOVE_LEFT || t > SHORTCUT_ACT_FREE_MOVE_DOWN)) {
+            continue;
+        }
         KeyCode kc = XKeysymToKeycode(st->dpy, st->sc.bindings[i].keysym);
         if (kc == 0) continue;
         for (int l = 0; l < 4; l++) {
@@ -1131,19 +1137,6 @@ void wm_grab_tiling_mode_keys(WmState *st, int enable) {
                          GrabModeAsync, GrabModeAsync);
             } else {
                 XUngrabKey(st->dpy, kc, st->sc.bindings[i].mod_mask | locks[l], st->root);
-            }
-        }
-    }
-    const KeySym ctrl_arrows[2] = { XK_Left, XK_Right };
-    for (int k = 0; k < 2; k++) {
-        KeyCode kc = XKeysymToKeycode(st->dpy, ctrl_arrows[k]);
-        if (kc == 0) continue;
-        for (int l = 0; l < 4; l++) {
-            if (enable) {
-                XGrabKey(st->dpy, kc, ControlMask | locks[l], st->root, True,
-                         GrabModeAsync, GrabModeAsync);
-            } else {
-                XUngrabKey(st->dpy, kc, ControlMask | locks[l], st->root);
             }
         }
     }

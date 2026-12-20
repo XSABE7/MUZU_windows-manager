@@ -57,23 +57,6 @@ static int x_error_handler(Display *d, XErrorEvent *ee) {
     return 0;
 }
 
-static void grab_super_action_keys(WmState *st) {
-    const KeySym action_keys[] = {
-        XK_1, XK_2, XK_3, XK_4, XK_5, XK_6, XK_7, XK_8, XK_9, XK_0,
-        XK_x, XK_X, XK_m, XK_M, XK_z, XK_Z
-    };
-    const unsigned int num_locks[4] = { 0, LockMask, Mod2Mask, LockMask | Mod2Mask };
-    for (size_t k = 0; k < sizeof(action_keys) / sizeof(action_keys[0]); k++) {
-        KeyCode kc = XKeysymToKeycode(st->dpy, action_keys[k]);
-        if (kc != 0) {
-            for (int l = 0; l < 4; l++) {
-                XGrabKey(st->dpy, kc, Mod4Mask | num_locks[l], st->root, True,
-                         GrabModeAsync, GrabModeAsync);
-            }
-        }
-    }
-}
-
 static void publish_wm_identity(WmState *st) {
     Atom supported[WM_SUPPORTED_ATOM_COUNT];
     int nsup = wm_atoms_get_supported_list(&st->atoms, supported, WM_SUPPORTED_ATOM_COUNT);
@@ -276,7 +259,6 @@ int main(void) {
     config_rules_load_window_rules(&st->rules);
     shortcuts_grab_keys(st->dpy, st->root, &st->sc);
     wm_grab_alttab_keys(st, st->alttab_enabled);
-    grab_super_action_keys(st);
 
     wm_refresh_struts_and_workarea(st);
     discover_existing_windows(st);

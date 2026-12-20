@@ -112,63 +112,47 @@ static void handle_key_press(WmState *st, XEvent *ev) {
     KeySym sym = XLookupKeysym(&ev->xkey, 0);
     unsigned int mods = ev->xkey.state & (Mod1Mask | Mod4Mask | ControlMask | ShiftMask);
 
-    if (st->alttab_enabled && (ev->xkey.state & Mod1Mask) &&
-        (sym == XK_Tab || sym == XK_grave || sym == XK_asciitilde)) {
-        if (st->desktop_menu.is_visible) {
-            wm_dismiss_desktop_menu(st);
-        }
-        int same_app = (sym == XK_grave || sym == XK_asciitilde);
-        wm_start_alttab_switcher(st, same_app, (ev->xkey.state & ShiftMask) != 0);
-        return;
-    }
-
-    // Super + 1..0: Call back / focus window slot 1-10
-    if ((mods & Mod4Mask) && !(mods & (Mod1Mask | ControlMask | ShiftMask))) {
-        int slot = 0;
-        if (sym >= XK_1 && sym <= XK_9) {
-            slot = (int)(sym - XK_1 + 1);
-        } else if (sym == XK_0) {
-            slot = 10;
-        }
-        if (slot > 0) {
-            wm_client_call_back_slot(st, slot);
-            return;
-        }
-
-        // Super + X / M / Z on focused window
-        Client *focused_win = find_focused_in_current_ws(st);
-        if (sym == XK_x || sym == XK_X) {
-            if (focused_win) {
-                client_close(st->dpy, focused_win->win);
-                return;
-            }
-        } else if (sym == XK_m || sym == XK_M) {
-            if (focused_win && focused_win->can_fullscreen && !focused_win->is_fullscreen) {
-                wm_toggle_maximize_client(st, focused_win);
-                return;
-            }
-        } else if (sym == XK_z || sym == XK_Z) {
-            if (focused_win) {
-                wm_minimize_client(st, focused_win);
-                return;
-            }
-        }
-    }
-
-    if (st->tiling_mode_enabled && mods == ControlMask && (sym == XK_Left || sym == XK_Right)) {
-        Client *focused_ctrl = find_focused_in_current_ws(st);
-        if (focused_ctrl && focused_ctrl->can_fullscreen) {
-            wm_bsp_place_client_snap(st, focused_ctrl, (sym == XK_Left) ? SNAP_LEFT : SNAP_RIGHT);
-            wm_reflow_all(st);
-        }
-        return;
-    }
-
+    /* Match configurable Alt+Tab / Alt+grave bindings (including Shift reverse). */
     const ShortcutBinding *b = shortcuts_match_event(&st->sc, ev->xkey.state, sym);
+    int alttab_reverse = 0;
+    if (!b && (mods & ShiftMask)) {
+        const ShortcutBinding *base = shortcuts_match_event(&st->sc, ev->xkey.state & ~ShiftMask, sym);
+        if (base && (base->type == SHORTCUT_ACT_ALTTAB_NEXT ||
+                     base->type == SHORTCUT_ACT_ALTTAB_SAME_APP)) {
+            b = base;
+            alttab_reverse = 1;
+        }
+    }
     if (!b) return;
     Client *focused = find_focused_in_current_ws(st);
 
     switch (b->type) {
+        case SHORTCUT_ACT_ALTTAB_NEXT:
+        case SHORTCUT_ACT_ALTTAB_SAME_APP:
+            if (st->alttab_enabled) {
+                if (st->desktop_menu.is_visible) {
+                    wm_dismiss_desktop_menu(st);
+                }
+                wm_start_alttab_switcher(st,
+                                         b->type == SHORTCUT_ACT_ALTTAB_SAME_APP,
+                                         alttab_reverse);
+            }
+            break;
+        case SHORTCUT_ACT_SLOT_RECALL:
+            wm_client_call_back_slot(st, b->target_ws);
+            break;
+        case SHORTCUT_ACT_SNAP_LEFT_TILING:
+            if (st->tiling_mode_enabled && focused && focused->can_fullscreen) {
+                wm_bsp_place_client_snap(st, focused, SNAP_LEFT);
+                wm_reflow_all(st);
+            }
+            break;
+        case SHORTCUT_ACT_SNAP_RIGHT_TILING:
+            if (st->tiling_mode_enabled && focused && focused->can_fullscreen) {
+                wm_bsp_place_client_snap(st, focused, SNAP_RIGHT);
+                wm_reflow_all(st);
+            }
+            break;
         case SHORTCUT_ACT_TILE_LEFT:
             if (focused && focused->can_fullscreen) {
                 wm_bsp_place_client_snap(st, focused, SNAP_LEFT);

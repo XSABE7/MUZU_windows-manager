@@ -67,6 +67,22 @@ DEFAULT_SHORTCUT_LINES = [
     "Super+Ctrl+Right = free_move_right",
     "Super+Ctrl+Up = free_move_up",
     "Super+Ctrl+Down = free_move_down",
+    "Ctrl+Left = tiling_snap_left",
+    "Ctrl+Right = tiling_snap_right",
+    "Alt+Tab = alttab_next",
+    "Alt+grave = alttab_same_app",
+    "Super+Space = layout_next",
+    "# Super+v = exec copyq toggle",
+    "Super+1 = slot_1",
+    "Super+2 = slot_2",
+    "Super+3 = slot_3",
+    "Super+4 = slot_4",
+    "Super+5 = slot_5",
+    "Super+6 = slot_6",
+    "Super+7 = slot_7",
+    "Super+8 = slot_8",
+    "Super+9 = slot_9",
+    "Super+0 = slot_10",
     "Super+Alt+Left = monitor_focus_prev",
     "Super+Alt+Right = monitor_focus_next",
     "Super+Alt+Shift+Left = monitor_move_prev",
@@ -660,18 +676,18 @@ def build_and_run_gui(initial_category=None):
             vbox.pack_end(note, False, False, 0)
             self.stack.add_named(frame, "session")
 
-            # 2. Keyboard
+            # 2. Keyboard (XKB layouts only; layout switch shortcut lives in Keybindings)
             frame, vbox = self._make_page_frame("Keyboard settings")
             grid = self._make_grid()
             self._add_entry(grid, 0, "keyboard_layouts", "Keyboard layouts:", 20)
-            self._add_combo(grid, 1, "layout_switch_option", "Layout switch key:", [
-                ("super_space", "Super+Space"),
-                ("alt_shift", "Alt+Shift"),
-                ("ctrl_shift", "Ctrl+Shift"),
-                ("caps_toggle", "Caps Lock"),
-                ("none", "None"),
-            ])
             vbox.pack_start(grid, False, False, 0)
+            kb_note = Gtk.Label(
+                label="Layout switch shortcut is configured under Window Manager → Keybindings\n"
+                      "(default: Super+Space = layout_next, or via layout_switch_option)."
+            )
+            kb_note.set_halign(Gtk.Align.START)
+            kb_note.set_line_wrap(True)
+            vbox.pack_start(kb_note, False, False, 4)
             self.stack.add_named(frame, "keyboard")
 
             # 3. Workspaces
@@ -756,7 +772,7 @@ def build_and_run_gui(initial_category=None):
             self._refresh_wallpaper_preview(WALLPAPER_FILE)
             self.stack.add_named(frame, "wallpaper")
 
-            # 8. Keybindings (all shortcut settings consolidated in one page)
+            # 8. Keybindings (ALL shortcuts consolidated in one page — zero hardcoded keys)
             frame, vbox = self._make_page_frame("Keybindings (shortcuts.conf)")
             grid = self._make_grid()
             self._add_label(grid, 0, "Free-move modifier:")
@@ -772,12 +788,22 @@ def build_and_run_gui(initial_category=None):
                 self.free_move_combo.set_active_id(cur_mod)
             self.free_move_combo.connect("changed", self._on_free_move_mod_changed)
             grid.attach(self.free_move_combo, 1, 0, 1, 1)
+
+            self._add_combo(grid, 1, "layout_switch_option", "XKB layout switch:", [
+                ("super_space", "Super+Space"),
+                ("alt_shift", "Alt+Shift"),
+                ("ctrl_shift", "Ctrl+Shift"),
+                ("caps_toggle", "Caps Lock"),
+                ("none", "None (use shortcuts.conf)"),
+            ])
             vbox.pack_start(grid, False, False, 0)
 
             lbl = Gtk.Label(
-                label="All shortcuts live below — format: MODS+KEY = ACTION\n"
-                      "Actions: toggle_tiling_mode, free_move_left/right/up/down, tile_left/right,\n"
-                      "maximize, float, minimize, close_window, monitor_focus_*/move_*, workspace_*, exec <cmd>"
+                label="Every WM shortcut is editable here (MODS+KEY = ACTION):\n"
+                      "• Window: close_window, maximize, minimize, fullscreen, float, tile_left/right, slot_1..slot_10\n"
+                      "• Switcher & Layout: alttab_next, alttab_same_app, layout_next (language switch)\n"
+                      "• Tiling & Monitors: toggle_tiling_mode, free_move_*, tiling_snap_left/right, monitor_focus_*/move_*\n"
+                      "• Apps & Clipboard: exec <cmd> (e.g. Super+v = exec copyq toggle)"
             )
             lbl.set_halign(Gtk.Align.START)
             lbl.set_line_wrap(True)

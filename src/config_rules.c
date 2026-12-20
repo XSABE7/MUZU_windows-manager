@@ -84,11 +84,28 @@ void config_rules_ensure_files(void) {
         "#          workspace_1..workspace_10 move_workspace_1..move_workspace_10 workspace_next workspace_prev\n"
         "#          monitor_focus_next monitor_focus_prev monitor_move_next monitor_move_prev\n"
         "#          toggle_tiling_mode free_move_left free_move_right free_move_up free_move_down\n"
+        "#          tiling_snap_left tiling_snap_right alttab_next alttab_same_app layout_next slot_1..slot_10\n"
         "Super+F1 = toggle_tiling_mode\n"
         "Super+Ctrl+Left = free_move_left\n"
         "Super+Ctrl+Right = free_move_right\n"
         "Super+Ctrl+Up = free_move_up\n"
         "Super+Ctrl+Down = free_move_down\n"
+        "Ctrl+Left = tiling_snap_left\n"
+        "Ctrl+Right = tiling_snap_right\n"
+        "Alt+Tab = alttab_next\n"
+        "Alt+grave = alttab_same_app\n"
+        "Super+Space = layout_next\n"
+        "# Super+v = exec copyq toggle\n"
+        "Super+1 = slot_1\n"
+        "Super+2 = slot_2\n"
+        "Super+3 = slot_3\n"
+        "Super+4 = slot_4\n"
+        "Super+5 = slot_5\n"
+        "Super+6 = slot_6\n"
+        "Super+7 = slot_7\n"
+        "Super+8 = slot_8\n"
+        "Super+9 = slot_9\n"
+        "Super+0 = slot_10\n"
         "Super+Left = tile_left\n"
         "Super+Right = tile_right\n"
         "Super+Up = maximize\n"
@@ -396,6 +413,7 @@ static KeySym parse_key_name(const char *name) {
     static const struct { const char *alias; KeySym sym; } aliases[] = {
         {"enter", XK_Return}, {"return", XK_Return}, {"esc", XK_Escape},
         {"escape", XK_Escape}, {"space", XK_space}, {"tab", XK_Tab},
+        {"grave", XK_grave}, {"asciitilde", XK_grave}, {"tilde", XK_grave},
         {"left", XK_Left}, {"right", XK_Right}, {"up", XK_Up}, {"down", XK_Down},
         {"page_up", XK_Page_Up}, {"page_down", XK_Page_Down},
         {"prior", XK_Prior}, {"next", XK_Next},
@@ -449,6 +467,10 @@ static int parse_action(char *action, ShortcutActionType *type, int *target_ws, 
     else if (strcmp(action, "minimize") == 0 || strcmp(action, "hide") == 0) *type = SHORTCUT_ACT_MINIMIZE;
     else if (strcmp(action, "launcher") == 0) *type = SHORTCUT_ACT_LAUNCHER;
     else if (strcmp(action, "layout_next") == 0 || strcmp(action, "layout_toggle") == 0) *type = SHORTCUT_ACT_LAYOUT_NEXT;
+    else if (strcmp(action, "alttab_next") == 0) *type = SHORTCUT_ACT_ALTTAB_NEXT;
+    else if (strcmp(action, "alttab_same_app") == 0) *type = SHORTCUT_ACT_ALTTAB_SAME_APP;
+    else if (strcmp(action, "tiling_snap_left") == 0) *type = SHORTCUT_ACT_SNAP_LEFT_TILING;
+    else if (strcmp(action, "tiling_snap_right") == 0) *type = SHORTCUT_ACT_SNAP_RIGHT_TILING;
     else if (strcmp(action, "workspace_next") == 0) *type = SHORTCUT_ACT_WS_NEXT;
     else if (strcmp(action, "workspace_prev") == 0) *type = SHORTCUT_ACT_WS_PREV;
     else if (strcmp(action, "monitor_focus_next") == 0) *type = SHORTCUT_ACT_MON_FOCUS_NEXT;
@@ -461,7 +483,13 @@ static int parse_action(char *action, ShortcutActionType *type, int *target_ws, 
     else if (strcmp(action, "free_move_up") == 0) *type = SHORTCUT_ACT_FREE_MOVE_UP;
     else if (strcmp(action, "free_move_down") == 0) *type = SHORTCUT_ACT_FREE_MOVE_DOWN;
     else if (strcmp(action, "logout") == 0 || strcmp(action, "exit") == 0 || strcmp(action, "quit") == 0) *type = SHORTCUT_ACT_LOGOUT;
-    else if (strncmp(action, "workspace_", 10) == 0) {
+    else if (strncmp(action, "slot_", 5) == 0) {
+        char *end = NULL;
+        long n = strtol(action + 5, &end, 10);
+        if (!end || *end != '\0' || n < 1 || n > 10) return 0;
+        *type = SHORTCUT_ACT_SLOT_RECALL;
+        *target_ws = (int)n;
+    } else if (strncmp(action, "workspace_", 10) == 0) {
         char *end = NULL;
         long n = strtol(action + 10, &end, 10);
         if (!end || *end != '\0' || n < 1 || n > 10) return 0;
@@ -537,6 +565,21 @@ void shortcuts_init_defaults(ShortcutConfig *sc) {
     shortcuts_set(sc, Mod4Mask | ControlMask, XK_Right, SHORTCUT_ACT_FREE_MOVE_RIGHT, 0, NULL);
     shortcuts_set(sc, Mod4Mask | ControlMask, XK_Up, SHORTCUT_ACT_FREE_MOVE_UP, 0, NULL);
     shortcuts_set(sc, Mod4Mask | ControlMask, XK_Down, SHORTCUT_ACT_FREE_MOVE_DOWN, 0, NULL);
+    shortcuts_set(sc, ControlMask, XK_Left, SHORTCUT_ACT_SNAP_LEFT_TILING, 0, NULL);
+    shortcuts_set(sc, ControlMask, XK_Right, SHORTCUT_ACT_SNAP_RIGHT_TILING, 0, NULL);
+    shortcuts_set(sc, Mod1Mask, XK_Tab, SHORTCUT_ACT_ALTTAB_NEXT, 0, NULL);
+    shortcuts_set(sc, Mod1Mask, XK_grave, SHORTCUT_ACT_ALTTAB_SAME_APP, 0, NULL);
+    shortcuts_set(sc, Mod4Mask, XK_space, SHORTCUT_ACT_LAYOUT_NEXT, 0, NULL);
+    shortcuts_set(sc, Mod4Mask, XK_1, SHORTCUT_ACT_SLOT_RECALL, 1, NULL);
+    shortcuts_set(sc, Mod4Mask, XK_2, SHORTCUT_ACT_SLOT_RECALL, 2, NULL);
+    shortcuts_set(sc, Mod4Mask, XK_3, SHORTCUT_ACT_SLOT_RECALL, 3, NULL);
+    shortcuts_set(sc, Mod4Mask, XK_4, SHORTCUT_ACT_SLOT_RECALL, 4, NULL);
+    shortcuts_set(sc, Mod4Mask, XK_5, SHORTCUT_ACT_SLOT_RECALL, 5, NULL);
+    shortcuts_set(sc, Mod4Mask, XK_6, SHORTCUT_ACT_SLOT_RECALL, 6, NULL);
+    shortcuts_set(sc, Mod4Mask, XK_7, SHORTCUT_ACT_SLOT_RECALL, 7, NULL);
+    shortcuts_set(sc, Mod4Mask, XK_8, SHORTCUT_ACT_SLOT_RECALL, 8, NULL);
+    shortcuts_set(sc, Mod4Mask, XK_9, SHORTCUT_ACT_SLOT_RECALL, 9, NULL);
+    shortcuts_set(sc, Mod4Mask, XK_0, SHORTCUT_ACT_SLOT_RECALL, 10, NULL);
     shortcuts_set(sc, Mod4Mask | ShiftMask, XK_e, SHORTCUT_ACT_LOGOUT, 0, NULL);
 }
 
@@ -582,10 +625,12 @@ void shortcuts_grab_keys(Display *dpy, Window root, const ShortcutConfig *sc) {
     if (!dpy || !sc) return;
     const unsigned int locks[4] = { 0, LockMask, Mod2Mask, LockMask | Mod2Mask };
     for (int i = 0; i < sc->count; i++) {
-        if (sc->bindings[i].type == SHORTCUT_ACT_NONE) continue;
-        /* Free-move bindings are grabbed only while tiling mode is enabled. */
-        if (sc->bindings[i].type >= SHORTCUT_ACT_FREE_MOVE_LEFT &&
-            sc->bindings[i].type <= SHORTCUT_ACT_FREE_MOVE_DOWN) {
+        ShortcutActionType t = sc->bindings[i].type;
+        if (t == SHORTCUT_ACT_NONE) continue;
+        /* Tiling-only and Alt+Tab bindings are grabbed conditionally by actions.c. */
+        if (t == SHORTCUT_ACT_ALTTAB_NEXT || t == SHORTCUT_ACT_ALTTAB_SAME_APP ||
+            t == SHORTCUT_ACT_SNAP_LEFT_TILING || t == SHORTCUT_ACT_SNAP_RIGHT_TILING ||
+            (t >= SHORTCUT_ACT_FREE_MOVE_LEFT && t <= SHORTCUT_ACT_FREE_MOVE_DOWN)) {
             continue;
         }
         KeyCode kc = XKeysymToKeycode(dpy, sc->bindings[i].keysym);

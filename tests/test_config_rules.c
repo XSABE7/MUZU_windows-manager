@@ -118,8 +118,9 @@ int main(void) {
     const ShortcutBinding *b_z = shortcuts_match_event(&sc, Mod4Mask, XK_z);
     assert(b_z && b_z->type == SHORTCUT_ACT_MINIMIZE);
 
-    // Super+space is intentionally unbound by default (reserved for keyboard layout switch)
-    assert(shortcuts_match_event(&sc, Mod4Mask, XK_space) == NULL);
+    // Super+space is bound to layout_next by default (editable in shortcuts.conf)
+    const ShortcutBinding *b_space = shortcuts_match_event(&sc, Mod4Mask, XK_space);
+    assert(b_space && b_space->type == SHORTCUT_ACT_LAYOUT_NEXT);
 
     // Unbound combination matches nothing
     assert(shortcuts_match_event(&sc, Mod4Mask | ShiftMask, XK_Left) == NULL);
@@ -504,6 +505,51 @@ int main(void) {
     assert(tb != NULL && tb->type == SHORTCUT_ACT_FREE_MOVE_UP);
     tb = shortcuts_match_event(&tsc, Mod4Mask | ControlMask, XK_Down);
     assert(tb != NULL && tb->type == SHORTCUT_ACT_FREE_MOVE_DOWN);
+
+    // 12. Data-driven defaults for alttab, tiling snap, layout switch, and window slots
+    shortcuts_init_defaults(&tsc);
+    tb = shortcuts_match_event(&tsc, Mod1Mask, XK_Tab);
+    assert(tb != NULL && tb->type == SHORTCUT_ACT_ALTTAB_NEXT);
+    tb = shortcuts_match_event(&tsc, Mod1Mask, XK_grave);
+    assert(tb != NULL && tb->type == SHORTCUT_ACT_ALTTAB_SAME_APP);
+    tb = shortcuts_match_event(&tsc, ControlMask, XK_Left);
+    assert(tb != NULL && tb->type == SHORTCUT_ACT_SNAP_LEFT_TILING);
+    tb = shortcuts_match_event(&tsc, ControlMask, XK_Right);
+    assert(tb != NULL && tb->type == SHORTCUT_ACT_SNAP_RIGHT_TILING);
+    tb = shortcuts_match_event(&tsc, Mod4Mask, XK_space);
+    assert(tb != NULL && tb->type == SHORTCUT_ACT_LAYOUT_NEXT);
+    tb = shortcuts_match_event(&tsc, Mod4Mask, XK_1);
+    assert(tb != NULL && tb->type == SHORTCUT_ACT_SLOT_RECALL && tb->target_ws == 1);
+    tb = shortcuts_match_event(&tsc, Mod4Mask, XK_0);
+    assert(tb != NULL && tb->type == SHORTCUT_ACT_SLOT_RECALL && tb->target_ws == 10);
+
+    // Custom remapping via shortcuts.conf
+    char sc_custom_path[512];
+    snprintf(sc_custom_path, sizeof(sc_custom_path), "%s/shortcuts_custom.conf", tmp_dir);
+    f = fopen(sc_custom_path, "w");
+    assert(f != NULL);
+    fprintf(f,
+            "Super+Tab = alttab_next\n"
+            "Alt+Shift+space = layout_next\n"
+            "Super+h = tiling_snap_left\n"
+            "Super+l = tiling_snap_right\n"
+            "Alt+1 = slot_1\n"
+            "Super+v = exec copyq toggle\n");
+    fclose(f);
+    memset(&tsc, 0, sizeof(tsc));
+    shortcuts_load_file(&tsc, sc_custom_path);
+    tb = shortcuts_match_event(&tsc, Mod4Mask, XK_Tab);
+    assert(tb != NULL && tb->type == SHORTCUT_ACT_ALTTAB_NEXT);
+    tb = shortcuts_match_event(&tsc, Mod1Mask | ShiftMask, XK_space);
+    assert(tb != NULL && tb->type == SHORTCUT_ACT_LAYOUT_NEXT);
+    tb = shortcuts_match_event(&tsc, Mod4Mask, XK_h);
+    assert(tb != NULL && tb->type == SHORTCUT_ACT_SNAP_LEFT_TILING);
+    tb = shortcuts_match_event(&tsc, Mod4Mask, XK_l);
+    assert(tb != NULL && tb->type == SHORTCUT_ACT_SNAP_RIGHT_TILING);
+    tb = shortcuts_match_event(&tsc, Mod1Mask, XK_1);
+    assert(tb != NULL && tb->type == SHORTCUT_ACT_SLOT_RECALL && tb->target_ws == 1);
+    tb = shortcuts_match_event(&tsc, Mod4Mask, XK_v);
+    assert(tb != NULL && tb->type == SHORTCUT_ACT_EXEC && strcmp(tb->exec_cmd, "copyq toggle") == 0);
 
     if (orig_home) setenv("HOME", orig_home, 1);
     char rm_cmd[600];
