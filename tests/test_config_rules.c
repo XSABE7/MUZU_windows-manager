@@ -21,13 +21,9 @@ int main(void) {
     // 1. Ensure default config files are created
     config_rules_ensure_files();
 
-    char fs_path[512], auto_path[512], sc_path[512];
-    snprintf(fs_path, sizeof(fs_path), "%s/.config/muzuwm/fullscreen_allowlist", tmp_dir);
-    snprintf(auto_path, sizeof(auto_path), "%s/.config/muzuwm/auto_allowlist", tmp_dir);
+    char sc_path[512];
     snprintf(sc_path, sizeof(sc_path), "%s/.config/muzuwm/shortcuts.conf", tmp_dir);
 
-    assert(access(fs_path, R_OK) == 0);
-    assert(access(auto_path, R_OK) == 0);
     assert(access(sc_path, R_OK) == 0);
 
     // Settings app values: absent settings use a safe single master default.
@@ -87,37 +83,7 @@ int main(void) {
     fclose(f);
     assert(config_is_alttab_enabled() == 0);
 
-    // Default fullscreen_allowlist matches nothing
-    assert(config_is_in_fullscreen_allowlist_file(fs_path, "wezterm", "WezTerm", "wezterm") == 0);
-
-    // Populate fullscreen_allowlist with comments, blank lines, and entries
-    f = fopen(fs_path, "w");
-    assert(f != NULL);
-    fprintf(f, "# Apps that open fullscreen automatically\n\n   \ngoogle-chrome\n  mpv  \n");
-    fclose(f);
-
-    assert(config_is_in_fullscreen_allowlist_file(fs_path, "google-chrome", "Google-chrome", "New Tab") == 1);
-    assert(config_is_in_fullscreen_allowlist_file(fs_path, "gl", "mpv", "video.mkv") == 1);
-    assert(config_is_in_fullscreen_allowlist_file(fs_path, "wezterm", "WezTerm", "Terminal") == 0);
-    assert(config_is_in_fullscreen_allowlist_file(fs_path, "", "", "") == 0);
-    assert(config_is_in_fullscreen_allowlist_file(fs_path, NULL, NULL, NULL) == 0);
-    assert(config_is_in_fullscreen_allowlist_file("/nonexistent/file", "mpv", "mpv", "mpv") == 0);
-
-    // 2. auto_allowlist loading
-    char cmds[MAX_AUTOSTART_CMDS][256];
-    assert(config_load_auto_allowlist_file(auto_path, cmds, MAX_AUTOSTART_CMDS) == 0);
-
-    f = fopen(auto_path, "w");
-    assert(f != NULL);
-    fprintf(f, "# Startup programs\n\n  wezterm  \ngoogle-chrome --restore-last-session\n");
-    fclose(f);
-
-    int n = config_load_auto_allowlist_file(auto_path, cmds, MAX_AUTOSTART_CMDS);
-    assert(n == 2);
-    assert(strcmp(cmds[0], "wezterm") == 0);
-    assert(strcmp(cmds[1], "google-chrome --restore-last-session") == 0);
-
-    // 3. Default shortcuts
+    // 2. Default shortcuts
     ShortcutConfig sc = {0};
     shortcuts_load(&sc);
     assert(sc.count >= 7);

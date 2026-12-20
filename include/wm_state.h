@@ -7,7 +7,6 @@
 #include <X11/Xlib.h>
 #include "wm.h"
 #include "atoms.h"
-#include "titlebar.h"
 #include "monitors.h"
 #include "config_rules.h"
 #include "struts.h"
@@ -18,11 +17,6 @@
 #define ROOT_EVENT_MASK (SubstructureRedirectMask | SubstructureNotifyMask | \
                          StructureNotifyMask | ButtonPressMask | KeyPressMask | PropertyChangeMask)
 #define CLIENT_EVENT_MASK (PropertyChangeMask | StructureNotifyMask | FocusChangeMask | EnterWindowMask)
-#define FRAME_EVENT_MASK (SubstructureRedirectMask | SubstructureNotifyMask | ExposureMask | \
-                          ButtonPressMask | ButtonReleaseMask | PointerMotionMask | \
-                          LeaveWindowMask | EnterWindowMask)
-#define TITLEBAR_DBLCLICK_MS 350UL
-#define TITLEBAR_CONFIG_MAX_BYTES 8192
 
 typedef struct WmState {
     Display *dpy;
@@ -62,12 +56,7 @@ typedef struct WmState {
     char applied_xkb_option[128];
     int has_applied_xkb;
 
-    TitlebarConfig tb_cfg;
-    Window tb_last_click_win;
-    Time tb_last_click_time;
-    unsigned long long last_tb_reload_ms;
     unsigned long long last_settings_reload_ms;
-    unsigned int pending_tb_reload : 1;
     unsigned int pending_settings_reload : 1;
     unsigned int should_quit : 1;
 } WmState;

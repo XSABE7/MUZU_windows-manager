@@ -479,11 +479,8 @@ void ewmh_apply_fullscreen(Display *dpy, Client *c, LayoutConfig *cfg, int enabl
             XSetWindowBorderWidth(dpy, outer, (unsigned int)bw);
             XMoveResizeWindow(dpy, outer, c->x, c->y, c->width, c->height);
             if (c->frame != None) {
-                int th = (c->titlebar_height > 0) ? c->titlebar_height : 0;
-                int ch = c->height - th;
-                if (ch < 10) ch = 10;
-                XMoveResizeWindow(dpy, c->win, 0, th, c->width, ch);
-                ewmh_set_frame_extents(dpy, c->win, 0, 0, th, 0);
+                XMoveResizeWindow(dpy, c->win, 0, 0, c->width, c->height);
+                ewmh_set_frame_extents(dpy, c->win, 0, 0, 0, 0);
             }
             ewmh_sync_client_state_all(dpy, c);
         }

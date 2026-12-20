@@ -19,7 +19,7 @@ int main(void) {
     const char *const *names = wm_atoms_names(&count);
     assert(names != NULL);
     assert(count == WM_ATOM_COUNT);
-    assert(count == 50);
+    assert(count == 48);
 
     for (size_t i = 0; i < count; i++) {
         assert(names[i] != NULL);
@@ -30,8 +30,7 @@ int main(void) {
         }
     }
     assert(strcmp(names[0], "_NET_SUPPORTED") == 0);
-    assert(strcmp(names[count - 2], "_MUZU_TITLEBAR_CONFIG") == 0);
-    assert(strcmp(names[count - 1], "_MUZU_TITLEBAR_STATE") == 0);
+    assert(strcmp(names[count - 1], "_MUZU_RELOAD_SETTINGS") == 0);
 
     // 2. NULL display zeroes all fields cleanly and NULL struct is safe
     WmAtoms atoms;
@@ -44,8 +43,6 @@ int main(void) {
     assert(atoms.gtk_frame_extents == None);
     assert(atoms.utf8_string == None);
     assert(atoms.muzu_reload_settings == None);
-    assert(atoms.muzu_titlebar_config == None);
-    assert(atoms.muzu_titlebar_state == None);
     wm_atoms_init(NULL, NULL);
 
     // 3. Populate distinct synthetic IDs and check _NET_SUPPORTED list
@@ -98,14 +95,12 @@ int main(void) {
     atoms.gtk_frame_extents = id++;
     atoms.utf8_string = id++;
     atoms.muzu_reload_settings = id++;
-    atoms.muzu_titlebar_config = id++;
-    atoms.muzu_titlebar_state = id++;
     assert(id == 100 + WM_ATOM_COUNT);
 
     Atom supported[64];
     int nsup = wm_atoms_get_supported_list(&atoms, supported, 64);
     assert(nsup == WM_SUPPORTED_ATOM_COUNT);
-    assert(nsup == 45);
+    assert(nsup == 43);
     for (int i = 0; i < nsup; i++) {
         assert(supported[i] != None);
         for (int j = i + 1; j < nsup; j++) {
@@ -121,8 +116,6 @@ int main(void) {
     assert(contains_atom(supported, nsup, atoms.net_wm_state_demands_attention) == 1);
     assert(contains_atom(supported, nsup, atoms.net_wm_state_skip_taskbar) == 1);
     assert(contains_atom(supported, nsup, atoms.net_wm_state_skip_pager) == 1);
-    assert(contains_atom(supported, nsup, atoms.muzu_titlebar_config) == 1);
-    assert(contains_atom(supported, nsup, atoms.muzu_titlebar_state) == 1);
 
     // Non-advertised internal/protocol atoms must stay excluded
     assert(contains_atom(supported, nsup, atoms.wm_change_state) == 0);

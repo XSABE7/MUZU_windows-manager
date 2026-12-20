@@ -276,9 +276,6 @@ void wm_set_focused_client(WmState *st, Client *c) {
         }
         if (was_focused != curr->is_focused || curr == c) {
             wm_apply_client_border(st, curr, st->current_border_width);
-            if (curr->frame != None && !curr->is_fullscreen) {
-                titlebar_draw(d, curr, &st->tb_cfg);
-            }
         }
     }
     Window active_win = ewmh_resolve_active_window(c);
@@ -527,9 +524,6 @@ void wm_activate_client(WmState *st, Client *target_c) {
         wm_raise_client_with_transients(st, target_c);
         wm_set_focused_client(st, target_c);
         ewmh_sync_client_state_all(st->dpy, target_c);
-        if (target_c->frame != None && !target_c->is_fullscreen) {
-            titlebar_draw(st->dpy, target_c, &st->tb_cfg);
-        }
         wm_reflow_all(st);
     } else {
         wm_raise_client_with_transients(st, target_c);
@@ -731,14 +725,10 @@ void wm_toggle_maximize_client(WmState *st, Client *c) {
     client_toggle_maximize(st->dpy, c, &mon_cfg);
     ewmh_sync_client_state_all(st->dpy, c);
     wm_reflow_all(st);
-    if (c->frame != None && !c->is_fullscreen) {
-        titlebar_draw(st->dpy, c, &st->tb_cfg);
-    }
 }
 
 void wm_apply_fullscreen_client(WmState *st, Client *c, int want) {
     if (!st || !st->dpy || !c || want == c->is_fullscreen) return;
-    Window cwin = c->win;
     if (want && wm_drag_should_cancel(&st->drag, c)) {
         wm_cancel_active_drag(st);
     }
@@ -746,31 +736,8 @@ void wm_apply_fullscreen_client(WmState *st, Client *c, int want) {
     wm_monitor_layout_for_client(st, c, &mon_cfg);
     ewmh_apply_fullscreen(st->dpy, c, &mon_cfg, want);
     if (!want) {
-        if (titlebar_should_frame_client(&st->tb_cfg, c) && c->frame == None) {
-            wm_client_attach_frame(st, c);
-            if (!client_find(st->clients, cwin)) {
-                wm_reflow_all(st);
-                wm_publish_titlebar_state(st);
-                return;
-            }
-        } else if (!st->tb_cfg.enabled && c->frame != None) {
-            wm_client_detach_frame(st, c, 1);
-        } else if (c->frame != None) {
-            if (c->titlebar_height != st->tb_cfg.height) {
-                int delta = st->tb_cfg.height - c->titlebar_height;
-                c->titlebar_height = st->tb_cfg.height;
-                if (c->mode == CLIENT_FLOATING && !c->is_maximized) {
-                    c->height += delta;
-                    wm_clamp_floating_vertical(st, c, c->titlebar_height + 10);
-                }
-                ewmh_set_frame_extents(st->dpy, c->win, 0, 0, c->titlebar_height, 0);
-            }
-            wm_client_sync_geometry(st, c);
-            wm_send_synthetic_configure_notify(st, c);
-        }
         wm_apply_client_border(st, c, st->cfg.border_width);
         wm_reflow_all(st);
-        wm_publish_titlebar_state(st);
     }
     ewmh_sync_client_state_all(st->dpy, c);
     wm_restack_layers(st);
@@ -881,9 +848,6 @@ void wm_client_manage(WmState *st, Window w) {
     if (!c->is_sticky && c->workspace != st->cfg.current_workspace) {
         c->ws_hidden = 1;
         XMoveResizeWindow(d, w, c->x, c->y, (unsigned int)c->width, (unsigned int)c->height);
-        if (titlebar_should_frame_client(&st->tb_cfg, c)) {
-            wm_client_attach_frame(st, c);
-        }
         ewmh_sync_client_state_all(d, c);
     } else {
         XMapWindow(d, w);
@@ -894,24 +858,17 @@ void wm_client_manage(WmState *st, Window w) {
         } else {
             XMoveResizeWindow(d, w, c->x, c->y, (unsigned int)c->width, (unsigned int)c->height);
         }
-        if (titlebar_should_frame_client(&st->tb_cfg, c)) {
-            wm_client_attach_frame(st, c);
-        }
-        if (client_find(st->clients, w)) {
-            int was_focused = c->is_focused;
-            wm_set_focused_client(st, c);
-            if (was_focused == c->is_focused) {
-                ewmh_sync_client_state_all(d, c);
-            }
+        int was_focused = c->is_focused;
+        wm_set_focused_client(st, c);
+        if (was_focused == c->is_focused) {
+            ewmh_sync_client_state_all(d, c);
         }
     }
     wm_restack_layers(st);
-    wm_publish_titlebar_state(st);
 }
 
 void wm_client_teardown(WmState *st, Window w) {
     if (!st || !st->dpy || w == None) return;
-    Display *d = st->dpy;
     Client *c = client_find_by_any(st->clients, w);
     if (!c) return;
 
@@ -920,36 +877,9 @@ void wm_client_teardown(WmState *st, Window w) {
     }
 
     Window win = c->win;
-    Window frame = c->frame;
-    int had_frame = (frame != None);
-    if (had_frame) {
-        titlebar_cleanup(c);
-        if (st->tb_last_click_win == frame) {
-            st->tb_last_click_win = None;
-        }
-        int rx = c->x;
-        int ry = c->y;
-        c->frame = None;
-        c->titlebar_height = 0;
-        XGrabServer(d);
-        XSelectInput(d, frame, NoEventMask);
-        XSelectInput(d, st->root, ROOT_EVENT_MASK & ~SubstructureNotifyMask);
-        XSelectInput(d, win, NoEventMask);
-        XReparentWindow(d, win, st->root, rx, ry);
-        XRemoveFromSaveSet(d, win);
-        XDestroyWindow(d, frame);
-        XSync(d, False);
-        XSelectInput(d, st->root, ROOT_EVENT_MASK);
-        XUngrabServer(d);
-        ewmh_set_frame_extents(d, win, 0, 0, 0, 0);
-    }
-
     int was_focused = c->is_focused;
     client_remove(&st->clients, win);
     wm_update_ewmh_client_list(st);
-    if (had_frame) {
-        wm_publish_titlebar_state(st);
-    }
 
     if (was_focused) {
         Client *next_focus = NULL;

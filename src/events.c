@@ -2,7 +2,6 @@
 // MODIFINE AND PR ARE OPEN WITH APPOVE BY peachyX86SABE7 ONLY
 
 #define _POSIX_C_SOURCE 200809L
-#include <stdint.h>
 #include <stdlib.h>
 #include <string.h>
 #include <time.h>
@@ -254,10 +253,9 @@ static void compute_client_size_limits_and_workarea(WmState *st, const Client *c
     int work_h = mon_cfg.screen_height - mon_cfg.top_inset - mon_cfg.bottom_inset - 2 * bw;
     if (work_w < 100) work_w = 100;
     if (work_h < 100) work_h = 100;
-    int th = (c->frame != None) ? c->titlebar_height : 0;
     int def_min_w = (st->min_window_w > 0) ? st->min_window_w : 100;
     int def_min_h = (st->min_window_h > 0) ? st->min_window_h : 100;
-    client_get_size_limits_ex(st->dpy, c->win, work_w, work_h, th, def_min_w, def_min_h, out);
+    client_get_size_limits_ex(st->dpy, c->win, work_w, work_h, 0, def_min_w, def_min_h, out);
     if (out_wx) *out_wx = work_x;
     if (out_wy) *out_wy = work_y;
     if (out_ww) *out_ww = work_w;
@@ -286,8 +284,7 @@ static void handle_configure_request(WmState *st, XEvent *ev) {
             c->width = req_w;
         }
         if (cre->value_mask & CWHeight) {
-            int th = (c->frame != None) ? c->titlebar_height : 0;
-            int req_h = cre->height + th;
+            int req_h = cre->height;
             int max_h = lim.max_h;
             if (work_h > 0 && c->y + max_h > work_y + work_h) {
                 int edge_h = (work_y + work_h) - c->y;
@@ -407,45 +404,25 @@ static void apply_settings_reload(WmState *st) {
 }
 
 int wm_next_reload_timeout_ms(const WmState *st) {
-    if (!st || (!st->pending_tb_reload && !st->pending_settings_reload)) {
+    if (!st || !st->pending_settings_reload) {
         return -1;
     }
     unsigned long long now_ms = monotonic_ms();
-    int best = -1;
-    if (st->pending_tb_reload) {
-        int rem = 0;
-        if (st->last_tb_reload_ms != 0 && now_ms >= st->last_tb_reload_ms &&
-            (now_ms - st->last_tb_reload_ms) < 100ULL) {
-            rem = (int)(100ULL - (now_ms - st->last_tb_reload_ms));
-        }
-        best = (best < 0 || rem < best) ? rem : best;
+    int rem = 0;
+    if (st->last_settings_reload_ms != 0 && now_ms >= st->last_settings_reload_ms &&
+        (now_ms - st->last_settings_reload_ms) < 100ULL) {
+        rem = (int)(100ULL - (now_ms - st->last_settings_reload_ms));
     }
-    if (st->pending_settings_reload) {
-        int rem = 0;
-        if (st->last_settings_reload_ms != 0 && now_ms >= st->last_settings_reload_ms &&
-            (now_ms - st->last_settings_reload_ms) < 100ULL) {
-            rem = (int)(100ULL - (now_ms - st->last_settings_reload_ms));
-        }
-        best = (best < 0 || rem < best) ? rem : best;
-    }
-    return best;
+    return rem;
 }
 
 void wm_flush_pending_reloads(WmState *st) {
-    if (!st || (!st->pending_tb_reload && !st->pending_settings_reload)) {
+    if (!st || !st->pending_settings_reload) {
         return;
     }
     unsigned long long now_ms = monotonic_ms();
-    if (st->pending_tb_reload &&
-        (st->last_tb_reload_ms == 0 || now_ms < st->last_tb_reload_ms ||
-         (now_ms - st->last_tb_reload_ms) >= 100ULL)) {
-        st->pending_tb_reload = 0;
-        st->last_tb_reload_ms = now_ms;
-        wm_reload_titlebar_config(st);
-    }
-    if (st->pending_settings_reload &&
-        (st->last_settings_reload_ms == 0 || now_ms < st->last_settings_reload_ms ||
-         (now_ms - st->last_settings_reload_ms) >= 100ULL)) {
+    if (st->last_settings_reload_ms == 0 || now_ms < st->last_settings_reload_ms ||
+        (now_ms - st->last_settings_reload_ms) >= 100ULL) {
         st->pending_settings_reload = 0;
         st->last_settings_reload_ms = now_ms;
         apply_settings_reload(st);
@@ -457,17 +434,7 @@ static void handle_property_notify(WmState *st, XEvent *ev) {
     Atom atom = ev->xproperty.atom;
     Window w = ev->xproperty.window;
 
-    if (w == st->root && atom == st->atoms.muzu_titlebar_config) {
-        unsigned long long now_ms = monotonic_ms();
-        if (st->last_tb_reload_ms != 0 && now_ms >= st->last_tb_reload_ms &&
-            (now_ms - st->last_tb_reload_ms) < 100ULL) {
-            st->pending_tb_reload = 1;
-            return;
-        }
-        st->pending_tb_reload = 0;
-        st->last_tb_reload_ms = now_ms;
-        wm_reload_titlebar_config(st);
-    } else if (w == st->root && atom == st->atoms.muzu_reload_settings) {
+    if (w == st->root && atom == st->atoms.muzu_reload_settings) {
         unsigned long long now_ms = monotonic_ms();
         if (st->last_settings_reload_ms != 0 && now_ms >= st->last_settings_reload_ms &&
             (now_ms - st->last_settings_reload_ms) < 100ULL) {
@@ -491,14 +458,8 @@ static void handle_property_notify(WmState *st, XEvent *ev) {
         if (c) {
             if (atom == XA_WM_NAME || atom == st->atoms.net_wm_name) {
                 client_get_title(st->dpy, c->win, c->title, sizeof(c->title));
-                if (c->frame != None && !c->is_fullscreen) {
-                    titlebar_draw(st->dpy, c, &st->tb_cfg);
-                }
             } else if (atom == XA_WM_NORMAL_HINTS) {
                 c->can_fullscreen = client_supports_fullscreen(st->dpy, c->win);
-                if (c->frame != None && !c->is_fullscreen) {
-                    titlebar_draw(st->dpy, c, &st->tb_cfg);
-                }
             } else if (w == c->win && atom == XA_WM_HINTS) {
                 int urgent = ewmh_window_has_urgency_hint(st->dpy, c->win);
                 int want = ewmh_should_mark_attention(c, urgent);
@@ -512,20 +473,7 @@ static void handle_property_notify(WmState *st, XEvent *ev) {
                 }
             } else if (w == c->win &&
                        (atom == st->atoms.motif_wm_hints || atom == st->atoms.gtk_frame_extents)) {
-                int new_csd = client_is_csd(st->dpy, c->win);
-                if (new_csd != c->is_csd) {
-                    c->is_csd = new_csd;
-                    if (c->is_csd && c->frame != None) {
-                        wm_client_detach_frame(st, c, 1);
-                        wm_reflow_all(st);
-                        wm_publish_titlebar_state(st);
-                    } else if (!c->is_csd && c->frame == None &&
-                               titlebar_should_frame_client(&st->tb_cfg, c)) {
-                        wm_client_attach_frame(st, c);
-                        wm_reflow_all(st);
-                        wm_publish_titlebar_state(st);
-                    }
-                }
+                c->is_csd = client_is_csd(st->dpy, c->win);
             }
         }
     }
@@ -588,30 +536,6 @@ static void handle_button_press(WmState *st, XEvent *ev) {
                 wm_start_client_drag(st, c, 1, WM_MOVERESIZE_SIZE_BOTTOMRIGHT,
                                      ev->xbutton.x_root, ev->xbutton.y_root);
             }
-        } else if (ev->xbutton.button == Button1 && !c->is_fullscreen &&
-                   ev->xbutton.subwindow == None) {
-            TitlebarAction act = titlebar_hit_test(&st->tb_cfg, ev->xbutton.x, ev->xbutton.y,
-                                                   c->width, c);
-            if (act == TITLEBAR_CLICK_CLOSE) {
-                client_close(st->dpy, c->win);
-            } else if (act == TITLEBAR_CLICK_MAXIMIZE) {
-                wm_toggle_maximize_client(st, c);
-            } else if (act == TITLEBAR_CLICK_MINIMIZE) {
-                wm_minimize_client(st, c);
-            } else if (act == TITLEBAR_CLICK_DRAG) {
-                int is_dbl = (ev->xbutton.time != CurrentTime &&
-                              st->tb_last_click_win == c->frame &&
-                              (unsigned long)((uint32_t)ev->xbutton.time - (uint32_t)st->tb_last_click_time) <= TITLEBAR_DBLCLICK_MS);
-                if (is_dbl && c->can_fullscreen) {
-                    st->tb_last_click_win = None;
-                    wm_toggle_maximize_client(st, c);
-                } else {
-                    st->tb_last_click_win = c->frame;
-                    st->tb_last_click_time = ev->xbutton.time;
-                    wm_start_client_drag(st, c, 0, WM_MOVERESIZE_MOVE,
-                                         ev->xbutton.x_root, ev->xbutton.y_root);
-                }
-            }
         }
     } else if (ev->xbutton.window == c->win) {
         if ((ev->xbutton.state & Mod4Mask) && ewmh_can_drag_client(c)) {
@@ -630,14 +554,6 @@ static void handle_button_press(WmState *st, XEvent *ev) {
 
 static void handle_leave_notify(WmState *st, XEvent *ev) {
     st->last_x_time = ev->xcrossing.time;
-    Client *c = client_find_by_any(st->clients, ev->xcrossing.window);
-    if (c && c->frame != None && ev->xcrossing.window == c->frame &&
-        c->titlebar_hover_btn != -1) {
-        c->titlebar_hover_btn = -1;
-        if (!c->is_fullscreen) {
-            titlebar_draw(st->dpy, c, &st->tb_cfg);
-        }
-    }
 }
 
 static void handle_enter_notify(WmState *st, XEvent *ev) {
@@ -730,16 +646,6 @@ static void handle_motion_notify(WmState *st, XEvent *ev) {
                 snap_preview_hide(st->dpy, &st->snap_preview);
             }
         }
-    } else {
-        Client *hc = client_find_by_any(st->clients, ev->xmotion.window);
-        if (hc && hc->frame != None && ev->xmotion.window == hc->frame &&
-            !hc->is_fullscreen && ev->xmotion.subwindow == None) {
-            int hidx = titlebar_button_index_at(&st->tb_cfg, ev->xmotion.x, ev->xmotion.y, hc->width);
-            if (hidx != hc->titlebar_hover_btn) {
-                hc->titlebar_hover_btn = hidx;
-                titlebar_draw(st->dpy, hc, &st->tb_cfg);
-            }
-        }
     }
 }
 
@@ -785,10 +691,6 @@ static void handle_expose(WmState *st, XEvent *ev) {
     if (st->desktop_menu.is_visible && ev->xexpose.window == st->desktop_menu.win) {
         menu_render(st->dpy, &st->desktop_menu);
         return;
-    }
-    Client *ec = client_find_by_any(st->clients, ev->xexpose.window);
-    if (ec && ec->frame != None && ev->xexpose.window == ec->frame && !ec->is_fullscreen) {
-        titlebar_draw(st->dpy, ec, &st->tb_cfg);
     }
 }
 

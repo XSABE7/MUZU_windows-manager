@@ -53,9 +53,7 @@ static const char *const ATOM_NAMES[WM_ATOM_COUNT] = {
     "_MOTIF_WM_HINTS",
     "_GTK_FRAME_EXTENTS",
     "UTF8_STRING",
-    "_MUZU_RELOAD_SETTINGS",
-    "_MUZU_TITLEBAR_CONFIG",
-    "_MUZU_TITLEBAR_STATE"
+    "_MUZU_RELOAD_SETTINGS"
 };
 
 const char *const *wm_atoms_names(size_t *out_count) {
@@ -131,8 +129,6 @@ void wm_atoms_init(Display *dpy, WmAtoms *atoms) {
     atoms->gtk_frame_extents = tmp[idx++];
     atoms->utf8_string = tmp[idx++];
     atoms->muzu_reload_settings = tmp[idx++];
-    atoms->muzu_titlebar_config = tmp[idx++];
-    atoms->muzu_titlebar_state = tmp[idx++];
 }
 
 int wm_atoms_get_supported_list(const WmAtoms *a, Atom *out, int max_count) {
@@ -181,9 +177,7 @@ int wm_atoms_get_supported_list(const WmAtoms *a, Atom *out, int max_count) {
         a->net_close_window,
         a->net_num_desktops,
         a->net_cur_desktop,
-        a->net_wm_desktop,
-        a->muzu_titlebar_config,
-        a->muzu_titlebar_state
+        a->net_wm_desktop
     };
 
     int n = (max_count < WM_SUPPORTED_ATOM_COUNT) ? max_count : WM_SUPPORTED_ATOM_COUNT;

@@ -8,7 +8,6 @@
 #include <string.h>
 #include <unistd.h>
 #include "wm.h"
-#include "titlebar.h"
 
 static void free_clients(Client **head) {
     if (!head) return;
@@ -230,8 +229,6 @@ int main(void) {
     client_add(&frame_head, 601, CLIENT_FLOATING);
     Client *fc = client_find(frame_head, 601);
     assert(fc != NULL);
-    assert(fc->titlebar_height == 0);
-    assert(fc->titlebar_hover_btn == -1);
     assert(client_outer_win(fc) == 601);
     fc->frame = 9999;
     assert(client_outer_win(fc) == 9999);

@@ -20,8 +20,6 @@ typedef struct {
     char font_family[64];
     double font_size;
     int is_dark;
-    ColorRGBA bg_titlebar;
-    ColorRGBA fg_titlebar;
     ColorRGBA accent_color;
     ColorRGBA bg_surface;
     ColorRGBA border_color;
@@ -48,8 +46,6 @@ typedef struct Client {
     int x, y, width, height;
     int saved_x, saved_y, saved_width, saved_height;
     int saved_fs_x, saved_fs_y, saved_fs_w, saved_fs_h;
-    int titlebar_height;
-    int titlebar_hover_btn;
     int slot;
     int workspace;
     ClientMode mode;

@@ -17,7 +17,6 @@
 #include <X11/extensions/Xrandr.h>
 #include "wm_state.h"
 #include "atoms.h"
-#include "frame.h"
 #include "actions.h"
 #include "events.h"
 #include "workspace.h"
@@ -144,9 +143,6 @@ static void shutdown_wm(WmState *st) {
     snap_preview_destroy(st->dpy, &st->snap_preview);
 
     while (st->clients) {
-        if (st->clients->frame != None) {
-            wm_client_detach_frame(st, st->clients, 1);
-        }
         wm_client_teardown(st, st->clients->win);
     }
     while (st->strut_list) {
@@ -239,7 +235,6 @@ int main(void) {
     XSetErrorHandler(x_error_handler);
 
     wm_atoms_init(st->dpy, &st->atoms);
-    titlebar_config_init_defaults(&st->tb_cfg);
     publish_wm_identity(st);
 
     st->cfg.mon_x = st->monitors[0].x;
@@ -273,8 +268,6 @@ int main(void) {
 
     wm_refresh_struts_and_workarea(st);
     discover_existing_windows(st);
-    wm_reload_titlebar_config(st);
-    config_run_autostart();
 
     XEvent ev;
     while (running && !st->should_quit) {

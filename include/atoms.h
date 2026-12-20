@@ -7,8 +7,8 @@
 #include <stddef.h>
 #include <X11/Xlib.h>
 
-#define WM_ATOM_COUNT 50
-#define WM_SUPPORTED_ATOM_COUNT 45
+#define WM_ATOM_COUNT 48
+#define WM_SUPPORTED_ATOM_COUNT 43
 
 typedef struct {
     Atom net_supported;
@@ -59,8 +59,6 @@ typedef struct {
     Atom gtk_frame_extents;
     Atom utf8_string;
     Atom muzu_reload_settings;
-    Atom muzu_titlebar_config;
-    Atom muzu_titlebar_state;
 } WmAtoms;
 
 const char *const *wm_atoms_names(size_t *out_count);

@@ -77,15 +77,6 @@ void config_rules_ensure_files(void) {
     if (!config_dir(dir, sizeof(dir))) return;
     mkdir(dir, 0700);
 
-    write_default("fullscreen_allowlist",
-        "# Apps listed here open maximized. One WM_CLASS name or window title per line\n"
-        "# (case-insensitive, exact match). Every other app opens floating.\n"
-        "# Example:\n"
-        "# mpv\n");
-    write_default("auto_allowlist",
-        "# Commands listed here are launched when MUZUwm starts. One command per line.\n"
-        "# Example:\n"
-        "# wezterm\n");
     write_default("shortcuts.conf",
         "# MUZUwm keyboard shortcuts:  MODS+KEY = ACTION\n"
         "# Modifiers: Super, Alt, Ctrl, Shift\n"
@@ -348,64 +339,6 @@ void config_get_layout_switch_option(char *out, size_t out_len) {
     config_normalize_layout_switch_option(val, out, out_len);
 }
 
-int config_is_in_fullscreen_allowlist_file(const char *path, const char *res_name, const char *res_class, const char *title) {
-    if (!path) return 0;
-    FILE *f = fopen(path, "r");
-    if (!f) return 0;
-
-    int found = 0;
-    char line[512];
-    while (!found && fgets(line, sizeof(line), f)) {
-        discard_rest_of_line(f, line);
-        char *entry = trim(line);
-        if (entry[0] == '\0' || entry[0] == '#') continue;
-        if ((res_name && res_name[0] && strcasecmp(entry, res_name) == 0) ||
-            (res_class && res_class[0] && strcasecmp(entry, res_class) == 0) ||
-            (title && title[0] && strcasecmp(entry, title) == 0)) {
-            found = 1;
-        }
-    }
-    fclose(f);
-    return found;
-}
-
-int config_client_in_fullscreen_allowlist(Display *dpy, Window win, const char *title) {
-    char path[600];
-    if (!config_path("fullscreen_allowlist", path, sizeof(path))) return 0;
-
-    const char *res_name = NULL, *res_class = NULL;
-    XClassHint ch = {0};
-    int have_hint = (dpy && win != None && XGetClassHint(dpy, win, &ch));
-    if (have_hint) {
-        res_name = ch.res_name;
-        res_class = ch.res_class;
-    }
-    int r = config_is_in_fullscreen_allowlist_file(path, res_name, res_class, title);
-    if (have_hint) {
-        if (ch.res_name) XFree(ch.res_name);
-        if (ch.res_class) XFree(ch.res_class);
-    }
-    return r;
-}
-
-int config_load_auto_allowlist_file(const char *path, char out_cmds[][256], int max_cmds) {
-    if (!path || !out_cmds || max_cmds <= 0) return 0;
-    FILE *f = fopen(path, "r");
-    if (!f) return 0;
-
-    int n = 0;
-    char line[512];
-    while (n < max_cmds && fgets(line, sizeof(line), f)) {
-        discard_rest_of_line(f, line);
-        char *cmd = trim(line);
-        if (cmd[0] == '\0' || cmd[0] == '#') continue;
-        snprintf(out_cmds[n], 256, "%s", cmd);
-        n++;
-    }
-    fclose(f);
-    return n;
-}
-
 void config_spawn_command(const char *cmd) {
     if (!cmd || cmd[0] == '\0') return;
     pid_t pid = fork();
@@ -416,23 +349,6 @@ void config_spawn_command(const char *cmd) {
         execl("/bin/sh", "sh", "-c", cmd, (char *)NULL);
         _exit(1);
     }
-}
-
-void config_run_autostart(void) {
-    char path[600];
-    if (!config_path("auto_allowlist", path, sizeof(path))) return;
-    FILE *f = fopen(path, "r");
-    if (!f) return;
-    int count = 0;
-    char line[512];
-    while (count < MAX_AUTOSTART_CMDS && fgets(line, sizeof(line), f)) {
-        discard_rest_of_line(f, line);
-        char *cmd = trim(line);
-        if (cmd[0] == '\0' || cmd[0] == '#') continue;
-        config_spawn_command(cmd);
-        count++;
-    }
-    fclose(f);
 }
 
 /* ---------------------------------------------------------------- shortcuts */

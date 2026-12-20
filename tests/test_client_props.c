@@ -255,7 +255,7 @@ int main(void) {
     assert(lim.min_w == 20 && lim.max_w == 50);
     assert(lim.min_h == 20 && lim.max_h == 50);
 
-    // App PMinSize + PMaxSize larger than MUZU default + SSD titlebar height
+    // App PMinSize + PMaxSize larger than MUZU default + top frame inset
     client_resolve_size_limits(PMinSize | PMaxSize, 400, 300, 800, 500, 0, 0, 0, 0, 1366, 740, 28, &lim);
     assert(lim.min_w == 400 && lim.min_h == 328);
     assert(lim.max_w == 800 && lim.max_h == 528);

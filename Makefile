@@ -11,12 +11,12 @@ CFLAGS ?= -Wall -Wextra -pedantic -std=c11 -O2
 CFLAGS += -Iinclude $(shell pkg-config --cflags cairo x11 xrandr)
 LIBS = $(shell pkg-config --libs cairo x11 xrandr)
 
-SRCS = src/wm.c src/atoms.c src/titlebar.c src/client_props.c src/ewmh.c src/monitors.c src/workspace.c src/config_rules.c src/struts.c src/snap_preview.c src/menu.c src/alttab.c src/frame.c src/actions.c src/events.c src/main.c
+SRCS = src/wm.c src/atoms.c src/client_props.c src/ewmh.c src/monitors.c src/workspace.c src/config_rules.c src/struts.c src/snap_preview.c src/menu.c src/alttab.c src/frame.c src/actions.c src/events.c src/main.c
 OBJS = $(SRCS:.c=.o)
 
 all: muzuwm
 
-tests: test_atoms test_struts test_titlebar test_snap_preview test_layout test_client_props test_ewmh test_monitors test_workspace test_config_rules test_menu test_alttab
+tests: test_atoms test_struts test_snap_preview test_layout test_client_props test_ewmh test_monitors test_workspace test_config_rules test_menu test_alttab
 
 %.o: %.c
 	$(CC) $(CFLAGS) -MMD -MP -c $< -o $@
@@ -27,13 +27,10 @@ test_atoms: tests/test_atoms.c src/atoms.c
 test_struts: tests/test_struts.c src/struts.c
 	$(CC) $(CFLAGS) $^ -o $@ $(LIBS)
 
-test_titlebar: tests/test_titlebar.c src/titlebar.c
-	$(CC) $(CFLAGS) $^ -o $@ $(LIBS)
-
 test_snap_preview: tests/test_snap_preview.c src/snap_preview.c
 	$(CC) $(CFLAGS) $^ -o $@ $(LIBS)
 
-test_layout: tests/test_layout.c src/wm.c src/titlebar.c
+test_layout: tests/test_layout.c src/wm.c
 	$(CC) $(CFLAGS) $^ -o $@ $(LIBS)
 
 test_client_props: tests/test_client_props.c src/client_props.c
@@ -67,7 +64,7 @@ asan: LIBS += -fsanitize=address
 asan: clean all
 
 clean:
-	rm -f src/*.o src/*.d test_atoms test_struts test_titlebar test_snap_preview test_layout test_client_props test_ewmh test_monitors test_workspace test_config_rules test_menu test_alttab muzuwm
+	rm -f src/*.o src/*.d test_atoms test_struts test_snap_preview test_layout test_client_props test_ewmh test_monitors test_workspace test_config_rules test_menu test_alttab muzuwm
 
 install: muzuwm
 	install -d "$(DESTDIR)$(BINDIR)"
