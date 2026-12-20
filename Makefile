@@ -80,6 +80,8 @@ install: muzuwm
 	install -m 755 Python/muzuwm_updater.py "$(DESTDIR)$(BINDIR)/muzuwm-updater"
 	install -d "$(DESTDIR)$(XSESSIONSDIR)"
 	install -m 644 desktop/muzuwm.desktop "$(DESTDIR)$(XSESSIONSDIR)/muzuwm.desktop"
+	install -d "$(DESTDIR)$(PREFIX)/share/xdg-desktop-portal"
+	install -m 644 config/muzuwm-portals.conf "$(DESTDIR)$(PREFIX)/share/xdg-desktop-portal/muzuwm-portals.conf"
 	install -d "$(DESTDIR)/etc/muzuwm"
 	install -m 644 config/muzuwm.conf "$(DESTDIR)/etc/muzuwm/muzuwm.conf"
 	install -m 644 config/picom.conf "$(DESTDIR)/etc/muzuwm/picom.conf"
@@ -93,6 +95,7 @@ uninstall:
 	rm -f -- "$(DESTDIR)$(BINDIR)/muzuwm-settings"
 	rm -f -- "$(DESTDIR)$(BINDIR)/muzuwm-updater"
 	rm -f -- "$(DESTDIR)$(XSESSIONSDIR)/muzuwm.desktop"
+	rm -f -- "$(DESTDIR)$(PREFIX)/share/xdg-desktop-portal/muzuwm-portals.conf"
 	rm -rf -- "$(DESTDIR)/etc/muzuwm"
 
 .PHONY: all tests clean asan install uninstall
