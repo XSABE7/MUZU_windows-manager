@@ -466,6 +466,18 @@ static void apply_settings_reload(WmState *st) {
     wm_load_appearance_settings(st);
     st->new_window_behavior = config_get_new_window_behavior();
     config_rules_load_window_rules(&st->rules);
+    if (st->tiling_mode_enabled) {
+        wm_grab_tiling_mode_keys(st, 0);
+    }
+    XUngrabKey(st->dpy, AnyKey, AnyModifier, st->root);
+    shortcuts_load(&st->sc);
+    shortcuts_grab_keys(st->dpy, st->root, &st->sc);
+    if (st->alttab_enabled) {
+        wm_grab_alttab_keys(st, 1);
+    }
+    if (st->tiling_mode_enabled) {
+        wm_grab_tiling_mode_keys(st, 1);
+    }
     wm_apply_global_keyboard_layout(st, 0);
     for (Client *curr = st->clients; curr; curr = curr->next) {
         wm_apply_client_border(st, curr, st->cfg.border_width);

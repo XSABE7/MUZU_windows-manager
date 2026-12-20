@@ -85,10 +85,10 @@ void config_rules_ensure_files(void) {
         "#          monitor_focus_next monitor_focus_prev monitor_move_next monitor_move_prev\n"
         "#          toggle_tiling_mode free_move_left free_move_right free_move_up free_move_down\n"
         "Super+F1 = toggle_tiling_mode\n"
-        "Ctrl+Shift+Left = free_move_left\n"
-        "Ctrl+Shift+Right = free_move_right\n"
-        "Ctrl+Shift+Up = free_move_up\n"
-        "Ctrl+Shift+Down = free_move_down\n"
+        "Super+Ctrl+Left = free_move_left\n"
+        "Super+Ctrl+Right = free_move_right\n"
+        "Super+Ctrl+Up = free_move_up\n"
+        "Super+Ctrl+Down = free_move_down\n"
         "Super+Left = tile_left\n"
         "Super+Right = tile_right\n"
         "Super+Up = maximize\n"
@@ -533,10 +533,10 @@ void shortcuts_init_defaults(ShortcutConfig *sc) {
     shortcuts_set(sc, Mod4Mask | Mod1Mask | ShiftMask, XK_Right, SHORTCUT_ACT_MON_MOVE_NEXT, 0, NULL);
     shortcuts_set(sc, Mod4Mask | Mod1Mask | ShiftMask, XK_Left, SHORTCUT_ACT_MON_MOVE_PREV, 0, NULL);
     shortcuts_set(sc, Mod4Mask, XK_F1, SHORTCUT_ACT_TOGGLE_TILING_MODE, 0, NULL);
-    shortcuts_set(sc, ControlMask | ShiftMask, XK_Left, SHORTCUT_ACT_FREE_MOVE_LEFT, 0, NULL);
-    shortcuts_set(sc, ControlMask | ShiftMask, XK_Right, SHORTCUT_ACT_FREE_MOVE_RIGHT, 0, NULL);
-    shortcuts_set(sc, ControlMask | ShiftMask, XK_Up, SHORTCUT_ACT_FREE_MOVE_UP, 0, NULL);
-    shortcuts_set(sc, ControlMask | ShiftMask, XK_Down, SHORTCUT_ACT_FREE_MOVE_DOWN, 0, NULL);
+    shortcuts_set(sc, Mod4Mask | ControlMask, XK_Left, SHORTCUT_ACT_FREE_MOVE_LEFT, 0, NULL);
+    shortcuts_set(sc, Mod4Mask | ControlMask, XK_Right, SHORTCUT_ACT_FREE_MOVE_RIGHT, 0, NULL);
+    shortcuts_set(sc, Mod4Mask | ControlMask, XK_Up, SHORTCUT_ACT_FREE_MOVE_UP, 0, NULL);
+    shortcuts_set(sc, Mod4Mask | ControlMask, XK_Down, SHORTCUT_ACT_FREE_MOVE_DOWN, 0, NULL);
     shortcuts_set(sc, Mod4Mask | ShiftMask, XK_e, SHORTCUT_ACT_LOGOUT, 0, NULL);
 }
 

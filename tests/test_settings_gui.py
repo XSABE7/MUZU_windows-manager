@@ -26,6 +26,17 @@ class TestMuzuwmSettings(unittest.TestCase):
         self.assertEqual(mod.resolve_initial_page("session"), "session")
         self.assertEqual(mod.resolve_initial_page("unknown"), "wm_behavior")
 
+    def test_free_move_modifier_helpers(self):
+        sample = "\n".join(mod.DEFAULT_SHORTCUT_LINES) + "\n"
+        self.assertEqual(mod.parse_free_move_modifier(sample), "Super+Ctrl")
+        updated = mod.apply_free_move_modifier(sample, "Super+Shift")
+        self.assertEqual(mod.parse_free_move_modifier(updated), "Super+Shift")
+        self.assertIn("Super+Shift+Left = free_move_left", updated)
+        self.assertIn("Super+Shift+Right = free_move_right", updated)
+        self.assertIn("Super+Shift+Up = free_move_up", updated)
+        self.assertIn("Super+Shift+Down = free_move_down", updated)
+        self.assertNotIn("Super+Ctrl+Left = free_move_left", updated)
+
     def test_settings_roundtrip_and_validation(self):
         with tempfile.TemporaryDirectory() as tmp:
             orig_dir = mod.CONFIG_DIR

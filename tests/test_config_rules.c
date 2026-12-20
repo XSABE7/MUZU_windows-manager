@@ -467,18 +467,18 @@ int main(void) {
     fclose(f);
     assert(config_get_new_window_behavior() == CLIENT_FLOATING);
 
-    // 11. Tiling mode toggle (Super+F1) and free-move arrow shortcuts (Ctrl+Shift+Arrows)
+    // 11. Tiling mode toggle (Super+F1) and free-move arrow shortcuts (Super+Ctrl+Arrows default + custom Ctrl+Shift)
     ShortcutConfig tsc;
     shortcuts_init_defaults(&tsc);
     const ShortcutBinding *tb = shortcuts_match_event(&tsc, Mod4Mask, XK_F1);
     assert(tb != NULL && tb->type == SHORTCUT_ACT_TOGGLE_TILING_MODE);
-    tb = shortcuts_match_event(&tsc, ControlMask | ShiftMask, XK_Left);
+    tb = shortcuts_match_event(&tsc, Mod4Mask | ControlMask, XK_Left);
     assert(tb != NULL && tb->type == SHORTCUT_ACT_FREE_MOVE_LEFT);
-    tb = shortcuts_match_event(&tsc, ControlMask | ShiftMask, XK_Right);
+    tb = shortcuts_match_event(&tsc, Mod4Mask | ControlMask, XK_Right);
     assert(tb != NULL && tb->type == SHORTCUT_ACT_FREE_MOVE_RIGHT);
-    tb = shortcuts_match_event(&tsc, ControlMask | ShiftMask, XK_Up);
+    tb = shortcuts_match_event(&tsc, Mod4Mask | ControlMask, XK_Up);
     assert(tb != NULL && tb->type == SHORTCUT_ACT_FREE_MOVE_UP);
-    tb = shortcuts_match_event(&tsc, ControlMask | ShiftMask, XK_Down);
+    tb = shortcuts_match_event(&tsc, Mod4Mask | ControlMask, XK_Down);
     assert(tb != NULL && tb->type == SHORTCUT_ACT_FREE_MOVE_DOWN);
 
     char sc_tile_path[512];
@@ -487,22 +487,22 @@ int main(void) {
     assert(f != NULL);
     fprintf(f,
             "Super+F1 = toggle_tiling_mode\n"
-            "Ctrl+Shift+Left = free_move_left\n"
-            "Ctrl+Shift+Right = free_move_right\n"
-            "Ctrl+Shift+Up = free_move_up\n"
-            "Ctrl+Shift+Down = free_move_down\n");
+            "Super+Ctrl+Left = free_move_left\n"
+            "Super+Ctrl+Right = free_move_right\n"
+            "Super+Ctrl+Up = free_move_up\n"
+            "Super+Ctrl+Down = free_move_down\n");
     fclose(f);
     memset(&tsc, 0, sizeof(tsc));
     shortcuts_load_file(&tsc, sc_tile_path);
     tb = shortcuts_match_event(&tsc, Mod4Mask, XK_F1);
     assert(tb != NULL && tb->type == SHORTCUT_ACT_TOGGLE_TILING_MODE);
-    tb = shortcuts_match_event(&tsc, ControlMask | ShiftMask, XK_Left);
+    tb = shortcuts_match_event(&tsc, Mod4Mask | ControlMask, XK_Left);
     assert(tb != NULL && tb->type == SHORTCUT_ACT_FREE_MOVE_LEFT);
-    tb = shortcuts_match_event(&tsc, ControlMask | ShiftMask, XK_Right);
+    tb = shortcuts_match_event(&tsc, Mod4Mask | ControlMask, XK_Right);
     assert(tb != NULL && tb->type == SHORTCUT_ACT_FREE_MOVE_RIGHT);
-    tb = shortcuts_match_event(&tsc, ControlMask | ShiftMask, XK_Up);
+    tb = shortcuts_match_event(&tsc, Mod4Mask | ControlMask, XK_Up);
     assert(tb != NULL && tb->type == SHORTCUT_ACT_FREE_MOVE_UP);
-    tb = shortcuts_match_event(&tsc, ControlMask | ShiftMask, XK_Down);
+    tb = shortcuts_match_event(&tsc, Mod4Mask | ControlMask, XK_Down);
     assert(tb != NULL && tb->type == SHORTCUT_ACT_FREE_MOVE_DOWN);
 
     if (orig_home) setenv("HOME", orig_home, 1);

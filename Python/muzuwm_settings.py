@@ -63,10 +63,10 @@ DEFAULT_SHORTCUT_LINES = [
     "Super+Up = maximize",
     "Super+Down = float",
     "Super+F1 = toggle_tiling_mode",
-    "Ctrl+Shift+Left = free_move_left",
-    "Ctrl+Shift+Right = free_move_right",
-    "Ctrl+Shift+Up = free_move_up",
-    "Ctrl+Shift+Down = free_move_down",
+    "Super+Ctrl+Left = free_move_left",
+    "Super+Ctrl+Right = free_move_right",
+    "Super+Ctrl+Up = free_move_up",
+    "Super+Ctrl+Down = free_move_down",
     "Super+Alt+Left = monitor_focus_prev",
     "Super+Alt+Right = monitor_focus_next",
     "Super+Alt+Shift+Left = monitor_move_prev",
@@ -410,6 +410,54 @@ DEFAULT_GROUP_PAGE = {
 }
 
 
+FREE_MOVE_MOD_OPTIONS = [
+    ("Super+Ctrl", "Super+Ctrl (default)"),
+    ("Super+Shift", "Super+Shift"),
+    ("Ctrl+Shift", "Ctrl+Shift"),
+    ("Super+Alt", "Super+Alt"),
+    ("Alt+Shift", "Alt+Shift"),
+]
+
+FREE_MOVE_ACTIONS = (
+    ("Left", "free_move_left"),
+    ("Right", "free_move_right"),
+    ("Up", "free_move_up"),
+    ("Down", "free_move_down"),
+)
+
+
+def parse_free_move_modifier(shortcuts_text):
+    for raw in shortcuts_text.splitlines():
+        line = raw.strip()
+        if not line or line.startswith("#") or "=" not in line:
+            continue
+        lhs, rhs = line.split("=", 1)
+        if rhs.strip() == "free_move_left":
+            key_spec = lhs.strip()
+            if "+" in key_spec:
+                mods, _key = key_spec.rsplit("+", 1)
+                return mods.strip()
+    return "Super+Ctrl"
+
+
+def apply_free_move_modifier(shortcuts_text, modifier):
+    mod = modifier.strip() or "Super+Ctrl"
+    target_actions = {act for _dir, act in FREE_MOVE_ACTIONS}
+    kept = []
+    for raw in shortcuts_text.splitlines():
+        stripped = raw.strip()
+        if stripped and not stripped.startswith("#") and "=" in stripped:
+            _lhs, rhs = stripped.split("=", 1)
+            if rhs.strip() in target_actions:
+                continue
+        kept.append(raw)
+    while kept and kept[-1].strip() == "":
+        kept.pop()
+    for direction, action in FREE_MOVE_ACTIONS:
+        kept.append(f"{mod}+{direction} = {action}")
+    return "\n".join(kept) + "\n"
+
+
 def resolve_initial_page(category_arg):
     if not category_arg:
         return "wm_behavior"
@@ -655,14 +703,30 @@ def build_and_run_gui(initial_category=None):
             self._add_check(vbox, "focus_follows_mouse", "Focus follows mouse pointer")
             self.stack.add_named(frame, "wm_behavior")
 
-            # 5. Tiling Mode Info
+            # 5. Tiling Mode Info & Configurable Free-Move Modifier
             frame, vbox = self._make_page_frame("BSP Tiling & Drag Controls")
+            grid = self._make_grid()
+            self._add_label(grid, 0, "Free-move shortcut:")
+            self.free_move_combo = Gtk.ComboBoxText()
+            for opt_id, opt_label in FREE_MOVE_MOD_OPTIONS:
+                self.free_move_combo.append(opt_id, opt_label)
+            cur_shortcuts = ConfigManager.read_text_file(
+                SHORTCUTS_FILE, "\n".join(DEFAULT_SHORTCUT_LINES) + "\n"
+            )
+            cur_mod = parse_free_move_modifier(cur_shortcuts)
+            if not self.free_move_combo.set_active_id(cur_mod):
+                self.free_move_combo.append(cur_mod, cur_mod)
+                self.free_move_combo.set_active_id(cur_mod)
+            self.free_move_combo.connect("changed", self._on_free_move_mod_changed)
+            grid.attach(self.free_move_combo, 1, 0, 1, 1)
+            vbox.pack_start(grid, False, False, 0)
+
             info = Gtk.Label(
                 label="MUZUwm uses a binary space partitioning (BSP) tree per workspace:\n\n"
                       "• Super+F1: Toggle keyboard-driven tiling mode on/off\n"
                       "  (exiting keeps every window at its exact current position and size)\n"
                       "• Ctrl+Left / Ctrl+Right: Snap window in tiling mode\n"
-                      "• Ctrl+Shift+Arrows: Move window freely in 4 directions\n"
+                      "• Free-move modifier + Arrows: Move window freely in 4 directions (default: Super+Ctrl)\n"
                       "• Super+Drag: Live edge snap preview (left / right / maximize)\n"
                       "• Super+Shift+Drag: Fine snap preview (halves + 4 corner quarters)\n"
                       "• Super+Alt+Left / Right: Focus previous / next monitor\n"
@@ -842,13 +906,24 @@ def build_and_run_gui(initial_category=None):
                 elif kind == "check":
                     widget.set_active(val == "1")
             self.rules_buf.set_text(ConfigManager.read_text_file(RULES_FILE, DEFAULT_RULES_TEMPLATE))
-            self.shortcuts_buf.set_text(
-                ConfigManager.read_text_file(SHORTCUTS_FILE, "\n".join(DEFAULT_SHORTCUT_LINES) + "\n")
-            )
+            sc_text = ConfigManager.read_text_file(SHORTCUTS_FILE, "\n".join(DEFAULT_SHORTCUT_LINES) + "\n")
+            self.shortcuts_buf.set_text(sc_text)
+            cur_mod = parse_free_move_modifier(sc_text)
+            if not self.free_move_combo.set_active_id(cur_mod):
+                self.free_move_combo.set_active(0)
             self._refresh_wallpaper_preview(WALLPAPER_FILE)
             self.pending_wallpaper_src = None
             self.pending_wallpaper_clear = False
             self._set_dirty(False)
+
+        def _on_free_move_mod_changed(self, combo):
+            mod = combo.get_active_id()
+            if not mod or not hasattr(self, "shortcuts_buf"):
+                return
+            sc_start, sc_end = self.shortcuts_buf.get_bounds()
+            updated = apply_free_move_modifier(self.shortcuts_buf.get_text(sc_start, sc_end, True), mod)
+            self.shortcuts_buf.set_text(updated)
+            self._set_dirty(True)
 
         def _select_page(self, page_id):
             target = DEFAULT_GROUP_PAGE.get(page_id, page_id)

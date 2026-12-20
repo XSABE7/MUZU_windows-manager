@@ -1255,12 +1255,12 @@ int main(void) {
                wa1.x == 0 && wa1.y == 0 && wa1.width == 636 && wa1.height == 716 &&
                wa2.x == 640 && wa2.y == 0 && wa2.width == 636 && wa2.height == 716);
 
-    /* 3. Focus f1 and send Ctrl+Shift+Right -> moves f1 freely by +32px */
+    /* 3. Focus f1 and send Super+Ctrl+Right -> moves f1 freely by +32px */
     Window active = None;
     send_cm(dpy, root, f1, a_active, 2, 0, 0);
     WAIT_UNTIL(get_window_prop(dpy, root, a_active, &active) && active == f1);
 
-    send_key_on_root(dpy, root, ControlMask | ShiftMask, XK_Right, 20100UL);
+    send_key_on_root(dpy, root, Mod4Mask | ControlMask, XK_Right, 20100UL);
     WAIT_UNTIL(XGetWindowAttributes(dpy, f1, &wa1) &&
                wa1.x == 32 && wa1.y == 0 && wa1.width == 636 && wa1.height == 716);
     assert(XGetWindowAttributes(dpy, f2, &wa2));
@@ -1402,7 +1402,7 @@ int main(void) {
     XDestroyWindow(dpy, f1);
     XSync(dpy, False);
     XCloseDisplay(dpy);
-    printf("PASS: Super+F1 BSP tiling mode, Ctrl+Shift+Arrow free move, exit geometry preservation, and float-like-tile placement verified\n");
+    printf("PASS: Super+F1 BSP tiling mode, Super+Ctrl+Arrow free move, exit geometry preservation, and float-like-tile placement verified\n");
     return 0;
 }
 EOF
