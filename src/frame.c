@@ -11,7 +11,7 @@ void wm_apply_client_border(WmState *st, const Client *c, int bw) {
     if (c->frame != None) {
         XSetWindowBorderWidth(d, c->win, 0);
     }
-    if (c->is_fullscreen) {
+    if (c->is_fullscreen || c->is_borderless) {
         XSetWindowBorderWidth(d, outer, 0);
         return;
     }

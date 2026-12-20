@@ -262,6 +262,7 @@ int main(void) {
     workspace_publish_ewmh(st->dpy, st->root, st->num_workspaces, st->cfg.current_workspace);
     st->alttab_enabled = config_is_alttab_enabled();
     shortcuts_load(&st->sc);
+    config_rules_load_window_rules(&st->rules);
     shortcuts_grab_keys(st->dpy, st->root, &st->sc);
     wm_grab_alttab_keys(st, st->alttab_enabled);
     grab_super_action_keys(st);

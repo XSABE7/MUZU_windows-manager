@@ -42,6 +42,7 @@ typedef struct WmState {
     Menu desktop_menu;
     AltTab alttab;
     ShortcutConfig sc;
+    WindowRuleList rules;
     int alttab_enabled;
 
     int focus_follows_mouse_enabled;

@@ -408,6 +408,7 @@ static void apply_settings_reload(WmState *st) {
         }
     }
     wm_load_appearance_settings(st);
+    config_rules_load_window_rules(&st->rules);
     wm_apply_global_keyboard_layout(st, 0);
     for (Client *curr = st->clients; curr; curr = curr->next) {
         wm_apply_client_border(st, curr, st->cfg.border_width);

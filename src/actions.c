@@ -990,7 +990,6 @@ void wm_client_manage(WmState *st, Window w) {
 
     XAddToSaveSet(d, w);
     XSelectInput(d, w, CLIENT_EVENT_MASK);
-    wm_apply_client_border(st, c, st->cfg.border_width);
 
     wm_grab_client_mod_buttons(d, w);
     wm_update_client_focus_button_grabs(d, c);
@@ -1004,23 +1003,114 @@ void wm_client_manage(WmState *st, Window w) {
         c->is_sticky = 1;
     }
 
+    WindowRule rule;
+    int rule_matched = 0;
+    {
+        XClassHint ch;
+        memset(&ch, 0, sizeof(ch));
+        const char *res_class = NULL;
+        const char *res_name = NULL;
+        int has_ch = XGetClassHint(d, w, &ch);
+        if (has_ch) {
+            res_class = ch.res_class;
+            res_name = ch.res_name;
+        }
+        rule_matched = config_rules_match_client(&st->rules, res_class, res_name, c->title, &rule);
+        if (has_ch) {
+            if (ch.res_name) XFree(ch.res_name);
+            if (ch.res_class) XFree(ch.res_class);
+        }
+    }
+
+    int eff_bw = (mon_cfg.border_width > 0) ? mon_cfg.border_width : 0;
+    if (rule_matched) {
+        if (rule.has_workspace) {
+            int ws = rule.workspace;
+            int max_ws = (st->num_workspaces > 0) ? (st->num_workspaces - 1) : 0;
+            if (ws < 0) ws = 0;
+            if (ws > max_ws) ws = max_ws;
+            c->workspace = ws;
+        }
+        if (rule.has_mode) {
+            c->mode = rule.mode;
+        }
+        if (rule.has_border) {
+            c->is_borderless = (rule.border == 0) ? 1U : 0U;
+            if (c->is_borderless) {
+                eff_bw = 0;
+                mon_cfg.border_width = 0;
+            }
+        }
+        if (rule.has_size || (rule.has_center && rule.center)) {
+            int eff_avail_w = mon_cfg.screen_width - mon_cfg.left_inset - mon_cfg.right_inset - 2 * eff_bw;
+            int eff_avail_h = mon_cfg.screen_height - mon_cfg.top_inset - mon_cfg.bottom_inset - 2 * eff_bw;
+            if (eff_avail_w < 10) eff_avail_w = 10;
+            if (eff_avail_h < 10) eff_avail_h = 10;
+            if (rule.has_size) {
+                int rw = rule.width;
+                int rh = rule.height;
+                if (rw > eff_avail_w) rw = eff_avail_w;
+                if (rh > eff_avail_h) rh = eff_avail_h;
+                if (rw < 10) rw = 10;
+                if (rh < 10) rh = 10;
+                c->width = rw;
+                c->height = rh;
+            }
+            if (rule.has_center && rule.center) {
+                int cx = mon_cfg.mon_x + mon_cfg.left_inset + (eff_avail_w - c->width) / 2;
+                int cy = mon_cfg.mon_y + mon_cfg.top_inset + (eff_avail_h - c->height) / 2;
+                if (cx < mon_cfg.mon_x + mon_cfg.left_inset) cx = mon_cfg.mon_x + mon_cfg.left_inset;
+                if (cy < mon_cfg.mon_y + mon_cfg.top_inset) cy = mon_cfg.mon_y + mon_cfg.top_inset;
+                c->x = cx;
+                c->y = cy;
+            }
+        }
+        if (rule.has_sticky) {
+            c->is_sticky = rule.sticky ? 1U : 0U;
+        }
+        if (rule.has_layer) {
+            int want_above = (rule.layer > 0) ? 1 : 0;
+            int want_below = (rule.layer < 0) ? 1 : 0;
+            ewmh_apply_layer_state(c, want_above, want_below);
+        }
+    }
+
+    int want_fs = (rule_matched && rule.has_fullscreen)
+        ? (rule.fullscreen != 0)
+        : ewmh_window_has_fullscreen_state(d, w);
+    int want_focus = (rule_matched && rule.has_focus)
+        ? (rule.focus != 0)
+        : 1;
+
+    wm_apply_client_border(st, c, st->cfg.border_width);
     workspace_set_client_sticky(d, w, c->is_sticky, c->workspace);
     if (!c->is_sticky && c->workspace != st->cfg.current_workspace) {
         c->ws_hidden = 1;
-        XMoveResizeWindow(d, w, c->x, c->y, (unsigned int)c->width, (unsigned int)c->height);
-        ewmh_sync_client_state_all(d, c);
-    } else {
-        XMapWindow(d, w);
-        if (ewmh_window_has_fullscreen_state(d, w)) {
+        if (want_fs) {
             ewmh_apply_fullscreen(d, c, &mon_cfg, 1);
-        } else if (can_fs && ewmh_window_has_maximized_state(d, w)) {
-            client_toggle_maximize(d, c, &mon_cfg);
         } else {
             XMoveResizeWindow(d, w, c->x, c->y, (unsigned int)c->width, (unsigned int)c->height);
         }
-        int was_focused = c->is_focused;
-        wm_set_focused_client(st, c);
-        if (was_focused == c->is_focused) {
+        ewmh_sync_client_state_all(d, c);
+    } else {
+        int want_max = (!want_fs && can_fs && ewmh_window_has_maximized_state(d, w));
+        if (want_fs) {
+            wm_apply_fullscreen_client(st, c, 1);
+        } else if (want_max) {
+            client_toggle_maximize(d, c, &mon_cfg);
+        } else if (c->mode == CLIENT_TILED) {
+            wm_reflow_all(st);
+        } else {
+            XMoveResizeWindow(d, w, c->x, c->y, (unsigned int)c->width, (unsigned int)c->height);
+        }
+        XMapWindow(d, w);
+        if (want_focus) {
+            int was_focused = c->is_focused;
+            wm_set_focused_client(st, c);
+            if (was_focused == c->is_focused) {
+                ewmh_sync_client_state_all(d, c);
+            }
+        } else {
             ewmh_sync_client_state_all(d, c);
         }
     }

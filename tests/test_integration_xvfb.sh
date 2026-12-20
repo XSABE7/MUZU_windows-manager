@@ -454,6 +454,9 @@ gcc -Wall -Wextra -pedantic -std=c11 -O1 "$TMP_DIR/x11_driver.c" -o "$TMP_DIR/x1
 
 export HOME="$TMP_DIR/home"
 mkdir -p "$HOME/.config/muzuwm"
+cat > "$HOME/.config/muzuwm/rules.conf" << 'RULES_EOF'
+class:RuleStartupApp = mode=float, size=512x384
+RULES_EOF
 
 Xvfb -displayfd 3 -screen 0 1280x720x24 3>"$TMP_DIR/disp.txt" >/dev/null 2>&1 &
 XVFB_PID=$!
@@ -869,6 +872,224 @@ int main(void) {
 EOF
 gcc -Wall -Wextra -pedantic -std=c11 -O1 "$TMP_DIR/ewmh_flde_check.c" -o "$TMP_DIR/ewmh_flde_check" -lX11
 "$TMP_DIR/ewmh_flde_check"
+
+# 4b. Verify rules.conf loading, live reload, and manage-time application
+cat > "$TMP_DIR/rules_check.c" << 'EOF'
+#define _DEFAULT_SOURCE
+#include <assert.h>
+#include <stdio.h>
+#include <stdlib.h>
+#include <string.h>
+#include <unistd.h>
+#include <X11/Xlib.h>
+#include <X11/Xatom.h>
+#include <X11/Xutil.h>
+
+static int prop_has_atom(Display *dpy, Window w, Atom prop, Atom target) {
+    Atom type;
+    int fmt;
+    unsigned long n, after;
+    unsigned char *data = NULL;
+    int found = 0;
+    if (XGetWindowProperty(dpy, w, prop, 0, 64, False, XA_ATOM, &type, &fmt, &n, &after, &data) == Success && data) {
+        if (type == XA_ATOM && fmt == 32) {
+            Atom *atoms = (Atom *)data;
+            for (unsigned long i = 0; i < n; i++) {
+                if (atoms[i] == target) { found = 1; break; }
+            }
+        }
+        XFree(data);
+    }
+    return found;
+}
+
+static int get_card(Display *dpy, Window w, Atom prop, unsigned long *out) {
+    Atom type;
+    int fmt;
+    unsigned long n, after;
+    unsigned char *data = NULL;
+    if (XGetWindowProperty(dpy, w, prop, 0, 1, False, XA_CARDINAL, &type, &fmt, &n, &after, &data) == Success && data) {
+        int ok = (type == XA_CARDINAL && fmt == 32 && n >= 1);
+        if (ok) *out = ((unsigned long *)data)[0];
+        XFree(data);
+        return ok;
+    }
+    return 0;
+}
+
+static int get_window_prop(Display *dpy, Window w, Atom prop, Window *out) {
+    Atom type;
+    int fmt;
+    unsigned long n, after;
+    unsigned char *data = NULL;
+    if (XGetWindowProperty(dpy, w, prop, 0, 1, False, XA_WINDOW, &type, &fmt, &n, &after, &data) == Success && data) {
+        int ok = (type == XA_WINDOW && fmt == 32 && n >= 1);
+        if (ok) *out = ((Window *)data)[0];
+        XFree(data);
+        return ok;
+    }
+    return 0;
+}
+
+static void send_cm(Display *dpy, Window root, Window w, Atom type, long l0, long l1, long l2) {
+    XEvent ev;
+    memset(&ev, 0, sizeof(ev));
+    ev.xclient.type = ClientMessage;
+    ev.xclient.window = w;
+    ev.xclient.message_type = type;
+    ev.xclient.format = 32;
+    ev.xclient.data.l[0] = l0;
+    ev.xclient.data.l[1] = l1;
+    ev.xclient.data.l[2] = l2;
+    XSendEvent(dpy, root, False, SubstructureRedirectMask | SubstructureNotifyMask, &ev);
+    XSync(dpy, False);
+}
+
+static void set_class(Display *dpy, Window w, const char *res_name, const char *res_class) {
+    XClassHint *ch = XAllocClassHint();
+    assert(ch != NULL);
+    ch->res_name = (char *)res_name;
+    ch->res_class = (char *)res_class;
+    XSetClassHint(dpy, w, ch);
+    XFree(ch);
+}
+
+#define WAIT_UNTIL(cond) do { \
+    int _tries = 0; \
+    while (!(cond) && _tries < 100) { usleep(20000); XSync(dpy, False); _tries++; } \
+    assert(cond); \
+} while (0)
+
+int main(void) {
+    const char *home_dir = getenv("HOME");
+    assert(home_dir != NULL);
+
+    Display *dpy = XOpenDisplay(NULL);
+    assert(dpy != NULL);
+    Window root = DefaultRootWindow(dpy);
+
+    Atom a_reload = XInternAtom(dpy, "_MUZU_RELOAD_SETTINGS", False);
+    Atom a_state = XInternAtom(dpy, "_NET_WM_STATE", False);
+    Atom a_above = XInternAtom(dpy, "_NET_WM_STATE_ABOVE", False);
+    Atom a_below = XInternAtom(dpy, "_NET_WM_STATE_BELOW", False);
+    Atom a_sticky = XInternAtom(dpy, "_NET_WM_STATE_STICKY", False);
+    Atom a_fs = XInternAtom(dpy, "_NET_WM_STATE_FULLSCREEN", False);
+    Atom a_desktop = XInternAtom(dpy, "_NET_WM_DESKTOP", False);
+    Atom a_active = XInternAtom(dpy, "_NET_ACTIVE_WINDOW", False);
+
+    XWindowAttributes wa;
+    unsigned long desk = 0;
+    Window active = None;
+
+    /* 0. RuleStartupApp loaded at WM startup from rules.conf */
+    Window w_startup = XCreateSimpleWindow(dpy, root, 40, 40, 200, 150, 0, 0, 0);
+    set_class(dpy, w_startup, "rulestartupapp", "RuleStartupApp");
+    XMapWindow(dpy, w_startup);
+    XSync(dpy, False);
+    WAIT_UNTIL(XGetWindowAttributes(dpy, w_startup, &wa) && wa.width == 512 && wa.height == 384);
+    XDestroyWindow(dpy, w_startup);
+    XSync(dpy, False);
+
+    char rules_path[512];
+    snprintf(rules_path, sizeof(rules_path), "%s/.config/muzuwm/rules.conf", home_dir);
+    FILE *rf = fopen(rules_path, "w");
+    assert(rf != NULL);
+    fprintf(rf,
+            "class:RuleTestApp = workspace=2, mode=float, center=1, size=640x480, sticky=1, layer=above\n"
+            "class:RuleNoFocusBorder = mode=float, border=0, focus=0, size=320x240\n"
+            "class:RuleWsClamp = workspace=10, mode=float, size=300x200\n"
+            "class:RuleFsApp = fullscreen=1, layer=below\n"
+            "class:RuleNoFsApp = fullscreen=0, size=400x300\n"
+            "class:RuleTiledApp = mode=tile\n");
+    fclose(rf);
+
+    /* Trigger live settings reload to load the newly written rules.conf */
+    usleep(150000);
+    unsigned long rel_val = 2;
+    XChangeProperty(dpy, root, a_reload, XA_CARDINAL, 32, PropModeReplace, (unsigned char *)&rel_val, 1);
+    XSync(dpy, False);
+    usleep(150000);
+
+    XWarpPointer(dpy, None, root, 0, 0, 0, 0, 10, 10);
+    XSync(dpy, False);
+
+    /* 1. RuleTestApp: size=640x480, centered, sticky (0xFFFFFFFF), layer=above (not below) */
+    Window w_rule = XCreateSimpleWindow(dpy, root, 20, 20, 200, 150, 0, 0, 0);
+    set_class(dpy, w_rule, "ruletestapp", "RuleTestApp");
+    XMapWindow(dpy, w_rule);
+    XSync(dpy, False);
+
+    WAIT_UNTIL(XGetWindowAttributes(dpy, w_rule, &wa) && wa.width == 640 && wa.height == 480);
+    /* settings.conf currently has border_width=8 from x11_driver: (1280 - 16 - 640)/2 = 312, (720 - 16 - 480)/2 = 112 */
+    assert(wa.x == 312 && wa.y == 112);
+    WAIT_UNTIL(get_card(dpy, w_rule, a_desktop, &desk) && (desk & 0xFFFFFFFFUL) == 0xFFFFFFFFUL);
+    WAIT_UNTIL(prop_has_atom(dpy, w_rule, a_state, a_above));
+    assert(!prop_has_atom(dpy, w_rule, a_state, a_below));
+    assert(prop_has_atom(dpy, w_rule, a_state, a_sticky));
+    WAIT_UNTIL(get_window_prop(dpy, root, a_active, &active) && active == w_rule);
+
+    /* 2. RuleNoFocusBorder: border=0 stays 0 even after focusing, focus=0 does not steal focus on map */
+    Window w_nfb = XCreateSimpleWindow(dpy, root, 800, 400, 180, 120, 0, 0, 0);
+    set_class(dpy, w_nfb, "rulenofocusborder", "RuleNoFocusBorder");
+    XMapWindow(dpy, w_nfb);
+    XSync(dpy, False);
+    WAIT_UNTIL(XGetWindowAttributes(dpy, w_nfb, &wa) && wa.width == 320 && wa.height == 240 && wa.border_width == 0);
+    usleep(80000);
+    XSync(dpy, False);
+    assert(get_window_prop(dpy, root, a_active, &active) && active == w_rule);
+    send_cm(dpy, root, w_nfb, a_active, 2, 0, 0);
+    WAIT_UNTIL(get_window_prop(dpy, root, a_active, &active) && active == w_nfb);
+    assert(XGetWindowAttributes(dpy, w_nfb, &wa) && wa.border_width == 0);
+
+    /* 3. RuleWsClamp: workspace=10 clamped to 3 (num_workspaces-1), starts unmapped on ws 0 */
+    Window w_ws = XCreateSimpleWindow(dpy, root, 100, 100, 180, 120, 0, 0, 0);
+    set_class(dpy, w_ws, "rulewsclamp", "RuleWsClamp");
+    XMapWindow(dpy, w_ws);
+    XSync(dpy, False);
+    WAIT_UNTIL(get_card(dpy, w_ws, a_desktop, &desk) && desk == 3);
+    assert(XGetWindowAttributes(dpy, w_ws, &wa) && wa.map_state != IsViewable);
+    assert(wa.width == 300 && wa.height == 200);
+
+    /* 4. RuleFsApp: fullscreen=1 and layer=below (mutually exclusive with above) */
+    Window w_fs = XCreateSimpleWindow(dpy, root, 50, 50, 220, 160, 0, 0, 0);
+    set_class(dpy, w_fs, "rulefsapp", "RuleFsApp");
+    XMapWindow(dpy, w_fs);
+    XSync(dpy, False);
+    WAIT_UNTIL(XGetWindowAttributes(dpy, w_fs, &wa) && wa.width == 1280 && wa.height == 720 && wa.border_width == 0);
+    assert(prop_has_atom(dpy, w_fs, a_state, a_fs));
+    assert(prop_has_atom(dpy, w_fs, a_state, a_below));
+    assert(!prop_has_atom(dpy, w_fs, a_state, a_above));
+
+    /* 5. RuleNoFsApp: fullscreen=0 overrides initial _NET_WM_STATE_FULLSCREEN */
+    Window w_nofs = XCreateSimpleWindow(dpy, root, 60, 60, 220, 160, 0, 0, 0);
+    set_class(dpy, w_nofs, "rulenofsapp", "RuleNoFsApp");
+    XChangeProperty(dpy, w_nofs, a_state, XA_ATOM, 32, PropModeReplace, (unsigned char *)&a_fs, 1);
+    XMapWindow(dpy, w_nofs);
+    XSync(dpy, False);
+    WAIT_UNTIL(XGetWindowAttributes(dpy, w_nofs, &wa) && wa.width == 400 && wa.height == 300);
+    assert(!prop_has_atom(dpy, w_nofs, a_state, a_fs));
+
+    /* 6. RuleTiledApp: mode=tile triggers layout calculation (single tiled client fills workarea minus 2*bw) */
+    Window w_tile = XCreateSimpleWindow(dpy, root, 60, 60, 220, 160, 0, 0, 0);
+    set_class(dpy, w_tile, "ruletiledapp", "RuleTiledApp");
+    XMapWindow(dpy, w_tile);
+    XSync(dpy, False);
+    WAIT_UNTIL(XGetWindowAttributes(dpy, w_tile, &wa) && wa.width == 1264 && wa.height == 704);
+
+    XDestroyWindow(dpy, w_tile);
+    XDestroyWindow(dpy, w_nofs);
+    XDestroyWindow(dpy, w_fs);
+    XDestroyWindow(dpy, w_ws);
+    XDestroyWindow(dpy, w_nfb);
+    XDestroyWindow(dpy, w_rule);
+    XSync(dpy, False);
+    XCloseDisplay(dpy);
+    printf("PASS: rules.conf startup load, live reload, and manage-time rule application verified\n");
+    return 0;
+}
+EOF
+gcc -Wall -Wextra -pedantic -std=c11 -O1 "$TMP_DIR/rules_check.c" -o "$TMP_DIR/rules_check" -lX11
+"$TMP_DIR/rules_check"
 
 # 5. Idle SIGTERM must terminate WM1 cleanly within 1.5s
 kill -TERM "$WM1_PID"
