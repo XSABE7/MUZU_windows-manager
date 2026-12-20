@@ -28,7 +28,7 @@ trap cleanup EXIT INT TERM
 
 CFLAGS=$(pkg-config --cflags cairo x11 xext xcursor xrandr fontconfig)
 LIBS="$(pkg-config --libs cairo x11 xext xcursor xrandr fontconfig) -lm"
-SRCS="src/wm.c src/atoms.c src/client_props.c src/ewmh.c src/monitors.c src/workspace.c src/config_rules.c src/struts.c src/snap_preview.c src/menu.c src/alttab.c src/bsp.c src/frame.c src/actions.c src/events.c src/main.c"
+SRCS="src/wm.c src/atoms.c src/client_props.c src/ewmh.c src/monitors.c src/workspace.c src/config_rules.c src/struts.c src/snap_preview.c src/menu.c src/alttab.c src/bsp.c src/wm_sync.c src/frame.c src/actions.c src/events.c src/main.c"
 
 echo "Building ASan+UBSan muzuwm in $TMP_DIR..."
 gcc -Wall -Wextra -pedantic -std=c11 -O1 -g -fsanitize=address,undefined -Iinclude \
@@ -1389,6 +1389,178 @@ int main(void) {
 EOF
 gcc -Wall -Wextra -pedantic -std=c11 -O1 "$TMP_DIR/tiling_mode_check.c" -o "$TMP_DIR/tiling_mode_check" -lX11
 "$TMP_DIR/tiling_mode_check"
+
+# 4z. Verify _NET_WM_SYNC_REQUEST handshake and stalled-counter resize timeout fallback
+cat > "$TMP_DIR/sync_request_check.c" << 'EOF'
+#define _DEFAULT_SOURCE
+#include <assert.h>
+#include <stdio.h>
+#include <string.h>
+#include <time.h>
+#include <unistd.h>
+#include <X11/Xlib.h>
+#include <X11/Xatom.h>
+#include <X11/extensions/sync.h>
+
+static unsigned long long mono_ms(void) {
+    struct timespec ts;
+    if (clock_gettime(CLOCK_MONOTONIC, &ts) != 0) return 0ULL;
+    return (unsigned long long)ts.tv_sec * 1000ULL + (unsigned long long)(ts.tv_nsec / 1000000L);
+}
+
+static int prop_has_atom(Display *dpy, Window w, Atom prop, Atom target) {
+    Atom type;
+    int fmt;
+    unsigned long n, after;
+    unsigned char *data = NULL;
+    int found = 0;
+    if (XGetWindowProperty(dpy, w, prop, 0, 128, False, XA_ATOM, &type, &fmt, &n, &after, &data) == Success && data) {
+        if (type == XA_ATOM && fmt == 32) {
+            Atom *atoms = (Atom *)data;
+            for (unsigned long i = 0; i < n; i++) {
+                if (atoms[i] == target) { found = 1; break; }
+            }
+        }
+        XFree(data);
+    }
+    return found;
+}
+
+static void send_cm(Display *dpy, Window root, Window w, Atom type, long l0, long l1, long l2) {
+    XEvent ev;
+    memset(&ev, 0, sizeof(ev));
+    ev.xclient.type = ClientMessage;
+    ev.xclient.window = w;
+    ev.xclient.message_type = type;
+    ev.xclient.format = 32;
+    ev.xclient.data.l[0] = l0;
+    ev.xclient.data.l[1] = l1;
+    ev.xclient.data.l[2] = l2;
+    XSendEvent(dpy, root, False, SubstructureRedirectMask | SubstructureNotifyMask, &ev);
+    XSync(dpy, False);
+}
+
+static int poll_sync_req(Display *dpy, Window target, Atom a_wm_protocols, Atom a_sync_req,
+                         int max_tries, unsigned int *out_lo, unsigned int *out_hi) {
+    for (int t = 0; t < max_tries; t++) {
+        while (XPending(dpy) > 0) {
+            XEvent ev;
+            XNextEvent(dpy, &ev);
+            if (ev.type == ClientMessage &&
+                ev.xclient.window == target &&
+                ev.xclient.message_type == a_wm_protocols &&
+                (Atom)ev.xclient.data.l[0] == a_sync_req) {
+                if (out_lo) *out_lo = (unsigned int)(ev.xclient.data.l[2] & 0xFFFFFFFFL);
+                if (out_hi) *out_hi = (unsigned int)(ev.xclient.data.l[3] & 0xFFFFFFFFL);
+                return 1;
+            }
+        }
+        usleep(10000);
+        XSync(dpy, False);
+    }
+    return 0;
+}
+
+#define WAIT_UNTIL(cond) do { \
+    int _tries = 0; \
+    while (!(cond) && _tries < 100) { usleep(20000); XSync(dpy, False); _tries++; } \
+    assert(cond); \
+} while (0)
+
+int main(void) {
+    Display *dpy = XOpenDisplay(NULL);
+    assert(dpy != NULL);
+    Window root = DefaultRootWindow(dpy);
+
+    int sync_ev = 0, sync_err = 0, major = 0, minor = 0;
+    assert(XSyncQueryExtension(dpy, &sync_ev, &sync_err));
+    assert(XSyncInitialize(dpy, &major, &minor));
+
+    Atom a_supported = XInternAtom(dpy, "_NET_SUPPORTED", False);
+    Atom a_wm_protocols = XInternAtom(dpy, "WM_PROTOCOLS", False);
+    Atom a_sync_req = XInternAtom(dpy, "_NET_WM_SYNC_REQUEST", False);
+    Atom a_sync_ctr = XInternAtom(dpy, "_NET_WM_SYNC_REQUEST_COUNTER", False);
+    Atom a_mr = XInternAtom(dpy, "_NET_WM_MOVERESIZE", False);
+
+    assert(prop_has_atom(dpy, root, a_supported, a_sync_req));
+    assert(prop_has_atom(dpy, root, a_supported, a_sync_ctr));
+
+    Window sw = XCreateSimpleWindow(dpy, root, 100, 100, 300, 200, 0, 0, 0);
+    XSyncValue init_val;
+    XSyncIntToValue(&init_val, 0);
+    XSyncCounter counter = XSyncCreateCounter(dpy, init_val);
+    assert(counter != None);
+    unsigned long ctr_prop = (unsigned long)counter;
+    XChangeProperty(dpy, sw, a_sync_ctr, XA_CARDINAL, 32, PropModeReplace,
+                    (unsigned char *)&ctr_prop, 1);
+    XSetWMProtocols(dpy, sw, &a_sync_req, 1);
+    XMapWindow(dpy, sw);
+    XSync(dpy, False);
+
+    XWindowAttributes wa;
+    WAIT_UNTIL(XGetWindowAttributes(dpy, sw, &wa) && wa.map_state == IsViewable);
+    XMoveResizeWindow(dpy, sw, 100, 100, 300, 200);
+    XSync(dpy, False);
+    WAIT_UNTIL(XGetWindowAttributes(dpy, sw, &wa) && wa.x == 100 && wa.y == 100 &&
+               wa.width == 300 && wa.height == 200);
+
+    /* Start bottom-right resize drag at (400, 300) */
+    XWarpPointer(dpy, None, root, 0, 0, 0, 0, 400, 300);
+    XSync(dpy, False);
+    usleep(40000);
+    send_cm(dpy, root, sw, a_mr, 400, 300, 4 /* _NET_WM_MOVERESIZE_SIZE_BOTTOMRIGHT */);
+    usleep(40000);
+
+    /* 1. First resize motion triggers _NET_WM_SYNC_REQUEST (hi=0, lo=1) */
+    unsigned long long t_req1 = mono_ms();
+    XWarpPointer(dpy, None, root, 0, 0, 0, 0, 460, 340);
+    XSync(dpy, False);
+    unsigned int lo = 0, hi = 0;
+    assert(poll_sync_req(dpy, sw, a_wm_protocols, a_sync_req, 50, &lo, &hi) == 1);
+    assert(hi == 0U && lo == 1U);
+    WAIT_UNTIL(XGetWindowAttributes(dpy, sw, &wa) && wa.width == 360 && wa.height == 240);
+
+    /* Acknowledge counter -> WM receives XSyncAlarmNotify and clears sync_pending */
+    XSyncValue ack;
+    XSyncIntsToValue(&ack, lo, (int)hi);
+    XSyncSetCounter(dpy, counter, ack);
+    XSync(dpy, False);
+    usleep(20000);
+
+    /* 2. Immediate next resize motion triggers request (hi=0, lo=2) before timeout */
+    XWarpPointer(dpy, None, root, 0, 0, 0, 0, 520, 380);
+    XSync(dpy, False);
+    assert(poll_sync_req(dpy, sw, a_wm_protocols, a_sync_req, 8, &lo, &hi) == 1);
+    assert(hi == 0U && lo == 2U);
+    assert(mono_ms() - t_req1 < 120ULL);
+    WAIT_UNTIL(XGetWindowAttributes(dpy, sw, &wa) && wa.width == 420 && wa.height == 280);
+
+    /* 3. Stall counter (do NOT ack #2): motion before timeout must NOT emit request #3 */
+    usleep(20000);
+    XWarpPointer(dpy, None, root, 0, 0, 0, 0, 560, 410);
+    XSync(dpy, False);
+    assert(poll_sync_req(dpy, sw, a_wm_protocols, a_sync_req, 3, &lo, &hi) == 0);
+
+    /* 4. After > 120ms timeout, WM falls back cleanly, emits request #3, and completes resize */
+    usleep(160000);
+    XWarpPointer(dpy, None, root, 0, 0, 0, 0, 620, 460);
+    XSync(dpy, False);
+    assert(poll_sync_req(dpy, sw, a_wm_protocols, a_sync_req, 50, &lo, &hi) == 1);
+    assert(hi == 0U && lo == 3U);
+    WAIT_UNTIL(XGetWindowAttributes(dpy, sw, &wa) && wa.width == 520 && wa.height == 360);
+
+    send_cm(dpy, root, sw, a_mr, 0, 0, 11 /* _NET_WM_MOVERESIZE_CANCEL */);
+    usleep(40000);
+    XDestroyWindow(dpy, sw);
+    XSyncDestroyCounter(dpy, counter);
+    XSync(dpy, False);
+    XCloseDisplay(dpy);
+    printf("PASS: _NET_WM_SYNC_REQUEST ack handshake and stalled-counter timeout fallback verified\n");
+    return 0;
+}
+EOF
+gcc -Wall -Wextra -pedantic -std=c11 -O1 "$TMP_DIR/sync_request_check.c" -o "$TMP_DIR/sync_request_check" -lX11 -lXext
+"$TMP_DIR/sync_request_check"
 
 # 5. Idle SIGTERM must terminate WM1 cleanly within 1.5s
 kill -TERM "$WM1_PID"

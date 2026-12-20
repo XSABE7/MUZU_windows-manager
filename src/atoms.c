@@ -49,6 +49,8 @@ static const char *const ATOM_NAMES[WM_ATOM_COUNT] = {
     "_NET_NUMBER_OF_DESKTOPS",
     "_NET_CURRENT_DESKTOP",
     "_NET_WM_DESKTOP",
+    "_NET_WM_SYNC_REQUEST",
+    "_NET_WM_SYNC_REQUEST_COUNTER",
     "WM_CHANGE_STATE",
     "_MOTIF_WM_HINTS",
     "_GTK_FRAME_EXTENTS",
@@ -124,6 +126,8 @@ void wm_atoms_init(Display *dpy, WmAtoms *atoms) {
     atoms->net_num_desktops = tmp[idx++];
     atoms->net_cur_desktop = tmp[idx++];
     atoms->net_wm_desktop = tmp[idx++];
+    atoms->net_wm_sync_request = tmp[idx++];
+    atoms->net_wm_sync_request_counter = tmp[idx++];
     atoms->wm_change_state = tmp[idx++];
     atoms->motif_wm_hints = tmp[idx++];
     atoms->gtk_frame_extents = tmp[idx++];
@@ -177,7 +181,9 @@ int wm_atoms_get_supported_list(const WmAtoms *a, Atom *out, int max_count) {
         a->net_close_window,
         a->net_num_desktops,
         a->net_cur_desktop,
-        a->net_wm_desktop
+        a->net_wm_desktop,
+        a->net_wm_sync_request,
+        a->net_wm_sync_request_counter
     };
 
     int n = (max_count < WM_SUPPORTED_ATOM_COUNT) ? max_count : WM_SUPPORTED_ATOM_COUNT;

@@ -71,6 +71,11 @@ typedef struct Client {
     unsigned int skip_taskbar : 1;
     unsigned int skip_pager : 1;
     unsigned int ignore_unmap;
+    unsigned long sync_counter;
+    unsigned long sync_alarm;
+    unsigned int sync_val_hi, sync_val_lo;
+    int sync_pending;
+    unsigned long long sync_deadline_ms;
     char title[128];
 } Client;
 

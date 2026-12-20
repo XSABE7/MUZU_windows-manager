@@ -7,8 +7,8 @@
 #include <stddef.h>
 #include <X11/Xlib.h>
 
-#define WM_ATOM_COUNT 48
-#define WM_SUPPORTED_ATOM_COUNT 43
+#define WM_ATOM_COUNT 50
+#define WM_SUPPORTED_ATOM_COUNT 45
 
 typedef struct {
     Atom net_supported;
@@ -54,6 +54,8 @@ typedef struct {
     Atom net_num_desktops;
     Atom net_cur_desktop;
     Atom net_wm_desktop;
+    Atom net_wm_sync_request;
+    Atom net_wm_sync_request_counter;
     Atom wm_change_state;
     Atom motif_wm_hints;
     Atom gtk_frame_extents;

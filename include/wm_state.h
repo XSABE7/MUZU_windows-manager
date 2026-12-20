@@ -29,6 +29,9 @@ typedef struct WmState {
     int total_screen_h;
     int has_xrandr;
     int rr_event_base;
+    int has_xsync;
+    int xsync_event_base;
+    int xsync_error_base;
     WmAtoms atoms;
     Time last_x_time;
 

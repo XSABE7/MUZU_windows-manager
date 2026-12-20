@@ -19,7 +19,7 @@ int main(void) {
     const char *const *names = wm_atoms_names(&count);
     assert(names != NULL);
     assert(count == WM_ATOM_COUNT);
-    assert(count == 48);
+    assert(count == 50);
 
     for (size_t i = 0; i < count; i++) {
         assert(names[i] != NULL);
@@ -90,6 +90,8 @@ int main(void) {
     atoms.net_num_desktops = id++;
     atoms.net_cur_desktop = id++;
     atoms.net_wm_desktop = id++;
+    atoms.net_wm_sync_request = id++;
+    atoms.net_wm_sync_request_counter = id++;
     atoms.wm_change_state = id++;
     atoms.motif_wm_hints = id++;
     atoms.gtk_frame_extents = id++;
@@ -100,7 +102,7 @@ int main(void) {
     Atom supported[64];
     int nsup = wm_atoms_get_supported_list(&atoms, supported, 64);
     assert(nsup == WM_SUPPORTED_ATOM_COUNT);
-    assert(nsup == 43);
+    assert(nsup == 45);
     for (int i = 0; i < nsup; i++) {
         assert(supported[i] != None);
         for (int j = i + 1; j < nsup; j++) {
@@ -116,6 +118,8 @@ int main(void) {
     assert(contains_atom(supported, nsup, atoms.net_wm_state_demands_attention) == 1);
     assert(contains_atom(supported, nsup, atoms.net_wm_state_skip_taskbar) == 1);
     assert(contains_atom(supported, nsup, atoms.net_wm_state_skip_pager) == 1);
+    assert(contains_atom(supported, nsup, atoms.net_wm_sync_request) == 1);
+    assert(contains_atom(supported, nsup, atoms.net_wm_sync_request_counter) == 1);
 
     // Non-advertised internal/protocol atoms must stay excluded
     assert(contains_atom(supported, nsup, atoms.wm_change_state) == 0);

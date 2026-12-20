@@ -17,6 +17,7 @@
 #include "client_props.h"
 #include "ewmh.h"
 #include "workspace.h"
+#include "wm_sync.h"
 
 static unsigned long alloc_hex_pixel(Display *d, const char *hex, unsigned long fallback_px) {
     if (!d) return fallback_px;
@@ -1369,6 +1370,9 @@ void wm_client_manage(WmState *st, Window w) {
     ewmh_set_frame_extents(d, w, 0, 0, 0, 0);
     ewmh_set_allowed_actions(d, w, can_fs);
     ewmh_set_wm_state(d, w, NormalState);
+    if (st->has_xsync) {
+        wm_sync_client_attach(d, c, st->atoms.net_wm_sync_request_counter);
+    }
     workspace_set_slide_hint(d, w, NULL);
     ewmh_read_initial_ext_states(d, c);
     if (parent && parent->is_sticky) {
@@ -1518,6 +1522,7 @@ void wm_client_teardown(WmState *st, Window w) {
     Window win = c->win;
     int was_focused = c->is_focused;
     wm_bsp_remove_client(st, c);
+    wm_sync_client_detach(st->dpy, c);
     client_remove(&st->clients, win);
     wm_update_ewmh_client_list(st);
 

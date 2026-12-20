@@ -10,17 +10,41 @@
 #include <X11/Xatom.h>
 #include <X11/Xutil.h>
 #include <X11/extensions/Xrandr.h>
+#include <X11/extensions/sync.h>
 #include "events.h"
 #include "actions.h"
 #include "frame.h"
 #include "client_props.h"
 #include "ewmh.h"
 #include "workspace.h"
+#include "wm_sync.h"
 
 static unsigned long long monotonic_ms(void) {
     struct timespec ts;
     if (clock_gettime(CLOCK_MONOTONIC, &ts) != 0) return 0ULL;
     return (unsigned long long)ts.tv_sec * 1000ULL + (unsigned long long)(ts.tv_nsec / 1000000L);
+}
+
+static Atom cached_wm_protocols(Display *dpy) {
+    static Display *s_dpy = NULL;
+    static Atom s_atom = None;
+    if (s_dpy != dpy) {
+        s_dpy = dpy;
+        s_atom = dpy ? XInternAtom(dpy, "WM_PROTOCOLS", False) : None;
+    }
+    return s_atom;
+}
+
+static int client_advertises_protocol(Display *dpy, Window win, Atom target) {
+    if (!dpy || win == None || target == None) return 0;
+    Atom *protocols = NULL;
+    int count = 0;
+    int found = 0;
+    if (XGetWMProtocols(dpy, win, &protocols, &count) && protocols) {
+        found = client_protocols_contain(protocols, count, target);
+        XFree(protocols);
+    }
+    return found;
 }
 
 static Client *find_focused_in_current_ws(WmState *st) {
@@ -520,6 +544,9 @@ static void handle_property_notify(WmState *st, XEvent *ev) {
             } else if (w == c->win &&
                        (atom == st->atoms.motif_wm_hints || atom == st->atoms.gtk_frame_extents)) {
                 c->is_csd = client_is_csd(st->dpy, c->win);
+            } else if (w == c->win && atom == st->atoms.net_wm_sync_request_counter &&
+                       st->has_xsync) {
+                wm_sync_client_attach(st->dpy, c, st->atoms.net_wm_sync_request_counter);
             }
         }
     }
@@ -649,13 +676,26 @@ static void handle_motion_notify(WmState *st, XEvent *ev) {
                                              dx, dy, st->drag.resize_dir, &lim,
                                              work_x, work_y, work_w, work_h,
                                              &nx, &ny, &nw, &nh);
-            st->drag.client->x = nx;
-            st->drag.client->y = ny;
-            st->drag.client->width = nw;
-            st->drag.client->height = nh;
-            wm_client_sync_geometry(st, st->drag.client);
-            if (st->drag.client->frame != None) {
-                wm_send_synthetic_configure_notify(st, st->drag.client);
+            Client *rc = st->drag.client;
+            int geom_changed = (nx != rc->x || ny != rc->y || nw != rc->width || nh != rc->height);
+            rc->x = nx;
+            rc->y = ny;
+            rc->width = nw;
+            rc->height = nh;
+            if (geom_changed && st->has_xsync && rc->sync_counter != None && rc->sync_alarm != None &&
+                client_advertises_protocol(st->dpy, rc->win, st->atoms.net_wm_sync_request)) {
+                unsigned long long now_ms = monotonic_ms();
+                if (!rc->sync_pending || wm_sync_is_timed_out(now_ms, rc->sync_deadline_ms)) {
+                    wm_sync_client_send_request(st->dpy, rc,
+                                                cached_wm_protocols(st->dpy),
+                                                st->atoms.net_wm_sync_request,
+                                                ev->xmotion.time,
+                                                now_ms, WM_SYNC_TIMEOUT_MS);
+                }
+            }
+            wm_client_sync_geometry(st, rc);
+            if (rc->frame != None) {
+                wm_send_synthetic_configure_notify(st, rc);
             }
         } else if (abs(dx) > 4 || abs(dy) > 4) {
             if (ewmh_begin_move_clears_maximized(st->drag.client)) {
@@ -978,6 +1018,8 @@ void wm_handle_event(WmState *st, XEvent *ev) {
         default:
             if (st->has_xrandr && ev->type == st->rr_event_base + RRScreenChangeNotify) {
                 handle_randr_event(st, ev);
+            } else if (st->has_xsync && ev->type == st->xsync_event_base + XSyncAlarmNotify) {
+                wm_sync_handle_alarm(st, ev);
             }
             break;
     }

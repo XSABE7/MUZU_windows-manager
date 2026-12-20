@@ -20,6 +20,7 @@
 #include "actions.h"
 #include "events.h"
 #include "workspace.h"
+#include "wm_sync.h"
 
 static volatile sig_atomic_t running = 1;
 static volatile sig_atomic_t wm_conflict_detected = 0;
@@ -240,6 +241,8 @@ int main(void) {
     st->monitor_count = monitors_query_xrandr(st->dpy, st->root, st->monitors, MAX_MONITORS);
 
     XSetErrorHandler(x_error_handler);
+
+    st->has_xsync = wm_sync_init(st->dpy, &st->xsync_event_base, &st->xsync_error_base);
 
     wm_atoms_init(st->dpy, &st->atoms);
     publish_wm_identity(st);

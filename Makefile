@@ -8,15 +8,15 @@ XSESSIONSDIR ?= $(DATADIR)/xsessions
 
 CC ?= gcc
 CFLAGS ?= -Wall -Wextra -pedantic -std=c11 -O2
-CFLAGS += -Iinclude $(shell pkg-config --cflags cairo x11 xrandr)
-LIBS = $(shell pkg-config --libs cairo x11 xrandr)
+CFLAGS += -Iinclude $(shell pkg-config --cflags cairo x11 xrandr xext)
+LIBS = $(shell pkg-config --libs cairo x11 xrandr xext)
 
-SRCS = src/wm.c src/atoms.c src/client_props.c src/ewmh.c src/monitors.c src/workspace.c src/config_rules.c src/struts.c src/snap_preview.c src/menu.c src/alttab.c src/bsp.c src/frame.c src/actions.c src/events.c src/main.c
+SRCS = src/wm.c src/atoms.c src/client_props.c src/ewmh.c src/monitors.c src/workspace.c src/config_rules.c src/struts.c src/snap_preview.c src/menu.c src/alttab.c src/bsp.c src/wm_sync.c src/frame.c src/actions.c src/events.c src/main.c
 OBJS = $(SRCS:.c=.o)
 
 all: muzuwm
 
-tests: test_atoms test_struts test_snap_preview test_layout test_client_props test_ewmh test_monitors test_workspace test_config_rules test_menu test_alttab test_bsp
+tests: test_atoms test_struts test_snap_preview test_layout test_client_props test_ewmh test_monitors test_workspace test_config_rules test_menu test_alttab test_bsp test_wm_sync
 
 %.o: %.c
 	$(CC) $(CFLAGS) -MMD -MP -c $< -o $@
@@ -57,6 +57,9 @@ test_alttab: tests/test_alttab.c src/alttab.c
 test_bsp: tests/test_bsp.c src/bsp.c
 	$(CC) $(CFLAGS) $^ -o $@ $(LIBS)
 
+test_wm_sync: tests/test_wm_sync.c src/wm_sync.c
+	$(CC) $(CFLAGS) $^ -o $@ $(LIBS)
+
 -include $(OBJS:.o=.d)
 
 muzuwm: $(OBJS)
@@ -67,7 +70,7 @@ asan: LIBS += -fsanitize=address
 asan: clean all
 
 clean:
-	rm -f src/*.o src/*.d test_atoms test_struts test_snap_preview test_layout test_client_props test_ewmh test_monitors test_workspace test_config_rules test_menu test_alttab test_bsp muzuwm
+	rm -f src/*.o src/*.d test_atoms test_struts test_snap_preview test_layout test_client_props test_ewmh test_monitors test_workspace test_config_rules test_menu test_alttab test_bsp test_wm_sync muzuwm
 
 install: muzuwm
 	install -d "$(DESTDIR)$(BINDIR)"
