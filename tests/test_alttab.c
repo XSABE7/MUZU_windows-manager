@@ -125,6 +125,25 @@ int main(void) {
     assert(alttab_get_selected_window(&at) == 401);
     alttab_cleanup(&at);
 
+    // Test 6: Multi-row grid wrapping stays within ALTTAB_MAX_RATIO of screen width
+    const char *distinct_names[12] = {
+        "Alpha", "Bravo", "Charlie", "Delta", "Echo", "Foxtrot",
+        "Golf", "Hotel", "India", "Juliet", "Kilo", "Lima"
+    };
+    Client many[12] = {0};
+    for (int i = 0; i < 12; i++) {
+        many[i].win = 500 + i;
+        snprintf(many[i].title, sizeof(many[i].title), "%s", distinct_names[i]);
+        many[i].next = (i < 11) ? &many[i + 1] : NULL;
+    }
+    alttab_populate(NULL, &at, &many[0]);
+    assert(at.app_count == 12);
+    alttab_calculate_geometry(&at, 800, 600);
+    assert(at.rows >= 2);
+    assert(at.width <= 800);
+    assert(at.height == at.rows * ALTTAB_ITEM_HEIGHT + ALTTAB_LABEL_HEIGHT + ALTTAB_PADDING_Y * 2);
+    alttab_cleanup(&at);
+
     printf("test_alttab passed!\n");
     return 0;
 }
