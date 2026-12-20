@@ -682,10 +682,10 @@ static void handle_motion_notify(WmState *st, XEvent *ev) {
             rc->y = ny;
             rc->width = nw;
             rc->height = nh;
-            if (geom_changed && st->has_xsync && rc->sync_counter != None && rc->sync_alarm != None &&
-                client_advertises_protocol(st->dpy, rc->win, st->atoms.net_wm_sync_request)) {
+            if (geom_changed && st->has_xsync && rc->sync_counter != None && rc->sync_alarm != None) {
                 unsigned long long now_ms = monotonic_ms();
-                if (!rc->sync_pending || wm_sync_is_timed_out(now_ms, rc->sync_deadline_ms)) {
+                if ((!rc->sync_pending || wm_sync_is_timed_out(now_ms, rc->sync_deadline_ms)) &&
+                    client_advertises_protocol(st->dpy, rc->win, st->atoms.net_wm_sync_request)) {
                     wm_sync_client_send_request(st->dpy, rc,
                                                 cached_wm_protocols(st->dpy),
                                                 st->atoms.net_wm_sync_request,

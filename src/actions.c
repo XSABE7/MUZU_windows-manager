@@ -170,9 +170,7 @@ void wm_cycle_global_xkb_group(WmState *st) {
 }
 
 void wm_spawn_launcher(void) {
-    config_spawn_command(
-        "if command -v mzshell >/dev/null 2>&1; then exec mzshell; "
-        "elif command -v rofi >/dev/null 2>&1; then exec rofi -show drun; fi");
+    config_spawn_command("if command -v rofi >/dev/null 2>&1; then exec rofi -show drun; fi");
 }
 
 void wm_spawn_terminal(void) {
@@ -379,10 +377,11 @@ static int bsp_ws_valid(int ws) {
 
 static void wm_apply_bsp_rect_to_client(Client *c, BspRect r, int bw) {
     if (!c) return;
+    int cbw = (c->is_borderless || bw <= 0) ? 0 : bw;
     c->x = r.x;
     c->y = r.y;
-    c->width = r.width - 2 * bw;
-    c->height = r.height - 2 * bw;
+    c->width = r.width - 2 * cbw;
+    c->height = r.height - 2 * cbw;
     if (c->width < 10) c->width = 10;
     if (c->height < 10) c->height = 10;
 }
@@ -636,7 +635,7 @@ void wm_reflow_all(WmState *st) {
             if (c->is_maximized) {
                 LayoutConfig mon_cfg;
                 wm_monitor_layout_for_client(st, c, &mon_cfg);
-                int bw = (mon_cfg.border_width > 0) ? mon_cfg.border_width : 0;
+                int bw = (!c->is_borderless && mon_cfg.border_width > 0) ? mon_cfg.border_width : 0;
                 int mw = mon_cfg.screen_width - mon_cfg.left_inset - mon_cfg.right_inset - 2 * bw;
                 int mh = mon_cfg.screen_height - mon_cfg.top_inset - mon_cfg.bottom_inset - 2 * bw;
                 if (mw < 10) mw = 10;

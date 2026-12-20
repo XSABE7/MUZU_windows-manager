@@ -170,7 +170,20 @@ int main(void) {
     Client *bf2 = client_find(bhead, 502);
     assert(bf1->width == 956 && bf1->height == 1076);
     assert(bf2->width == 956 && bf2->height == 1076);
+
+    bf1->is_borderless = 1;
+    layout_calculate(&bcfg, bhead, 2);
+    assert(bf1->width == 960 && bf1->height == 1080);
+    assert(bf2->width == 956 && bf2->height == 1076);
     free_clients(&bhead);
+
+    Client *bl_head = NULL;
+    client_add(&bl_head, 504, CLIENT_TILED);
+    bl_head->is_borderless = 1;
+    layout_calculate(&bcfg, bl_head, 1);
+    assert(bl_head->x == 0 && bl_head->y == 0);
+    assert(bl_head->width == 1920 && bl_head->height == 1080);
+    free_clients(&bl_head);
 
     LayoutConfig tiny_cfg = {
         .screen_width = 40,

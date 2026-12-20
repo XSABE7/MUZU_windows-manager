@@ -1000,7 +1000,8 @@ int main(void) {
             "class:RuleWsClamp = workspace=10, mode=float, size=300x200\n"
             "class:RuleFsApp = fullscreen=1, layer=below\n"
             "class:RuleNoFsApp = fullscreen=0, size=400x300\n"
-            "class:RuleTiledApp = mode=tile\n");
+            "class:RuleTiledApp = mode=tile\n"
+            "class:RuleTiledBorderless = mode=tile, border=0\n");
     fclose(rf);
 
     /* Trigger live settings reload to load the newly written rules.conf */
@@ -1075,8 +1076,27 @@ int main(void) {
     XMapWindow(dpy, w_tile);
     XSync(dpy, False);
     WAIT_UNTIL(XGetWindowAttributes(dpy, w_tile, &wa) && wa.width == 1264 && wa.height == 704);
-
     XDestroyWindow(dpy, w_tile);
+    XSync(dpy, False);
+
+    /* 7. RuleTiledBorderless: mode=tile, border=0 fills full workarea (tiled, maximized, and after live reload) */
+    Window w_tile_bl = XCreateSimpleWindow(dpy, root, 60, 60, 220, 160, 0, 0, 0);
+    set_class(dpy, w_tile_bl, "ruletiledborderless", "RuleTiledBorderless");
+    XMapWindow(dpy, w_tile_bl);
+    XSync(dpy, False);
+    WAIT_UNTIL(XGetWindowAttributes(dpy, w_tile_bl, &wa) && wa.width == 1280 && wa.height == 720 && wa.border_width == 0);
+    Atom a_max_h = XInternAtom(dpy, "_NET_WM_STATE_MAXIMIZED_HORZ", False);
+    Atom a_max_v = XInternAtom(dpy, "_NET_WM_STATE_MAXIMIZED_VERT", False);
+    send_cm(dpy, root, w_tile_bl, a_state, 1, (long)a_max_h, (long)a_max_v);
+    WAIT_UNTIL(XGetWindowAttributes(dpy, w_tile_bl, &wa) && wa.width == 1280 && wa.height == 720 && wa.border_width == 0);
+    unsigned long rel_val2 = 3;
+    XChangeProperty(dpy, root, a_reload, XA_CARDINAL, 32, PropModeReplace, (unsigned char *)&rel_val2, 1);
+    XSync(dpy, False);
+    usleep(120000);
+    XSync(dpy, False);
+    assert(XGetWindowAttributes(dpy, w_tile_bl, &wa) && wa.width == 1280 && wa.height == 720 && wa.border_width == 0);
+
+    XDestroyWindow(dpy, w_tile_bl);
     XDestroyWindow(dpy, w_nofs);
     XDestroyWindow(dpy, w_fs);
     XDestroyWindow(dpy, w_ws);

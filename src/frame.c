@@ -54,7 +54,7 @@ void client_toggle_maximize(Display *dpy, Client *c, LayoutConfig *cfg) {
     if (!c || !cfg) return;
     if (!c->can_fullscreen) return;
 
-    int bw = (cfg->border_width > 0) ? cfg->border_width : 0;
+    int bw = (!c->is_borderless && cfg->border_width > 0) ? cfg->border_width : 0;
     int max_w = cfg->screen_width - cfg->left_inset - cfg->right_inset - 2 * bw;
     int max_h = cfg->screen_height - cfg->top_inset - cfg->bottom_inset - 2 * bw;
     if (max_w < 10) max_w = 10;

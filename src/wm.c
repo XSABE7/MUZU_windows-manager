@@ -209,8 +209,9 @@ void layout_calculate_clients(const LayoutConfig *cfg, Client **tiled, int tiled
     int bw = (cfg->border_width > 0) ? cfg->border_width : 0;
     if (bw > 0) {
         for (int i = 0; i < tiled_count; i++) {
-            tiled[i]->width -= 2 * bw;
-            tiled[i]->height -= 2 * bw;
+            int cbw = tiled[i]->is_borderless ? 0 : bw;
+            tiled[i]->width -= 2 * cbw;
+            tiled[i]->height -= 2 * cbw;
             if (tiled[i]->width < 10) tiled[i]->width = 10;
             if (tiled[i]->height < 10) tiled[i]->height = 10;
         }
