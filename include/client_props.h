@@ -94,7 +94,7 @@ void client_resolve_size_limits_ex(long flags, int hint_min_w, int hint_min_h,
                                    int hint_max_w, int hint_max_h,
                                    int hint_base_w, int hint_base_h,
                                    int hint_inc_w, int hint_inc_h,
-                                   int work_w, int work_h, int titlebar_h,
+                                   int work_w, int work_h, int top_inset_h,
                                    int default_min_w, int default_min_h,
                                    SizeLimits *out);
 
@@ -103,17 +103,17 @@ void client_resolve_size_limits(long flags, int hint_min_w, int hint_min_h,
                                 int hint_max_w, int hint_max_h,
                                 int hint_base_w, int hint_base_h,
                                 int hint_inc_w, int hint_inc_h,
-                                int work_w, int work_h, int titlebar_h,
+                                int work_w, int work_h, int top_inset_h,
                                 SizeLimits *out);
 
 // Query WM_NORMAL_HINTS and resolve outer-frame resize limits with custom fallback min
 void client_get_size_limits_ex(Display *dpy, Window win, int work_w, int work_h,
-                               int titlebar_h, int default_min_w, int default_min_h,
+                               int top_inset_h, int default_min_w, int default_min_h,
                                SizeLimits *out);
 
 // Query WM_NORMAL_HINTS and resolve outer-frame resize limits clamped to workarea
 void client_get_size_limits(Display *dpy, Window win, int work_w, int work_h,
-                            int titlebar_h, SizeLimits *out);
+                            int top_inset_h, SizeLimits *out);
 
 // Set or clear window opacity using _NET_WM_WINDOW_OPACITY (0xFFFFFFFF = opaque / property removed)
 void client_set_opacity(Display *dpy, Window win, unsigned int opacity);

@@ -28,6 +28,14 @@ int monitor_find_for_point(const Monitor *mons, int count, int px, int py);
 // Return index of monitor with largest intersection area with rectangle, or primary/0 fallback
 int monitor_find_for_rect(const Monitor *mons, int count, int rx, int ry, int rw, int rh);
 
+// Wrap-around monitor stepping; returns -1 if count <= 1
+int monitor_step_index(int current, int delta, int count);
+
+// Map a rectangle from src workarea to dst workarea, preserving relative offset and clamping inside dst
+void monitor_map_rect_relative(const Monitor *src, const Monitor *dst,
+                               int x, int y, int w, int h,
+                               int *out_x, int *out_y, int *out_w, int *out_h);
+
 // Compute per-monitor insets from _NET_WM_STRUT_PARTIAL / _NET_WM_STRUT list
 void monitor_apply_struts(Monitor *mons, int count, const StrutList *struts, int total_w, int total_h);
 

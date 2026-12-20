@@ -77,20 +77,18 @@ void config_rules_ensure_files(void) {
     if (!config_dir(dir, sizeof(dir))) return;
     mkdir(dir, 0700);
 
-    write_default("fullscreen_allowlist",
-        "# Apps listed here open maximized. One WM_CLASS name or window title per line\n"
-        "# (case-insensitive, exact match). Every other app opens floating.\n"
-        "# Example:\n"
-        "# mpv\n");
-    write_default("auto_allowlist",
-        "# Commands listed here are launched when MUZUwm starts. One command per line.\n"
-        "# Example:\n"
-        "# wezterm\n");
     write_default("shortcuts.conf",
         "# MUZUwm keyboard shortcuts:  MODS+KEY = ACTION\n"
         "# Modifiers: Super, Alt, Ctrl, Shift\n"
         "# Actions: tile_left tile_right maximize fullscreen float close_window launcher exec <command>\n"
         "#          workspace_1..workspace_10 move_workspace_1..move_workspace_10 workspace_next workspace_prev\n"
+        "#          monitor_focus_next monitor_focus_prev monitor_move_next monitor_move_prev\n"
+        "#          toggle_tiling_mode free_move_left free_move_right free_move_up free_move_down\n"
+        "Super+F1 = toggle_tiling_mode\n"
+        "Ctrl+Shift+Left = free_move_left\n"
+        "Ctrl+Shift+Right = free_move_right\n"
+        "Ctrl+Shift+Up = free_move_up\n"
+        "Ctrl+Shift+Down = free_move_down\n"
         "Super+Left = tile_left\n"
         "Super+Right = tile_right\n"
         "Super+Up = maximize\n"
@@ -110,7 +108,11 @@ void config_rules_ensure_files(void) {
         "Super+Shift+3 = move_workspace_3\n"
         "Super+Shift+4 = move_workspace_4\n"
         "Super+Page_Up = workspace_prev\n"
-        "Super+Page_Down = workspace_next\n");
+        "Super+Page_Down = workspace_next\n"
+        "Super+Alt+Right = monitor_focus_next\n"
+        "Super+Alt+Left = monitor_focus_prev\n"
+        "Super+Alt+Shift+Right = monitor_move_next\n"
+        "Super+Alt+Shift+Left = monitor_move_prev\n");
     write_default("settings.conf",
         "# MUZUwm Core Settings\n"
         "master_count = 1\n"
@@ -119,8 +121,19 @@ void config_rules_ensure_files(void) {
         "focus_follows_mouse = 1\n"
         "enable_desktop_menu = 1\n"
         "border_width = 2\n"
+        "new_window_behavior = float\n"
         "focus_border_color = #89b4fa\n"
         "unfocus_border_color = #45475a\n");
+    write_default("rules.conf",
+        "# MUZUwm Window Rules:  match_type:match_value = key1=val1, key2=val2, ...\n"
+        "# match_type: class | instance | title\n"
+        "# keys: workspace (1..N), mode (float|tile), sticky (0|1), layer (normal|above|below),\n"
+        "#       border (0|1), fullscreen (0|1), center (0|1), focus (0|1), size (WxH)\n"
+        "#\n"
+        "# class:Gimp = workspace=2, mode=float, center=1\n"
+        "# class:pavucontrol = mode=float, center=1, size=720x520\n"
+        "# class:Picture-in-Picture = mode=float, sticky=1, layer=above\n"
+        "# instance:scratchterm = mode=float, center=1, size=900x540\n");
 }
 
 static int read_setting_from_file(const char *path, const char *key, char *out, size_t out_len) {
@@ -236,6 +249,17 @@ int config_get_min_window_height(void) {
     return config_get_min_window_dim("min_window_height", 100);
 }
 
+ClientMode config_get_new_window_behavior(void) {
+    char val[32];
+    if (!config_get_setting("new_window_behavior", val, sizeof(val))) {
+        return CLIENT_FLOATING;
+    }
+    if (strcasecmp(val, "tile") == 0) {
+        return CLIENT_TILED;
+    }
+    return CLIENT_FLOATING;
+}
+
 static int hex_nibble(char ch) {
     if (ch >= '0' && ch <= '9') return ch - '0';
     if (ch >= 'a' && ch <= 'f') return 10 + (ch - 'a');
@@ -348,64 +372,6 @@ void config_get_layout_switch_option(char *out, size_t out_len) {
     config_normalize_layout_switch_option(val, out, out_len);
 }
 
-int config_is_in_fullscreen_allowlist_file(const char *path, const char *res_name, const char *res_class, const char *title) {
-    if (!path) return 0;
-    FILE *f = fopen(path, "r");
-    if (!f) return 0;
-
-    int found = 0;
-    char line[512];
-    while (!found && fgets(line, sizeof(line), f)) {
-        discard_rest_of_line(f, line);
-        char *entry = trim(line);
-        if (entry[0] == '\0' || entry[0] == '#') continue;
-        if ((res_name && res_name[0] && strcasecmp(entry, res_name) == 0) ||
-            (res_class && res_class[0] && strcasecmp(entry, res_class) == 0) ||
-            (title && title[0] && strcasecmp(entry, title) == 0)) {
-            found = 1;
-        }
-    }
-    fclose(f);
-    return found;
-}
-
-int config_client_in_fullscreen_allowlist(Display *dpy, Window win, const char *title) {
-    char path[600];
-    if (!config_path("fullscreen_allowlist", path, sizeof(path))) return 0;
-
-    const char *res_name = NULL, *res_class = NULL;
-    XClassHint ch = {0};
-    int have_hint = (dpy && win != None && XGetClassHint(dpy, win, &ch));
-    if (have_hint) {
-        res_name = ch.res_name;
-        res_class = ch.res_class;
-    }
-    int r = config_is_in_fullscreen_allowlist_file(path, res_name, res_class, title);
-    if (have_hint) {
-        if (ch.res_name) XFree(ch.res_name);
-        if (ch.res_class) XFree(ch.res_class);
-    }
-    return r;
-}
-
-int config_load_auto_allowlist_file(const char *path, char out_cmds[][256], int max_cmds) {
-    if (!path || !out_cmds || max_cmds <= 0) return 0;
-    FILE *f = fopen(path, "r");
-    if (!f) return 0;
-
-    int n = 0;
-    char line[512];
-    while (n < max_cmds && fgets(line, sizeof(line), f)) {
-        discard_rest_of_line(f, line);
-        char *cmd = trim(line);
-        if (cmd[0] == '\0' || cmd[0] == '#') continue;
-        snprintf(out_cmds[n], 256, "%s", cmd);
-        n++;
-    }
-    fclose(f);
-    return n;
-}
-
 void config_spawn_command(const char *cmd) {
     if (!cmd || cmd[0] == '\0') return;
     pid_t pid = fork();
@@ -416,23 +382,6 @@ void config_spawn_command(const char *cmd) {
         execl("/bin/sh", "sh", "-c", cmd, (char *)NULL);
         _exit(1);
     }
-}
-
-void config_run_autostart(void) {
-    char path[600];
-    if (!config_path("auto_allowlist", path, sizeof(path))) return;
-    FILE *f = fopen(path, "r");
-    if (!f) return;
-    int count = 0;
-    char line[512];
-    while (count < MAX_AUTOSTART_CMDS && fgets(line, sizeof(line), f)) {
-        discard_rest_of_line(f, line);
-        char *cmd = trim(line);
-        if (cmd[0] == '\0' || cmd[0] == '#') continue;
-        config_spawn_command(cmd);
-        count++;
-    }
-    fclose(f);
 }
 
 /* ---------------------------------------------------------------- shortcuts */
@@ -502,6 +451,15 @@ static int parse_action(char *action, ShortcutActionType *type, int *target_ws, 
     else if (strcmp(action, "layout_next") == 0 || strcmp(action, "layout_toggle") == 0) *type = SHORTCUT_ACT_LAYOUT_NEXT;
     else if (strcmp(action, "workspace_next") == 0) *type = SHORTCUT_ACT_WS_NEXT;
     else if (strcmp(action, "workspace_prev") == 0) *type = SHORTCUT_ACT_WS_PREV;
+    else if (strcmp(action, "monitor_focus_next") == 0) *type = SHORTCUT_ACT_MON_FOCUS_NEXT;
+    else if (strcmp(action, "monitor_focus_prev") == 0) *type = SHORTCUT_ACT_MON_FOCUS_PREV;
+    else if (strcmp(action, "monitor_move_next") == 0) *type = SHORTCUT_ACT_MON_MOVE_NEXT;
+    else if (strcmp(action, "monitor_move_prev") == 0) *type = SHORTCUT_ACT_MON_MOVE_PREV;
+    else if (strcmp(action, "toggle_tiling_mode") == 0) *type = SHORTCUT_ACT_TOGGLE_TILING_MODE;
+    else if (strcmp(action, "free_move_left") == 0) *type = SHORTCUT_ACT_FREE_MOVE_LEFT;
+    else if (strcmp(action, "free_move_right") == 0) *type = SHORTCUT_ACT_FREE_MOVE_RIGHT;
+    else if (strcmp(action, "free_move_up") == 0) *type = SHORTCUT_ACT_FREE_MOVE_UP;
+    else if (strcmp(action, "free_move_down") == 0) *type = SHORTCUT_ACT_FREE_MOVE_DOWN;
     else if (strcmp(action, "logout") == 0 || strcmp(action, "exit") == 0 || strcmp(action, "quit") == 0) *type = SHORTCUT_ACT_LOGOUT;
     else if (strncmp(action, "workspace_", 10) == 0) {
         char *end = NULL;
@@ -570,6 +528,15 @@ void shortcuts_init_defaults(ShortcutConfig *sc) {
     shortcuts_set(sc, Mod4Mask | ShiftMask, XK_4, SHORTCUT_ACT_WS_MOVE, 3, NULL);
     shortcuts_set(sc, Mod4Mask, XK_Page_Up, SHORTCUT_ACT_WS_PREV, 0, NULL);
     shortcuts_set(sc, Mod4Mask, XK_Page_Down, SHORTCUT_ACT_WS_NEXT, 0, NULL);
+    shortcuts_set(sc, Mod4Mask | Mod1Mask, XK_Right, SHORTCUT_ACT_MON_FOCUS_NEXT, 0, NULL);
+    shortcuts_set(sc, Mod4Mask | Mod1Mask, XK_Left, SHORTCUT_ACT_MON_FOCUS_PREV, 0, NULL);
+    shortcuts_set(sc, Mod4Mask | Mod1Mask | ShiftMask, XK_Right, SHORTCUT_ACT_MON_MOVE_NEXT, 0, NULL);
+    shortcuts_set(sc, Mod4Mask | Mod1Mask | ShiftMask, XK_Left, SHORTCUT_ACT_MON_MOVE_PREV, 0, NULL);
+    shortcuts_set(sc, Mod4Mask, XK_F1, SHORTCUT_ACT_TOGGLE_TILING_MODE, 0, NULL);
+    shortcuts_set(sc, ControlMask | ShiftMask, XK_Left, SHORTCUT_ACT_FREE_MOVE_LEFT, 0, NULL);
+    shortcuts_set(sc, ControlMask | ShiftMask, XK_Right, SHORTCUT_ACT_FREE_MOVE_RIGHT, 0, NULL);
+    shortcuts_set(sc, ControlMask | ShiftMask, XK_Up, SHORTCUT_ACT_FREE_MOVE_UP, 0, NULL);
+    shortcuts_set(sc, ControlMask | ShiftMask, XK_Down, SHORTCUT_ACT_FREE_MOVE_DOWN, 0, NULL);
     shortcuts_set(sc, Mod4Mask | ShiftMask, XK_e, SHORTCUT_ACT_LOGOUT, 0, NULL);
 }
 
@@ -616,6 +583,11 @@ void shortcuts_grab_keys(Display *dpy, Window root, const ShortcutConfig *sc) {
     const unsigned int locks[4] = { 0, LockMask, Mod2Mask, LockMask | Mod2Mask };
     for (int i = 0; i < sc->count; i++) {
         if (sc->bindings[i].type == SHORTCUT_ACT_NONE) continue;
+        /* Free-move bindings are grabbed only while tiling mode is enabled. */
+        if (sc->bindings[i].type >= SHORTCUT_ACT_FREE_MOVE_LEFT &&
+            sc->bindings[i].type <= SHORTCUT_ACT_FREE_MOVE_DOWN) {
+            continue;
+        }
         KeyCode kc = XKeysymToKeycode(dpy, sc->bindings[i].keysym);
         if (kc == 0) continue;
         for (int l = 0; l < 4; l++) {
@@ -635,4 +607,251 @@ const ShortcutBinding *shortcuts_match_event(const ShortcutConfig *sc, unsigned 
         }
     }
     return NULL;
+}
+
+/* ------------------------------------------------------------- window rules */
+
+static int parse_rule_bool(const char *val, int *out) {
+    if (strcmp(val, "0") == 0) {
+        *out = 0;
+        return 1;
+    }
+    if (strcmp(val, "1") == 0) {
+        *out = 1;
+        return 1;
+    }
+    return 0;
+}
+
+static int parse_rule_size(const char *val, int *out_w, int *out_h) {
+    if (!val || !isdigit((unsigned char)val[0])) return 0;
+    char *sep = NULL;
+    long w = strtol(val, &sep, 10);
+    if (!sep || (*sep != 'x' && *sep != 'X')) return 0;
+    if (!isdigit((unsigned char)sep[1])) return 0;
+    char *end = NULL;
+    long h = strtol(sep + 1, &end, 10);
+    if (!end || *end != '\0') return 0;
+    if (w <= 0 || h <= 0 || w > 32768 || h > 32768) return 0;
+    *out_w = (int)w;
+    *out_h = (int)h;
+    return 1;
+}
+
+static int apply_rule_kv(WindowRule *rule, const char *key, const char *val) {
+    if (strcasecmp(key, "workspace") == 0) {
+        if (!isdigit((unsigned char)val[0])) return 0;
+        char *end = NULL;
+        long ws = strtol(val, &end, 10);
+        if (!end || *end != '\0' || ws < 1 || ws > 10) return 0;
+        rule->has_workspace = 1;
+        rule->workspace = (int)(ws - 1);
+        return 1;
+    }
+    if (strcasecmp(key, "mode") == 0) {
+        if (strcasecmp(val, "float") == 0) {
+            rule->has_mode = 1;
+            rule->mode = CLIENT_FLOATING;
+            return 1;
+        }
+        if (strcasecmp(val, "tile") == 0) {
+            rule->has_mode = 1;
+            rule->mode = CLIENT_TILED;
+            return 1;
+        }
+        return 0;
+    }
+    if (strcasecmp(key, "layer") == 0) {
+        if (strcasecmp(val, "normal") == 0) rule->layer = 0;
+        else if (strcasecmp(val, "above") == 0) rule->layer = 1;
+        else if (strcasecmp(val, "below") == 0) rule->layer = -1;
+        else return 0;
+        rule->has_layer = 1;
+        return 1;
+    }
+    if (strcasecmp(key, "size") == 0) {
+        int w = 0, h = 0;
+        if (!parse_rule_size(val, &w, &h)) return 0;
+        rule->has_size = 1;
+        rule->width = w;
+        rule->height = h;
+        return 1;
+    }
+
+    const struct {
+        const char *name;
+        int *has;
+        int *val;
+    } bool_fields[] = {
+        {"sticky",     &rule->has_sticky,     &rule->sticky},
+        {"border",     &rule->has_border,     &rule->border},
+        {"fullscreen", &rule->has_fullscreen, &rule->fullscreen},
+        {"center",     &rule->has_center,     &rule->center},
+        {"focus",      &rule->has_focus,      &rule->focus},
+    };
+    for (size_t i = 0; i < sizeof(bool_fields) / sizeof(bool_fields[0]); i++) {
+        if (strcasecmp(key, bool_fields[i].name) == 0) {
+            int parsed = 0;
+            if (!parse_rule_bool(val, &parsed)) return 0;
+            *bool_fields[i].has = 1;
+            *bool_fields[i].val = parsed;
+            return 1;
+        }
+    }
+    return 0;
+}
+
+static int parse_rule_line(char *line, WindowRule *out_rule) {
+    memset(out_rule, 0, sizeof(*out_rule));
+    char *l = trim(line);
+    if (l[0] == '\0' || l[0] == '#') return 0;
+
+    char *eq = strchr(l, '=');
+    if (!eq) return 0;
+    *eq = '\0';
+    char *lhs = trim(l);
+    char *rhs = trim(eq + 1);
+    if (lhs[0] == '\0' || rhs[0] == '\0') return 0;
+
+    char *colon = strchr(lhs, ':');
+    if (!colon) return 0;
+    *colon = '\0';
+    char *mtype = trim(lhs);
+    char *mval = trim(colon + 1);
+    if (mtype[0] == '\0' || mval[0] == '\0') return 0;
+
+    if (strcasecmp(mtype, "class") == 0) out_rule->match_type = RULE_MATCH_CLASS;
+    else if (strcasecmp(mtype, "instance") == 0) out_rule->match_type = RULE_MATCH_INSTANCE;
+    else if (strcasecmp(mtype, "title") == 0) out_rule->match_type = RULE_MATCH_TITLE;
+    else return 0;
+
+    snprintf(out_rule->match_value, sizeof(out_rule->match_value), "%s", mval);
+
+    int applied = 0;
+    char *save = NULL;
+    for (char *tok = strtok_r(rhs, ",", &save); tok; tok = strtok_r(NULL, ",", &save)) {
+        char *kv = trim(tok);
+        if (kv[0] == '\0') continue;
+        char *veq = strchr(kv, '=');
+        if (!veq) continue;
+        *veq = '\0';
+        char *k = trim(kv);
+        char *v = trim(veq + 1);
+        if (k[0] == '\0' || v[0] == '\0') continue;
+        if (apply_rule_kv(out_rule, k, v)) {
+            applied++;
+        }
+    }
+    return applied > 0;
+}
+
+static int rule_matches_client(const WindowRule *r, const char *res_class,
+                               const char *res_name, const char *title) {
+    const char *target = NULL;
+    switch (r->match_type) {
+    case RULE_MATCH_CLASS:
+        target = res_class;
+        break;
+    case RULE_MATCH_INSTANCE:
+        target = res_name;
+        break;
+    case RULE_MATCH_TITLE:
+        target = title;
+        break;
+    }
+    return (target && target[0] != '\0' && strcasecmp(r->match_value, target) == 0);
+}
+
+static void merge_window_rule(WindowRule *dst, const WindowRule *src) {
+    if (src->has_workspace) {
+        dst->has_workspace = 1;
+        dst->workspace = src->workspace;
+    }
+    if (src->has_mode) {
+        dst->has_mode = 1;
+        dst->mode = src->mode;
+    }
+    if (src->has_sticky) {
+        dst->has_sticky = 1;
+        dst->sticky = src->sticky;
+    }
+    if (src->has_layer) {
+        dst->has_layer = 1;
+        dst->layer = src->layer;
+    }
+    if (src->has_border) {
+        dst->has_border = 1;
+        dst->border = src->border;
+    }
+    if (src->has_fullscreen) {
+        dst->has_fullscreen = 1;
+        dst->fullscreen = src->fullscreen;
+    }
+    if (src->has_center) {
+        dst->has_center = 1;
+        dst->center = src->center;
+    }
+    if (src->has_focus) {
+        dst->has_focus = 1;
+        dst->focus = src->focus;
+    }
+    if (src->has_size) {
+        dst->has_size = 1;
+        dst->width = src->width;
+        dst->height = src->height;
+    }
+}
+
+void config_rules_load_window_rules_file(WindowRuleList *out, const char *path) {
+    if (!out) return;
+    out->count = 0;
+    if (!path) return;
+
+    FILE *f = fopen(path, "r");
+    if (!f) return;
+
+    char line[512];
+    while (out->count < MAX_WINDOW_RULES && fgets(line, sizeof(line), f)) {
+        int had_nl = (strchr(line, '\n') != NULL);
+        int truncated = (!had_nl && !feof(f));
+        discard_rest_of_line(f, line);
+        if (truncated) continue;
+
+        WindowRule rule;
+        if (parse_rule_line(line, &rule)) {
+            out->rules[out->count++] = rule;
+        }
+    }
+    fclose(f);
+}
+
+void config_rules_load_window_rules(WindowRuleList *out) {
+    if (!out) return;
+    out->count = 0;
+    char path[600];
+    if (config_path("rules.conf", path, sizeof(path))) {
+        config_rules_load_window_rules_file(out, path);
+    }
+}
+
+int config_rules_match_client(const WindowRuleList *list, const char *res_class,
+                              const char *res_name, const char *title,
+                              WindowRule *out_merged) {
+    if (out_merged) {
+        memset(out_merged, 0, sizeof(*out_merged));
+    }
+    if (!list || !out_merged) return 0;
+
+    int limit = list->count;
+    if (limit > MAX_WINDOW_RULES) limit = MAX_WINDOW_RULES;
+
+    int matched = 0;
+    for (int i = 0; i < limit; i++) {
+        const WindowRule *r = &list->rules[i];
+        if (rule_matches_client(r, res_class, res_name, title)) {
+            merge_window_rule(out_merged, r);
+            matched++;
+        }
+    }
+    return matched;
 }

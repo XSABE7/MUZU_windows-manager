@@ -8,15 +8,15 @@ XSESSIONSDIR ?= $(DATADIR)/xsessions
 
 CC ?= gcc
 CFLAGS ?= -Wall -Wextra -pedantic -std=c11 -O2
-CFLAGS += -Iinclude $(shell pkg-config --cflags cairo x11 xrandr)
-LIBS = $(shell pkg-config --libs cairo x11 xrandr)
+CFLAGS += -Iinclude $(shell pkg-config --cflags cairo x11 xrandr xext)
+LIBS = $(shell pkg-config --libs cairo x11 xrandr xext)
 
-SRCS = src/wm.c src/atoms.c src/titlebar.c src/client_props.c src/ewmh.c src/monitors.c src/workspace.c src/config_rules.c src/struts.c src/snap_preview.c src/menu.c src/alttab.c src/frame.c src/actions.c src/events.c src/main.c
+SRCS = src/wm.c src/atoms.c src/client_props.c src/ewmh.c src/monitors.c src/workspace.c src/config_rules.c src/struts.c src/snap_preview.c src/menu.c src/alttab.c src/bsp.c src/wm_sync.c src/frame.c src/actions.c src/events.c src/main.c
 OBJS = $(SRCS:.c=.o)
 
 all: muzuwm
 
-tests: test_atoms test_struts test_titlebar test_snap_preview test_layout test_client_props test_ewmh test_monitors test_workspace test_config_rules test_menu test_alttab
+tests: test_atoms test_struts test_snap_preview test_layout test_client_props test_ewmh test_monitors test_workspace test_config_rules test_menu test_alttab test_bsp test_wm_sync
 
 %.o: %.c
 	$(CC) $(CFLAGS) -MMD -MP -c $< -o $@
@@ -27,13 +27,10 @@ test_atoms: tests/test_atoms.c src/atoms.c
 test_struts: tests/test_struts.c src/struts.c
 	$(CC) $(CFLAGS) $^ -o $@ $(LIBS)
 
-test_titlebar: tests/test_titlebar.c src/titlebar.c
-	$(CC) $(CFLAGS) $^ -o $@ $(LIBS)
-
 test_snap_preview: tests/test_snap_preview.c src/snap_preview.c
 	$(CC) $(CFLAGS) $^ -o $@ $(LIBS)
 
-test_layout: tests/test_layout.c src/wm.c src/titlebar.c
+test_layout: tests/test_layout.c src/wm.c
 	$(CC) $(CFLAGS) $^ -o $@ $(LIBS)
 
 test_client_props: tests/test_client_props.c src/client_props.c
@@ -57,6 +54,12 @@ test_menu: tests/test_menu.c src/menu.c
 test_alttab: tests/test_alttab.c src/alttab.c
 	$(CC) $(CFLAGS) $^ -o $@ $(LIBS)
 
+test_bsp: tests/test_bsp.c src/bsp.c
+	$(CC) $(CFLAGS) $^ -o $@ $(LIBS)
+
+test_wm_sync: tests/test_wm_sync.c src/wm_sync.c
+	$(CC) $(CFLAGS) $^ -o $@ $(LIBS)
+
 -include $(OBJS:.o=.d)
 
 muzuwm: $(OBJS)
@@ -67,7 +70,7 @@ asan: LIBS += -fsanitize=address
 asan: clean all
 
 clean:
-	rm -f src/*.o src/*.d test_atoms test_struts test_titlebar test_snap_preview test_layout test_client_props test_ewmh test_monitors test_workspace test_config_rules test_menu test_alttab muzuwm
+	rm -f src/*.o src/*.d test_atoms test_struts test_snap_preview test_layout test_client_props test_ewmh test_monitors test_workspace test_config_rules test_menu test_alttab test_bsp test_wm_sync muzuwm
 
 install: muzuwm
 	install -d "$(DESTDIR)$(BINDIR)"
@@ -80,6 +83,8 @@ install: muzuwm
 	install -m 755 Python/muzuwm_updater.py "$(DESTDIR)$(BINDIR)/muzuwm-updater"
 	install -d "$(DESTDIR)$(XSESSIONSDIR)"
 	install -m 644 desktop/muzuwm.desktop "$(DESTDIR)$(XSESSIONSDIR)/muzuwm.desktop"
+	install -d "$(DESTDIR)$(PREFIX)/share/xdg-desktop-portal"
+	install -m 644 config/muzuwm-portals.conf "$(DESTDIR)$(PREFIX)/share/xdg-desktop-portal/muzuwm-portals.conf"
 	install -d "$(DESTDIR)/etc/muzuwm"
 	install -m 644 config/muzuwm.conf "$(DESTDIR)/etc/muzuwm/muzuwm.conf"
 	install -m 644 config/picom.conf "$(DESTDIR)/etc/muzuwm/picom.conf"
@@ -93,6 +98,7 @@ uninstall:
 	rm -f -- "$(DESTDIR)$(BINDIR)/muzuwm-settings"
 	rm -f -- "$(DESTDIR)$(BINDIR)/muzuwm-updater"
 	rm -f -- "$(DESTDIR)$(XSESSIONSDIR)/muzuwm.desktop"
+	rm -f -- "$(DESTDIR)$(PREFIX)/share/xdg-desktop-portal/muzuwm-portals.conf"
 	rm -rf -- "$(DESTDIR)/etc/muzuwm"
 
 .PHONY: all tests clean asan install uninstall

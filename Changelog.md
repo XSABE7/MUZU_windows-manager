@@ -2,6 +2,44 @@
 
 All notable changes to **MUZUwm** are documented in this file.
 
+## `0.5.12(12-20-2026)`
+
+### Readiness Status
+
+- **Desktop-ready Xorg session, dynamic BSP tiling & tear-free resize:** Builds on `0.5.11` with D-Bus / XDG portal integration, polkit & Fluid LDE session auto-launch, per-app `rules.conf`, multi-monitor navigation, optional `Super+F1` BSP tiling with drag-to-tile preview, and `_NET_WM_SYNC_REQUEST` resize synchronization.
+- **Static GTK theming guidance (zero extra RAM):** Instead of running an always-on settings daemon (`xsettingsd`), configure GTK theme, icons, and fonts statically via `~/.config/gtk-3.0/settings.ini` and `~/.config/gtk-4.0/settings.ini`.
+- **Portal runtime dependencies:** Install `xdg-desktop-portal`, `xdg-desktop-portal-gtk`, and `xdg-user-dirs` on Debian/Linux targets for native file-chooser dialogs and standard XDG user directories.
+- **Planned companion follow-up:** GUI Settings updates, **Fluid LDE** `setting-manager`, and the dedicated Wallpaper manager are planned as the companion follow-up release.
+
+### Added
+
+- **Session, Portals, Polkit, Fluid LDE & XDG Autostart (`8d5dcd0`):**
+  - Synced `DISPLAY`, `XAUTHORITY`, `XDG_CURRENT_DESKTOP=MUZUwm`, and `XDG_SESSION_DESKTOP=muzuwm` into `dbus-update-activation-environment --systemd` (with automatic non-`--systemd` fallback).
+  - Added `config/muzuwm-portals.conf` (installed to `/usr/share/xdg-desktop-portal/muzuwm-portals.conf` and cleaned up on `uninstall`) routing `org.freedesktop.impl.portal.FileChooser=gtk`.
+  - Added polkit agent auto-detection (`enable_polkit = 1` default, `MUZU_ENABLE_POLKIT` override, duplicate-process guard) supporting `polkit-gnome-authentication-agent-1`, `lxpolkit`, `lxqt-policykit-agent`, and `xfce-polkit`.
+  - Added `desktop_shell = auto` (`MUZU_DESKTOP_SHELL` override) to auto-launch **Fluid LDE** (`fluid-session` or `fluid-bar`), or a custom shell binary, or `none`.
+  - Added optional XDG autostart via `dex --autostart --environment MUZUwm` controlled by `enable_xdg_autostart = 0` (off by default to preserve ~400 MB boot RAM) and `MUZU_ENABLE_XDG_AUTOSTART`.
+- **Multi-Monitor Shortcuts (`372d57f`):**
+  - Added `monitor_focus_prev` (`Super+Alt+Left`), `monitor_focus_next` (`Super+Alt+Right`), `monitor_move_prev` (`Super+Alt+Shift+Left`), and `monitor_move_next` (`Super+Alt+Shift+Right`) with relative geometry mapping across monitor workareas.
+- **Per-Application Window Rules (`aeea7f5`, `71c6125`):**
+  - Added `rules.conf` parser and matcher (`class:`, `instance:`, `title:`) supporting `workspace`, `mode` (`float|tile`), `sticky`, `layer` (`normal|above|below`), `border`, `fullscreen`, `center`, `focus`, and `size` (`WxH`).
+  - Wired rules on client manage and live config reload.
+- **BSP Tiling, Float-Like-Tile Placement & Drag-to-Tile Preview (`f4b56bb`, `22a8ecf`, `0b124c5`):**
+  - Added binary space partitioning (`bsp.c` / `include/bsp.h`) tree layout engine for automatic dynamic tiling splits.
+  - Added `Super+F1` (`toggle_tiling_mode`) to toggle per-session BSP tiling mode, `Ctrl+Shift+Arrow` (`free_move_left/right/up/down`) for fine movement, and `new_window_behavior = float` (default; `float` or `tile`).
+  - Added float-like-tile smart initial placement and `Super+Drag` / `Super+Shift+Drag` drag-to-tile / snap preview overlays across monitor workareas.
+- **`_NET_WM_SYNC_REQUEST` Resize Handshake (`2322830`):**
+  - Added XSync (`-lXext`) `_NET_WM_SYNC_REQUEST` counter synchronization during interactive resizing with timeout fallback so GPU-accelerated windows (e.g., WezTerm) repaint cleanly without black edge tearing.
+- **Version & Defaults:**
+  - Updated `config/muzuwm.conf` defaults (`enable_polkit = 1`, `desktop_shell = auto`, `enable_xdg_autostart = 0`, `new_window_behavior = float`, `Super+F1`, `Ctrl+Shift+Arrow`, `Super+Alt+Arrow` / `Super+Alt+Shift+Arrow`) and bumped `BASE_VERSION` in `bin/muzu` to `0.5.12(12-20-2026)`.
+
+### Removed
+
+- **Legacy Feature Cleanup (`4d0e6fa`):**
+  - Removed legacy `mzshell` integration, built-in SSD `titlebar` option, `auto_allowlist`, and `fullscreen_allowlist` config/code paths (while retaining `menu.c` desktop right-click menu).
+
+---
+
 ## `0.5.11(12-20-2026)`
 
 ### Readiness Status

@@ -12,7 +12,6 @@ echo "1. Running Unit Tests..."
 make -s tests muzuwm
 ./test_atoms
 ./test_struts
-./test_titlebar
 ./test_snap_preview
 ./test_layout
 ./test_client_props
@@ -22,6 +21,8 @@ make -s tests muzuwm
 ./test_config_rules
 ./test_menu
 ./test_alttab
+./test_bsp
+./test_wm_sync
 bash tests/test_session_install.sh
 echo "--> All Unit Tests & Verification Passed!"
 

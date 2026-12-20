@@ -21,6 +21,7 @@ void wm_cancel_active_drag(WmState *st);
 void wm_start_client_drag(WmState *st, Client *c, int is_resize, int resize_dir,
                           int start_x, int start_y);
 void wm_grab_alttab_keys(WmState *st, int enable);
+void wm_grab_tiling_mode_keys(WmState *st, int enable);
 void wm_start_alttab_switcher(WmState *st, int same_app_only, int reverse);
 
 int wm_get_pointer_monitor(WmState *st, int *out_px, int *out_py);
@@ -36,10 +37,16 @@ void wm_update_ewmh_client_list(WmState *st);
 void wm_activate_client(WmState *st, Client *target_c);
 void wm_switch_to_workspace(WmState *st, int target_ws);
 void wm_move_client_to_workspace(WmState *st, Client *c, int target_ws);
+void wm_focus_monitor_step(WmState *st, int delta);
+void wm_move_client_to_monitor_step(WmState *st, Client *c, int delta);
 void wm_minimize_client(WmState *st, Client *c);
 void wm_client_call_back_slot(WmState *st, int slot);
 void wm_toggle_maximize_client(WmState *st, Client *c);
 void wm_apply_fullscreen_client(WmState *st, Client *c, int want);
+void wm_bsp_remove_client(WmState *st, Client *c);
+void wm_bsp_place_client_snap(WmState *st, Client *c, SnapState snap);
+void wm_toggle_tiling_mode(WmState *st);
+void wm_free_move_client(WmState *st, Client *c, int dx, int dy);
 
 void wm_client_manage(WmState *st, Window w);
 void wm_client_teardown(WmState *st, Window w);

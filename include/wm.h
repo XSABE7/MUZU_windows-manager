@@ -20,8 +20,6 @@ typedef struct {
     char font_family[64];
     double font_size;
     int is_dark;
-    ColorRGBA bg_titlebar;
-    ColorRGBA fg_titlebar;
     ColorRGBA accent_color;
     ColorRGBA bg_surface;
     ColorRGBA border_color;
@@ -48,8 +46,6 @@ typedef struct Client {
     int x, y, width, height;
     int saved_x, saved_y, saved_width, saved_height;
     int saved_fs_x, saved_fs_y, saved_fs_w, saved_fs_h;
-    int titlebar_height;
-    int titlebar_hover_btn;
     int slot;
     int workspace;
     ClientMode mode;
@@ -71,9 +67,15 @@ typedef struct Client {
     unsigned int is_sticky : 1;
     unsigned int demands_attention : 1;
     unsigned int is_urgent : 1;
+    unsigned int is_borderless : 1;
     unsigned int skip_taskbar : 1;
     unsigned int skip_pager : 1;
     unsigned int ignore_unmap;
+    unsigned long sync_counter;
+    unsigned long sync_alarm;
+    unsigned int sync_val_hi, sync_val_lo;
+    int sync_pending;
+    unsigned long long sync_deadline_ms;
     char title[128];
 } Client;
 

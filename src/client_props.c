@@ -140,8 +140,8 @@ void client_resolve_initial_geometry(int screen_w, int screen_h,
                                      int *out_x, int *out_y, int *out_w, int *out_h) {
     int w = (req_w > 0) ? req_w : 600;
     int h = (req_h > 0) ? req_h : 400;
-    int titlebar_h = is_csd ? 0 : 24;
-    int avail_h = screen_h - top_inset - bottom_inset - titlebar_h;
+    int decor_h = is_csd ? 0 : 24;
+    int avail_h = screen_h - top_inset - bottom_inset - decor_h;
 
     if (w > screen_w - 20) w = screen_w - 20;
     if (avail_h > 50 && h > avail_h) h = avail_h;
@@ -433,11 +433,11 @@ void client_resolve_size_limits_ex(long flags, int hint_min_w, int hint_min_h,
                                    int hint_max_w, int hint_max_h,
                                    int hint_base_w, int hint_base_h,
                                    int hint_inc_w, int hint_inc_h,
-                                   int work_w, int work_h, int titlebar_h,
+                                   int work_w, int work_h, int top_inset_h,
                                    int default_min_w, int default_min_h,
                                    SizeLimits *out) {
     if (!out) return;
-    int th = (titlebar_h > 0) ? titlebar_h : 0;
+    int th = (top_inset_h > 0) ? top_inset_h : 0;
     int max_client_w = (work_w > 0) ? work_w : 16384;
     int max_client_h = (work_h > th) ? (work_h - th) : ((work_h > 0) ? work_h : 16384);
 
@@ -477,23 +477,23 @@ void client_resolve_size_limits(long flags, int hint_min_w, int hint_min_h,
                                 int hint_max_w, int hint_max_h,
                                 int hint_base_w, int hint_base_h,
                                 int hint_inc_w, int hint_inc_h,
-                                int work_w, int work_h, int titlebar_h,
+                                int work_w, int work_h, int top_inset_h,
                                 SizeLimits *out) {
     client_resolve_size_limits_ex(flags, hint_min_w, hint_min_h,
                                   hint_max_w, hint_max_h,
                                   hint_base_w, hint_base_h,
                                   hint_inc_w, hint_inc_h,
-                                  work_w, work_h, titlebar_h,
+                                  work_w, work_h, top_inset_h,
                                   100, 100, out);
 }
 
 void client_get_size_limits_ex(Display *dpy, Window win, int work_w, int work_h,
-                               int titlebar_h, int default_min_w, int default_min_h,
+                               int top_inset_h, int default_min_w, int default_min_h,
                                SizeLimits *out) {
     if (!out) return;
     if (!dpy || win == None) {
         client_resolve_size_limits_ex(0, 0, 0, 0, 0, 0, 0, 0, 0,
-                                      work_w, work_h, titlebar_h,
+                                      work_w, work_h, top_inset_h,
                                       default_min_w, default_min_h, out);
         return;
     }
@@ -502,7 +502,7 @@ void client_get_size_limits_ex(Display *dpy, Window win, int work_w, int work_h,
     memset(&hints, 0, sizeof(hints));
     if (!XGetWMNormalHints(dpy, win, &hints, &supplied)) {
         client_resolve_size_limits_ex(0, 0, 0, 0, 0, 0, 0, 0, 0,
-                                      work_w, work_h, titlebar_h,
+                                      work_w, work_h, top_inset_h,
                                       default_min_w, default_min_h, out);
         return;
     }
@@ -511,13 +511,13 @@ void client_get_size_limits_ex(Display *dpy, Window win, int work_w, int work_h,
                                   hints.max_width, hints.max_height,
                                   hints.base_width, hints.base_height,
                                   hints.width_inc, hints.height_inc,
-                                  work_w, work_h, titlebar_h,
+                                  work_w, work_h, top_inset_h,
                                   default_min_w, default_min_h, out);
 }
 
 void client_get_size_limits(Display *dpy, Window win, int work_w, int work_h,
-                            int titlebar_h, SizeLimits *out) {
-    client_get_size_limits_ex(dpy, win, work_w, work_h, titlebar_h, 100, 100, out);
+                            int top_inset_h, SizeLimits *out) {
+    client_get_size_limits_ex(dpy, win, work_w, work_h, top_inset_h, 100, 100, out);
 }
 
 void client_set_opacity(Display *dpy, Window win, unsigned int opacity) {

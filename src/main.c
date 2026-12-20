@@ -17,10 +17,10 @@
 #include <X11/extensions/Xrandr.h>
 #include "wm_state.h"
 #include "atoms.h"
-#include "frame.h"
 #include "actions.h"
 #include "events.h"
 #include "workspace.h"
+#include "wm_sync.h"
 
 static volatile sig_atomic_t running = 1;
 static volatile sig_atomic_t wm_conflict_detected = 0;
@@ -144,10 +144,10 @@ static void shutdown_wm(WmState *st) {
     snap_preview_destroy(st->dpy, &st->snap_preview);
 
     while (st->clients) {
-        if (st->clients->frame != None) {
-            wm_client_detach_frame(st, st->clients, 1);
-        }
         wm_client_teardown(st, st->clients->win);
+    }
+    for (int i = 0; i < MAX_WORKSPACE_COUNT; i++) {
+        bsp_tree_free(&st->bsp_trees[i]);
     }
     while (st->strut_list) {
         strut_list_remove(&st->strut_list, st->strut_list->win);
@@ -195,6 +195,10 @@ int main(void) {
     st->focus_follows_mouse_enabled = 1;
     st->desktop_menu_enabled = 1;
     st->current_border_width = 2;
+    st->new_window_behavior = CLIENT_FLOATING;
+    for (int i = 0; i < MAX_WORKSPACE_COUNT; i++) {
+        bsp_tree_init(&st->bsp_trees[i], BSP_SCHEME_LONGEST_SIDE);
+    }
     st->last_x_time = CurrentTime;
 
     st->dpy = XOpenDisplay(NULL);
@@ -238,8 +242,9 @@ int main(void) {
 
     XSetErrorHandler(x_error_handler);
 
+    st->has_xsync = wm_sync_init(st->dpy, &st->xsync_event_base, &st->xsync_error_base);
+
     wm_atoms_init(st->dpy, &st->atoms);
-    titlebar_config_init_defaults(&st->tb_cfg);
     publish_wm_identity(st);
 
     st->cfg.mon_x = st->monitors[0].x;
@@ -261,20 +266,20 @@ int main(void) {
 
     config_rules_ensure_files();
     st->cfg.master_count = config_get_master_count();
+    st->new_window_behavior = config_get_new_window_behavior();
     wm_load_appearance_settings(st);
     wm_apply_global_keyboard_layout(st, 1);
     st->num_workspaces = config_get_workspace_count();
     workspace_publish_ewmh(st->dpy, st->root, st->num_workspaces, st->cfg.current_workspace);
     st->alttab_enabled = config_is_alttab_enabled();
     shortcuts_load(&st->sc);
+    config_rules_load_window_rules(&st->rules);
     shortcuts_grab_keys(st->dpy, st->root, &st->sc);
     wm_grab_alttab_keys(st, st->alttab_enabled);
     grab_super_action_keys(st);
 
     wm_refresh_struts_and_workarea(st);
     discover_existing_windows(st);
-    wm_reload_titlebar_config(st);
-    config_run_autostart();
 
     XEvent ev;
     while (running && !st->should_quit) {

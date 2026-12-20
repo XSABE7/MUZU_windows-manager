@@ -7,22 +7,18 @@
 #include <X11/Xlib.h>
 #include "wm.h"
 #include "atoms.h"
-#include "titlebar.h"
 #include "monitors.h"
 #include "config_rules.h"
 #include "struts.h"
 #include "snap_preview.h"
 #include "menu.h"
 #include "alttab.h"
+#include "bsp.h"
+#include "workspace.h"
 
 #define ROOT_EVENT_MASK (SubstructureRedirectMask | SubstructureNotifyMask | \
                          StructureNotifyMask | ButtonPressMask | KeyPressMask | PropertyChangeMask)
 #define CLIENT_EVENT_MASK (PropertyChangeMask | StructureNotifyMask | FocusChangeMask | EnterWindowMask)
-#define FRAME_EVENT_MASK (SubstructureRedirectMask | SubstructureNotifyMask | ExposureMask | \
-                          ButtonPressMask | ButtonReleaseMask | PointerMotionMask | \
-                          LeaveWindowMask | EnterWindowMask)
-#define TITLEBAR_DBLCLICK_MS 350UL
-#define TITLEBAR_CONFIG_MAX_BYTES 8192
 
 typedef struct WmState {
     Display *dpy;
@@ -33,6 +29,9 @@ typedef struct WmState {
     int total_screen_h;
     int has_xrandr;
     int rr_event_base;
+    int has_xsync;
+    int xsync_event_base;
+    int xsync_error_base;
     WmAtoms atoms;
     Time last_x_time;
 
@@ -42,12 +41,17 @@ typedef struct WmState {
     int num_workspaces;
     StrutList *strut_list;
 
+    int tiling_mode_enabled;
+    ClientMode new_window_behavior;
+    BspTree bsp_trees[MAX_WORKSPACE_COUNT];
+
     Client *clients;
     DragState drag;
     SnapPreview snap_preview;
     Menu desktop_menu;
     AltTab alttab;
     ShortcutConfig sc;
+    WindowRuleList rules;
     int alttab_enabled;
 
     int focus_follows_mouse_enabled;
@@ -62,12 +66,7 @@ typedef struct WmState {
     char applied_xkb_option[128];
     int has_applied_xkb;
 
-    TitlebarConfig tb_cfg;
-    Window tb_last_click_win;
-    Time tb_last_click_time;
-    unsigned long long last_tb_reload_ms;
     unsigned long long last_settings_reload_ms;
-    unsigned int pending_tb_reload : 1;
     unsigned int pending_settings_reload : 1;
     unsigned int should_quit : 1;
 } WmState;

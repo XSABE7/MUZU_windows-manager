@@ -6,9 +6,10 @@
 
 #include <X11/Xlib.h>
 #include <stddef.h>
+#include "wm.h"
 
 #define MAX_SHORTCUTS 64
-#define MAX_AUTOSTART_CMDS 64
+#define MAX_WINDOW_RULES 64
 
 typedef enum {
     SHORTCUT_ACT_NONE = 0,
@@ -26,6 +27,15 @@ typedef enum {
     SHORTCUT_ACT_WS_MOVE,
     SHORTCUT_ACT_WS_NEXT,
     SHORTCUT_ACT_WS_PREV,
+    SHORTCUT_ACT_MON_FOCUS_NEXT,
+    SHORTCUT_ACT_MON_FOCUS_PREV,
+    SHORTCUT_ACT_MON_MOVE_NEXT,
+    SHORTCUT_ACT_MON_MOVE_PREV,
+    SHORTCUT_ACT_TOGGLE_TILING_MODE,
+    SHORTCUT_ACT_FREE_MOVE_LEFT,
+    SHORTCUT_ACT_FREE_MOVE_RIGHT,
+    SHORTCUT_ACT_FREE_MOVE_UP,
+    SHORTCUT_ACT_FREE_MOVE_DOWN,
     SHORTCUT_ACT_LOGOUT
 } ShortcutActionType;
 
@@ -42,7 +52,51 @@ typedef struct {
     int count;
 } ShortcutConfig;
 
-// Create ~/.config/muzuwm/{fullscreen_allowlist,auto_allowlist,shortcuts.conf} with defaults if missing
+typedef enum {
+    RULE_MATCH_CLASS = 0,
+    RULE_MATCH_INSTANCE,
+    RULE_MATCH_TITLE
+} RuleMatchType;
+
+typedef struct {
+    RuleMatchType match_type;
+    char match_value[128];
+
+    int has_workspace;
+    int workspace;          /* 0-based internal index */
+
+    int has_mode;
+    ClientMode mode;        /* CLIENT_TILED / CLIENT_FLOATING */
+
+    int has_sticky;
+    int sticky;
+
+    int has_layer;
+    int layer;              /* 0=normal, 1=above, -1=below */
+
+    int has_border;
+    int border;             /* 0=borderless, 1=normal */
+
+    int has_fullscreen;
+    int fullscreen;
+
+    int has_center;
+    int center;
+
+    int has_focus;
+    int focus;              /* 0=do not steal focus */
+
+    int has_size;
+    int width;
+    int height;
+} WindowRule;
+
+typedef struct {
+    WindowRule rules[MAX_WINDOW_RULES];
+    int count;
+} WindowRuleList;
+
+// Create ~/.config/muzuwm/{shortcuts.conf,settings.conf,rules.conf} with defaults if missing
 void config_rules_ensure_files(void);
 
 /* Values managed by the Settings app in ~/.config/muzuwm/settings.conf. */
@@ -55,6 +109,7 @@ int config_is_desktop_menu_enabled(void);
 int config_get_border_width(void);
 int config_get_min_window_width(void);
 int config_get_min_window_height(void);
+ClientMode config_get_new_window_behavior(void);
 int config_parse_hex_color(const char *hex, unsigned short *r16, unsigned short *g16, unsigned short *b16);
 void config_get_focus_border_color(char *out, size_t out_len);
 void config_get_unfocus_border_color(char *out, size_t out_len);
@@ -62,25 +117,19 @@ void config_get_keyboard_layouts(char *out, size_t out_len);
 int config_normalize_layout_switch_option(const char *raw, char *out, size_t out_len);
 void config_get_layout_switch_option(char *out, size_t out_len);
 
-// Returns 1 if any non-empty entry in `path` equals (case-insensitive) res_name, res_class or title
-int config_is_in_fullscreen_allowlist_file(const char *path, const char *res_name, const char *res_class, const char *title);
-
-// Same as above using ~/.config/muzuwm/fullscreen_allowlist and the window's WM_CLASS
-int config_client_in_fullscreen_allowlist(Display *dpy, Window win, const char *title);
-
-// Load startup commands (one per line, '#' comments and blank lines skipped); returns count
-int config_load_auto_allowlist_file(const char *path, char out_cmds[][256], int max_cmds);
-
 // Launch a shell command asynchronously in a detached session
 void config_spawn_command(const char *cmd);
-
-// Launch every command in ~/.config/muzuwm/auto_allowlist
-void config_run_autostart(void);
 
 void shortcuts_init_defaults(ShortcutConfig *sc);
 void shortcuts_load_file(ShortcutConfig *sc, const char *path);
 void shortcuts_load(ShortcutConfig *sc);
 void shortcuts_grab_keys(Display *dpy, Window root, const ShortcutConfig *sc);
 const ShortcutBinding *shortcuts_match_event(const ShortcutConfig *sc, unsigned int state, KeySym sym);
+
+void config_rules_load_window_rules_file(WindowRuleList *out, const char *path);
+void config_rules_load_window_rules(WindowRuleList *out);
+int config_rules_match_client(const WindowRuleList *list, const char *res_class,
+                              const char *res_name, const char *title,
+                              WindowRule *out_merged);
 
 #endif /* MUZU_CONFIG_RULES_H */
