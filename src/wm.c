@@ -9,7 +9,7 @@
 #include "wm.h"
 
 void client_add(Client **head, Window win, ClientMode mode) {
-    Client *c = malloc(sizeof(Client));
+    Client *c = calloc(1, sizeof(Client));
     if (!c) return;
     c->win = win;
     c->frame = None;
@@ -44,6 +44,12 @@ void client_add(Client **head, Window win, ClientMode mode) {
     c->can_fullscreen = 1;
     c->workspace = 0;
     c->ws_hidden = 0;
+    c->is_above = 0;
+    c->is_below = 0;
+    c->is_sticky = 0;
+    c->demands_attention = 0;
+    c->skip_taskbar = 0;
+    c->skip_pager = 0;
     c->transient_for = None;
 
     int used_slots[16] = {0};

@@ -800,6 +800,197 @@ echo "PASS: Duplicate WM failed fast (rc=$WM2_RC)"
 # 4. Run real X11 client scenarios
 "$TMP_DIR/x11_driver"
 
+# 4a. Verify FLDE EWMH gaps (_NET_CLIENT_LIST_STACKING, ABOVE/BELOW, STICKY, DEMANDS_ATTENTION/Urgency, SKIP_*)
+cat > "$TMP_DIR/ewmh_flde_check.c" << 'EOF'
+#define _DEFAULT_SOURCE
+#include <assert.h>
+#include <stdio.h>
+#include <string.h>
+#include <unistd.h>
+#include <X11/Xlib.h>
+#include <X11/Xatom.h>
+#include <X11/Xutil.h>
+
+static int prop_has_atom(Display *dpy, Window w, Atom prop, Atom target) {
+    Atom type;
+    int fmt;
+    unsigned long n, after;
+    unsigned char *data = NULL;
+    int found = 0;
+    if (XGetWindowProperty(dpy, w, prop, 0, 64, False, XA_ATOM, &type, &fmt, &n, &after, &data) == Success && data) {
+        if (type == XA_ATOM && fmt == 32) {
+            Atom *atoms = (Atom *)data;
+            for (unsigned long i = 0; i < n; i++) {
+                if (atoms[i] == target) { found = 1; break; }
+            }
+        }
+        XFree(data);
+    }
+    return found;
+}
+
+static int get_card(Display *dpy, Window w, Atom prop, unsigned long *out) {
+    Atom type;
+    int fmt;
+    unsigned long n, after;
+    unsigned char *data = NULL;
+    if (XGetWindowProperty(dpy, w, prop, 0, 1, False, XA_CARDINAL, &type, &fmt, &n, &after, &data) == Success && data) {
+        int ok = (type == XA_CARDINAL && fmt == 32 && n >= 1);
+        if (ok) *out = ((unsigned long *)data)[0];
+        XFree(data);
+        return ok;
+    }
+    return 0;
+}
+
+static int stacking_index(Display *dpy, Window root, Atom a_stack, Window target) {
+    Atom type;
+    int fmt;
+    unsigned long n, after;
+    unsigned char *data = NULL;
+    int idx = -1;
+    if (XGetWindowProperty(dpy, root, a_stack, 0, 64, False, XA_WINDOW, &type, &fmt, &n, &after, &data) == Success && data) {
+        if (type == XA_WINDOW && fmt == 32) {
+            Window *wins = (Window *)data;
+            for (unsigned long i = 0; i < n; i++) {
+                if (wins[i] == target) { idx = (int)i; break; }
+            }
+        }
+        XFree(data);
+    }
+    return idx;
+}
+
+static void send_cm(Display *dpy, Window root, Window w, Atom type, long l0, long l1, long l2) {
+    XEvent ev;
+    memset(&ev, 0, sizeof(ev));
+    ev.xclient.type = ClientMessage;
+    ev.xclient.window = w;
+    ev.xclient.message_type = type;
+    ev.xclient.format = 32;
+    ev.xclient.data.l[0] = l0;
+    ev.xclient.data.l[1] = l1;
+    ev.xclient.data.l[2] = l2;
+    XSendEvent(dpy, root, False, SubstructureRedirectMask | SubstructureNotifyMask, &ev);
+    XSync(dpy, False);
+}
+
+static void wait_sync(Display *dpy) {
+    XSync(dpy, False);
+    usleep(60000);
+    XSync(dpy, False);
+}
+
+int main(void) {
+    Display *dpy = XOpenDisplay(NULL);
+    assert(dpy != NULL);
+    Window root = DefaultRootWindow(dpy);
+
+    Atom a_supported = XInternAtom(dpy, "_NET_SUPPORTED", False);
+    Atom a_stack = XInternAtom(dpy, "_NET_CLIENT_LIST_STACKING", False);
+    Atom a_state = XInternAtom(dpy, "_NET_WM_STATE", False);
+    Atom a_above = XInternAtom(dpy, "_NET_WM_STATE_ABOVE", False);
+    Atom a_below = XInternAtom(dpy, "_NET_WM_STATE_BELOW", False);
+    Atom a_sticky = XInternAtom(dpy, "_NET_WM_STATE_STICKY", False);
+    Atom a_attn = XInternAtom(dpy, "_NET_WM_STATE_DEMANDS_ATTENTION", False);
+    Atom a_skip_tb = XInternAtom(dpy, "_NET_WM_STATE_SKIP_TASKBAR", False);
+    Atom a_skip_pg = XInternAtom(dpy, "_NET_WM_STATE_SKIP_PAGER", False);
+    Atom a_active = XInternAtom(dpy, "_NET_ACTIVE_WINDOW", False);
+    Atom a_desktop = XInternAtom(dpy, "_NET_WM_DESKTOP", False);
+    Atom a_cur_desk = XInternAtom(dpy, "_NET_CURRENT_DESKTOP", False);
+
+    /* 1. All 7 new atoms must be advertised in _NET_SUPPORTED */
+    assert(prop_has_atom(dpy, root, a_supported, a_stack));
+    assert(prop_has_atom(dpy, root, a_supported, a_above));
+    assert(prop_has_atom(dpy, root, a_supported, a_below));
+    assert(prop_has_atom(dpy, root, a_supported, a_sticky));
+    assert(prop_has_atom(dpy, root, a_supported, a_attn));
+    assert(prop_has_atom(dpy, root, a_supported, a_skip_tb));
+    assert(prop_has_atom(dpy, root, a_supported, a_skip_pg));
+
+    Window w_a = XCreateSimpleWindow(dpy, root, 40, 40, 220, 160, 0, 0, 0);
+    Window w_b = XCreateSimpleWindow(dpy, root, 80, 80, 220, 160, 0, 0, 0);
+    XMapWindow(dpy, w_a);
+    wait_sync(dpy);
+    XMapWindow(dpy, w_b);
+    wait_sync(dpy);
+
+    /* 2. Stacking list reflects z-order (w_b raised above w_a) */
+    assert(stacking_index(dpy, root, a_stack, w_a) >= 0);
+    assert(stacking_index(dpy, root, a_stack, w_b) > stacking_index(dpy, root, a_stack, w_a));
+
+    /* 3. ABOVE keeps w_a above w_b even after activating w_b */
+    send_cm(dpy, root, w_a, a_state, 1, (long)a_above, 0);
+    wait_sync(dpy);
+    assert(prop_has_atom(dpy, w_a, a_state, a_above));
+    send_cm(dpy, root, w_b, a_active, 2, 0, 0);
+    wait_sync(dpy);
+    assert(stacking_index(dpy, root, a_stack, w_a) > stacking_index(dpy, root, a_stack, w_b));
+
+    /* 4. BELOW clears ABOVE and drops w_a beneath w_b */
+    send_cm(dpy, root, w_a, a_state, 1, (long)a_below, 0);
+    wait_sync(dpy);
+    assert(prop_has_atom(dpy, w_a, a_state, a_below));
+    assert(!prop_has_atom(dpy, w_a, a_state, a_above));
+    assert(stacking_index(dpy, root, a_stack, w_a) < stacking_index(dpy, root, a_stack, w_b));
+
+    /* 5. SKIP_TASKBAR & SKIP_PAGER persist across focus changes */
+    send_cm(dpy, root, w_a, a_state, 1, (long)a_skip_tb, (long)a_skip_pg);
+    wait_sync(dpy);
+    send_cm(dpy, root, w_a, a_active, 2, 0, 0);
+    wait_sync(dpy);
+    send_cm(dpy, root, w_b, a_active, 2, 0, 0);
+    wait_sync(dpy);
+    assert(prop_has_atom(dpy, w_a, a_state, a_skip_tb));
+    assert(prop_has_atom(dpy, w_a, a_state, a_skip_pg));
+    assert(prop_has_atom(dpy, w_a, a_state, a_below));
+
+    /* 6. STICKY sets _NET_WM_DESKTOP = 0xFFFFFFFF and stays mapped across workspace switch */
+    send_cm(dpy, root, w_a, a_state, 1, (long)a_sticky, 0);
+    wait_sync(dpy);
+    unsigned long desk = 0;
+    assert(get_card(dpy, w_a, a_desktop, &desk) && (desk & 0xFFFFFFFFUL) == 0xFFFFFFFFUL);
+    send_cm(dpy, root, root, a_cur_desk, 1, 0, 0);
+    wait_sync(dpy);
+    XWindowAttributes wa;
+    assert(XGetWindowAttributes(dpy, w_a, &wa) != 0 && wa.map_state == IsViewable);
+    assert(XGetWindowAttributes(dpy, w_b, &wa) != 0 && wa.map_state != IsViewable);
+    send_cm(dpy, root, root, a_cur_desk, 0, 0, 0);
+    wait_sync(dpy);
+
+    /* 7. DEMANDS_ATTENTION via ClientMessage and XUrgencyHint clears on focus */
+    send_cm(dpy, root, w_b, a_active, 2, 0, 0);
+    wait_sync(dpy);
+    send_cm(dpy, root, w_a, a_state, 1, (long)a_attn, 0);
+    wait_sync(dpy);
+    assert(prop_has_atom(dpy, w_a, a_state, a_attn));
+    send_cm(dpy, root, w_a, a_active, 2, 0, 0);
+    wait_sync(dpy);
+    assert(!prop_has_atom(dpy, w_a, a_state, a_attn));
+
+    send_cm(dpy, root, w_b, a_active, 2, 0, 0);
+    wait_sync(dpy);
+    XWMHints hints;
+    memset(&hints, 0, sizeof(hints));
+    hints.flags = XUrgencyHint;
+    XSetWMHints(dpy, w_a, &hints);
+    wait_sync(dpy);
+    assert(prop_has_atom(dpy, w_a, a_state, a_attn));
+    send_cm(dpy, root, w_a, a_active, 2, 0, 0);
+    wait_sync(dpy);
+    assert(!prop_has_atom(dpy, w_a, a_state, a_attn));
+
+    XDestroyWindow(dpy, w_a);
+    XDestroyWindow(dpy, w_b);
+    wait_sync(dpy);
+    XCloseDisplay(dpy);
+    printf("PASS: FLDE EWMH gaps (stacking, above/below, sticky, skip_*, demands_attention/urgency)\n");
+    return 0;
+}
+EOF
+gcc -Wall -Wextra -pedantic -std=c11 -O1 "$TMP_DIR/ewmh_flde_check.c" -o "$TMP_DIR/ewmh_flde_check" -lX11
+"$TMP_DIR/ewmh_flde_check"
+
 # 4b. Verify SIGTERM reparents a live framed client cleanly back to root (Review Focus #5)
 cat > "$TMP_DIR/framed_survivor.c" << 'EOF'
 #define _DEFAULT_SOURCE

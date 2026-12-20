@@ -30,6 +30,7 @@ void wm_reflow_all(WmState *st);
 
 void wm_set_focused_client(WmState *st, Client *c);
 void wm_raise_client_with_transients(WmState *st, Client *target_c);
+void wm_restack_layers(WmState *st);
 void wm_update_ewmh_client_list(WmState *st);
 
 void wm_activate_client(WmState *st, Client *target_c);

@@ -42,6 +42,8 @@ int main(void) {
     Client *head = NULL;
     client_add(&head, 501, CLIENT_TILED);
     Client *c = client_find(head, 501);
+    assert(c->is_above == 0 && c->is_below == 0 && c->is_sticky == 0 &&
+           c->demands_attention == 0 && c->skip_taskbar == 0 && c->skip_pager == 0);
     c->x = 0;
     c->y = 32;
     c->width = 960;
