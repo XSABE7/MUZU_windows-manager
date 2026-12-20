@@ -1,5 +1,5 @@
 #!/bin/bash
-# this for MUZU made in 2026-11-06 by peachyx86SABE7, Fix and verify by Gemini 4 Hydorgen and  peachyX86SABE7
+# this for MUZU made in 2026-11-06 by peachyx86SABE7, Fix and verify by Gemini 4 Hydorgen, Gemini 4 Helium and peachyX86SABE7
 # MODIFINE AND PR ARE OPEN WITH APPOVE BY peachyX86SABE7 ONLY
 
 set -e
@@ -21,7 +21,7 @@ test -f config/picom.conf
 test ! -e config/rofi/config.rasi
 test ! -e config/panel/tint2rc
 ! grep -qE "tint2|rofi|plank" bin/muzu-session
-python3 -B -c "import py_compile; py_compile.compile('muzuwm_settings.py', '/tmp/muzuwm_settings_check.pyc', doraise=True); py_compile.compile('muzuwm_updater.py', '/tmp/muzuwm_updater_check.pyc', doraise=True); py_compile.compile('bin/muzu', '/tmp/muzu_cli_check.pyc', doraise=True)"
+python3 -B -c "import py_compile; py_compile.compile('Python/muzuwm_settings.py', '/tmp/muzuwm_settings_check.pyc', doraise=True); py_compile.compile('Python/muzuwm_updater.py', '/tmp/muzuwm_updater_check.pyc', doraise=True); py_compile.compile('bin/muzu', '/tmp/muzu_cli_check.pyc', doraise=True)"
 rm -f /tmp/muzuwm_settings_check.pyc /tmp/muzuwm_updater_check.pyc /tmp/muzu_cli_check.pyc
 test -f desktop/muzuwm.desktop
 

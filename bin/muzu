@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-# this for MUZU made in 2026-11-22 by peachyx86SABE7, Fix and verify by Gemini 4 Hydorgen and  peachyX86SABE7
+# this for MUZU made in 2026-11-22 by peachyx86SABE7, Fix and verify by Gemini 4 Hydorgen, Gemini 4 Helium and peachyX86SABE7
 # MODIFINE AND PR ARE OPEN WITH APPOVE BY peachyX86SABE7 ONLY
 
 """
@@ -308,7 +308,7 @@ def main():
     args = sys.argv[1:]
 
     if prog == "muzu-s":
-        _exec_helper("muzuwm-settings", "muzuwm_settings.py", args)
+        _exec_helper("muzuwm-settings", "Python/muzuwm_settings.py", args)
 
     if not args:
         cmd_help()
@@ -322,15 +322,15 @@ def main():
     elif first in ("-v", "--version"):
         cmd_version()
     elif first in ("-s", "--settings"):
-        _exec_helper("muzuwm-settings", "muzuwm_settings.py", rest)
+        _exec_helper("muzuwm-settings", "Python/muzuwm_settings.py", rest)
     elif first in ("-c", "--check"):
-        _exec_helper("muzuwm-updater", "muzuwm_updater.py", ["--check"] + rest)
+        _exec_helper("muzuwm-updater", "Python/muzuwm_updater.py", ["--check"] + rest)
     elif first in ("-u", "--update"):
         if rest and not rest[0].startswith("-"):
             channel = rest[0]
-            _exec_helper("muzuwm-updater", "muzuwm_updater.py", ["--update", channel] + rest[1:])
+            _exec_helper("muzuwm-updater", "Python/muzuwm_updater.py", ["--update", channel] + rest[1:])
         else:
-            _exec_helper("muzuwm-updater", "muzuwm_updater.py", rest)
+            _exec_helper("muzuwm-updater", "Python/muzuwm_updater.py", rest)
     elif first == "--uninstall":
         cmd_uninstall(rest)
     else:
