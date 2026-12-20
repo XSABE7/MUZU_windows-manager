@@ -44,7 +44,7 @@ DEFAULT_SETTINGS = {
     "desktop_shell": "auto",
     "enable_xdg_autostart": "0",
     "keyboard_layouts": "us,th",
-    "layout_switch_option": "super_space",
+    "layout_switch_option": "none",
     "workspace_count": "4",
     "enable_alttab": "1",
     "enable_desktop_menu": "1",
@@ -421,52 +421,38 @@ DEFAULT_GROUP_PAGE = {
 }
 
 
-FREE_MOVE_MOD_OPTIONS = [
-    ("Super+Ctrl", "Super+Ctrl (default)"),
-    ("Super+Shift", "Super+Shift"),
-    ("Ctrl+Shift", "Ctrl+Shift"),
-    ("Super+Alt", "Super+Alt"),
-    ("Alt+Shift", "Alt+Shift"),
-]
-
-FREE_MOVE_ACTIONS = (
-    ("Left", "free_move_left"),
-    ("Right", "free_move_right"),
-    ("Up", "free_move_up"),
-    ("Down", "free_move_down"),
-)
-
-
-def parse_free_move_modifier(shortcuts_text):
+def parse_shortcuts_rows(shortcuts_text):
+    """Return (header_comments, rows) where rows is a list of (shortcut, action)."""
+    comments = []
+    rows = []
     for raw in shortcuts_text.splitlines():
         line = raw.strip()
-        if not line or line.startswith("#") or "=" not in line:
+        if not line:
+            continue
+        if line.startswith("#"):
+            comments.append(raw.rstrip())
+            continue
+        if "=" not in line:
+            comments.append(raw.rstrip())
             continue
         lhs, rhs = line.split("=", 1)
-        if rhs.strip() == "free_move_left":
-            key_spec = lhs.strip()
-            if "+" in key_spec:
-                mods, _key = key_spec.rsplit("+", 1)
-                return mods.strip()
-    return "Super+Ctrl"
+        key = lhs.strip()
+        action = rhs.strip()
+        if key and action:
+            rows.append((key, action))
+    return comments, rows
 
 
-def apply_free_move_modifier(shortcuts_text, modifier):
-    mod = modifier.strip() or "Super+Ctrl"
-    target_actions = {act for _dir, act in FREE_MOVE_ACTIONS}
-    kept = []
-    for raw in shortcuts_text.splitlines():
-        stripped = raw.strip()
-        if stripped and not stripped.startswith("#") and "=" in stripped:
-            _lhs, rhs = stripped.split("=", 1)
-            if rhs.strip() in target_actions:
-                continue
-        kept.append(raw)
-    while kept and kept[-1].strip() == "":
-        kept.pop()
-    for direction, action in FREE_MOVE_ACTIONS:
-        kept.append(f"{mod}+{direction} = {action}")
-    return "\n".join(kept) + "\n"
+def serialize_shortcuts_rows(rows, comments=None):
+    lines = list(comments or [])
+    if lines:
+        lines.append("")
+    for key, action in rows:
+        k = ConfigManager._sanitize_single_line(key)
+        a = ConfigManager._sanitize_single_line(action)
+        if k and a:
+            lines.append(f"{k} = {a}")
+    return "\n".join(lines) + "\n"
 
 
 def resolve_initial_page(category_arg):
@@ -682,8 +668,8 @@ def build_and_run_gui(initial_category=None):
             self._add_entry(grid, 0, "keyboard_layouts", "Keyboard layouts:", 20)
             vbox.pack_start(grid, False, False, 0)
             kb_note = Gtk.Label(
-                label="Layout switch shortcut is configured under Window Manager → Keybindings\n"
-                      "(default: Super+Space = layout_next, or via layout_switch_option)."
+                label="Language/layout switch shortcut is managed in Window Manager → Keybindings\n"
+                      "(via shortcuts.conf action: layout_next)."
             )
             kb_note.set_halign(Gtk.Align.START)
             kb_note.set_line_wrap(True)
@@ -772,51 +758,64 @@ def build_and_run_gui(initial_category=None):
             self._refresh_wallpaper_preview(WALLPAPER_FILE)
             self.stack.add_named(frame, "wallpaper")
 
-            # 8. Keybindings (ALL shortcuts consolidated in one page — zero hardcoded keys)
+            # 8. Keybindings (100% shortcuts.conf — zero hardcoded modifier dropdowns)
             frame, vbox = self._make_page_frame("Keybindings (shortcuts.conf)")
-            grid = self._make_grid()
-            self._add_label(grid, 0, "Free-move modifier:")
-            self.free_move_combo = Gtk.ComboBoxText()
-            for opt_id, opt_label in FREE_MOVE_MOD_OPTIONS:
-                self.free_move_combo.append(opt_id, opt_label)
             cur_shortcuts = ConfigManager.read_text_file(
                 SHORTCUTS_FILE, "\n".join(DEFAULT_SHORTCUT_LINES) + "\n"
             )
-            cur_mod = parse_free_move_modifier(cur_shortcuts)
-            if not self.free_move_combo.set_active_id(cur_mod):
-                self.free_move_combo.append(cur_mod, cur_mod)
-                self.free_move_combo.set_active_id(cur_mod)
-            self.free_move_combo.connect("changed", self._on_free_move_mod_changed)
-            grid.attach(self.free_move_combo, 1, 0, 1, 1)
+            self.shortcut_comments, initial_rows = parse_shortcuts_rows(cur_shortcuts)
 
-            self._add_combo(grid, 1, "layout_switch_option", "XKB layout switch:", [
-                ("super_space", "Super+Space"),
-                ("alt_shift", "Alt+Shift"),
-                ("ctrl_shift", "Ctrl+Shift"),
-                ("caps_toggle", "Caps Lock"),
-                ("none", "None (use shortcuts.conf)"),
-            ])
-            vbox.pack_start(grid, False, False, 0)
+            nb = Gtk.Notebook()
+            self.shortcuts_nb = nb
 
-            lbl = Gtk.Label(
-                label="Every WM shortcut is editable here (MODS+KEY = ACTION):\n"
-                      "• Window: close_window, maximize, minimize, fullscreen, float, tile_left/right, slot_1..slot_10\n"
-                      "• Switcher & Layout: alttab_next, alttab_same_app, layout_next (language switch)\n"
-                      "• Tiling & Monitors: toggle_tiling_mode, free_move_*, tiling_snap_left/right, monitor_focus_*/move_*\n"
-                      "• Apps & Clipboard: exec <cmd> (e.g. Super+v = exec copyq toggle)"
-            )
-            lbl.set_halign(Gtk.Align.START)
-            lbl.set_line_wrap(True)
-            vbox.pack_start(lbl, False, False, 0)
-            scroll = Gtk.ScrolledWindow()
-            scroll.set_shadow_type(Gtk.ShadowType.IN)
+            # Tab 1: Editable table for EVERY shortcut in shortcuts.conf
+            tbl_box = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=6)
+            tbl_box.set_border_width(6)
+            self.sc_store = Gtk.ListStore(str, str)
+            for key_str, act_str in initial_rows:
+                self.sc_store.append([key_str, act_str])
+
+            self.sc_tree = Gtk.TreeView(model=self.sc_store)
+            self.sc_tree.set_enable_search(True)
+            self.sc_tree.set_search_column(1)
+            self.sc_tree.append_column(Gtk.TreeViewColumn("Shortcut", Gtk.CellRendererText(), text=0))
+            self.sc_tree.append_column(Gtk.TreeViewColumn("Action", Gtk.CellRendererText(), text=1))
+            self.sc_tree.connect("row-activated", self._on_sc_row_activated)
+            tbl_scroll = Gtk.ScrolledWindow()
+            tbl_scroll.set_shadow_type(Gtk.ShadowType.IN)
+            tbl_scroll.add(self.sc_tree)
+            tbl_box.pack_start(tbl_scroll, True, True, 0)
+
+            sc_btns = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL, spacing=6)
+            add_btn = Gtk.Button(label="Add...")
+            add_btn.connect("clicked", self._on_sc_add)
+            edit_btn = Gtk.Button(label="Edit...")
+            edit_btn.connect("clicked", self._on_sc_edit)
+            del_btn = Gtk.Button(label="Remove")
+            del_btn.connect("clicked", self._on_sc_remove)
+            sc_btns.pack_start(add_btn, False, False, 0)
+            sc_btns.pack_start(edit_btn, False, False, 0)
+            sc_btns.pack_start(del_btn, False, False, 0)
+            tbl_box.pack_start(sc_btns, False, False, 0)
+            nb.append_page(tbl_box, Gtk.Label(label="Shortcuts"))
+
+            # Tab 2: Direct raw shortcuts.conf editor
+            raw_box = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=6)
+            raw_box.set_border_width(6)
+            raw_scroll = Gtk.ScrolledWindow()
+            raw_scroll.set_shadow_type(Gtk.ShadowType.IN)
             self.shortcuts_view = Gtk.TextView()
             self.shortcuts_view.set_monospace(True)
             self.shortcuts_buf = self.shortcuts_view.get_buffer()
             self.shortcuts_buf.set_text(cur_shortcuts)
-            self.shortcuts_buf.connect("changed", self._mark_dirty)
-            scroll.add(self.shortcuts_view)
-            vbox.pack_start(scroll, True, True, 0)
+            self.shortcuts_buf.connect("changed", self._on_raw_shortcuts_changed)
+            raw_scroll.add(self.shortcuts_view)
+            raw_box.pack_start(raw_scroll, True, True, 0)
+            nb.append_page(raw_box, Gtk.Label(label="Raw shortcuts.conf"))
+
+            self._syncing_shortcuts = False
+            nb.connect("switch-page", self._on_sc_tab_switched)
+            vbox.pack_start(nb, True, True, 0)
             self.stack.add_named(frame, "shortcuts")
 
             # 10. Backup & Restore
@@ -920,22 +919,122 @@ def build_and_run_gui(initial_category=None):
                     widget.set_active(val == "1")
             self.rules_buf.set_text(ConfigManager.read_text_file(RULES_FILE, DEFAULT_RULES_TEMPLATE))
             sc_text = ConfigManager.read_text_file(SHORTCUTS_FILE, "\n".join(DEFAULT_SHORTCUT_LINES) + "\n")
-            self.shortcuts_buf.set_text(sc_text)
-            cur_mod = parse_free_move_modifier(sc_text)
-            if not self.free_move_combo.set_active_id(cur_mod):
-                self.free_move_combo.set_active(0)
+            self._load_shortcuts_into_ui(sc_text)
             self._refresh_wallpaper_preview(WALLPAPER_FILE)
             self.pending_wallpaper_src = None
             self.pending_wallpaper_clear = False
             self._set_dirty(False)
 
-        def _on_free_move_mod_changed(self, combo):
-            mod = combo.get_active_id()
-            if not mod or not hasattr(self, "shortcuts_buf"):
+        def _load_shortcuts_into_ui(self, text):
+            self._syncing_shortcuts = True
+            try:
+                self.shortcut_comments, rows = parse_shortcuts_rows(text)
+                self.sc_store.clear()
+                for key_str, act_str in rows:
+                    self.sc_store.append([key_str, act_str])
+                self.shortcuts_buf.set_text(text)
+            finally:
+                self._syncing_shortcuts = False
+
+        def _sync_table_to_raw(self):
+            rows = [(row[0], row[1]) for row in self.sc_store]
+            text = serialize_shortcuts_rows(rows, self.shortcut_comments)
+            self._syncing_shortcuts = True
+            try:
+                self.shortcuts_buf.set_text(text)
+            finally:
+                self._syncing_shortcuts = False
+
+        def _on_raw_shortcuts_changed(self, _buf):
+            if self._syncing_shortcuts:
                 return
-            sc_start, sc_end = self.shortcuts_buf.get_bounds()
-            updated = apply_free_move_modifier(self.shortcuts_buf.get_text(sc_start, sc_end, True), mod)
-            self.shortcuts_buf.set_text(updated)
+            self._set_dirty(True)
+
+        def _on_sc_tab_switched(self, _nb, _page, page_num):
+            if page_num == 0:
+                sc_start, sc_end = self.shortcuts_buf.get_bounds()
+                raw_text = self.shortcuts_buf.get_text(sc_start, sc_end, True)
+                self.shortcut_comments, rows = parse_shortcuts_rows(raw_text)
+                self._syncing_shortcuts = True
+                try:
+                    self.sc_store.clear()
+                    for key_str, act_str in rows:
+                        self.sc_store.append([key_str, act_str])
+                finally:
+                    self._syncing_shortcuts = False
+            else:
+                self._sync_table_to_raw()
+
+        def _prompt_shortcut_dialog(self, title, key_val="", act_val=""):
+            dlg = Gtk.Dialog(title=title, transient_for=self, flags=0)
+            dlg.add_buttons(
+                Gtk.STOCK_CANCEL, Gtk.ResponseType.CANCEL,
+                Gtk.STOCK_OK, Gtk.ResponseType.OK,
+            )
+            dlg.set_default_size(420, -1)
+            area = dlg.get_content_area()
+            area.set_border_width(12)
+            area.set_spacing(8)
+            grid = self._make_grid()
+            self._add_label(grid, 0, "Shortcut:")
+            key_entry = Gtk.Entry()
+            key_entry.set_text(key_val)
+            key_entry.set_width_chars(28)
+            key_entry.set_placeholder_text("e.g. Super+Space, Super+Ctrl+Left, Super+v")
+            grid.attach(key_entry, 1, 0, 1, 1)
+            self._add_label(grid, 1, "Action:")
+            act_entry = Gtk.Entry()
+            act_entry.set_text(act_val)
+            act_entry.set_width_chars(28)
+            act_entry.set_placeholder_text("e.g. layout_next, free_move_left, exec copyq toggle")
+            grid.attach(act_entry, 1, 1, 1, 1)
+            area.add(grid)
+            hint = Gtk.Label(
+                label="Examples: layout_next, toggle_tiling_mode, free_move_left/right/up/down,\n"
+                      "tiling_snap_left/right, alttab_next, alttab_same_app, slot_1..slot_10,\n"
+                      "tile_left/right, maximize, minimize, close_window, monitor_focus_*/move_*,\n"
+                      "workspace_*, move_workspace_*, exec <command> (apps / clipboard)"
+            )
+            hint.set_halign(Gtk.Align.START)
+            hint.set_line_wrap(True)
+            area.add(hint)
+            dlg.show_all()
+            result = None
+            if dlg.run() == Gtk.ResponseType.OK:
+                k = key_entry.get_text().strip()
+                a = act_entry.get_text().strip()
+                if k and a:
+                    result = (k, a)
+            dlg.destroy()
+            return result
+
+        def _on_sc_add(self, _btn):
+            res = self._prompt_shortcut_dialog("Add Shortcut")
+            if res:
+                self.sc_store.append([res[0], res[1]])
+                self._sync_table_to_raw()
+                self._set_dirty(True)
+
+        def _on_sc_edit(self, _btn):
+            model, it = self.sc_tree.get_selection().get_selected()
+            if not it:
+                return
+            res = self._prompt_shortcut_dialog("Edit Shortcut", model.get_value(it, 0), model.get_value(it, 1))
+            if res:
+                model.set_value(it, 0, res[0])
+                model.set_value(it, 1, res[1])
+                self._sync_table_to_raw()
+                self._set_dirty(True)
+
+        def _on_sc_row_activated(self, _tree, _path, _col):
+            self._on_sc_edit(None)
+
+        def _on_sc_remove(self, _btn):
+            model, it = self.sc_tree.get_selection().get_selected()
+            if not it:
+                return
+            model.remove(it)
+            self._sync_table_to_raw()
             self._set_dirty(True)
 
         def _select_page(self, page_id):

@@ -18,6 +18,9 @@ class TestMuzuwmSettings(unittest.TestCase):
             src = fh.read()
         self.assertNotIn("auto_allowlist", src)
         self.assertNotIn("mzshell", src)
+        self.assertNotIn("FREE_MOVE_MOD_OPTIONS", src)
+        self.assertNotIn("free_move_combo", src)
+        self.assertNotIn('self._add_combo(grid, 1, "layout_switch_option"', src)
 
     def test_category_aliases(self):
         self.assertEqual(mod.resolve_initial_page(None), "wm_behavior")
@@ -32,16 +35,22 @@ class TestMuzuwmSettings(unittest.TestCase):
         self.assertNotIn("shortcuts_group", node_ids)
         self.assertNotIn("backup_group", node_ids)
 
-    def test_free_move_modifier_helpers(self):
-        sample = "\n".join(mod.DEFAULT_SHORTCUT_LINES) + "\n"
-        self.assertEqual(mod.parse_free_move_modifier(sample), "Super+Ctrl")
-        updated = mod.apply_free_move_modifier(sample, "Super+Shift")
-        self.assertEqual(mod.parse_free_move_modifier(updated), "Super+Shift")
-        self.assertIn("Super+Shift+Left = free_move_left", updated)
-        self.assertIn("Super+Shift+Right = free_move_right", updated)
-        self.assertIn("Super+Shift+Up = free_move_up", updated)
-        self.assertIn("Super+Shift+Down = free_move_down", updated)
-        self.assertNotIn("Super+Ctrl+Left = free_move_left", updated)
+    def test_shortcuts_table_roundtrip(self):
+        sample = "# header comment\n# Super+v = exec copyq toggle\nSuper+Space = layout_next\nSuper+Ctrl+Left = free_move_left\n"
+        comments, rows = mod.parse_shortcuts_rows(sample)
+        self.assertEqual(comments, ["# header comment", "# Super+v = exec copyq toggle"])
+        self.assertEqual(rows, [
+            ("Super+Space", "layout_next"),
+            ("Super+Ctrl+Left", "free_move_left"),
+        ])
+        rows[0] = ("Alt+Shift+space", "layout_next")
+        rows.append(("Super+v", "exec copyq toggle"))
+        out = mod.serialize_shortcuts_rows(rows, comments)
+        self.assertIn("# header comment", out)
+        self.assertIn("Alt+Shift+space = layout_next", out)
+        self.assertIn("Super+Ctrl+Left = free_move_left", out)
+        self.assertIn("Super+v = exec copyq toggle", out)
+        self.assertNotIn("Super+Space = layout_next", out)
 
     def test_settings_roundtrip_and_validation(self):
         with tempfile.TemporaryDirectory() as tmp:
