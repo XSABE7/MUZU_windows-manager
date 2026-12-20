@@ -35,6 +35,12 @@ for _cfg in "/etc/muzuwm/muzuwm.conf" "${HOME}/.config/muzuwm/muzuwm.conf" "${HO
     fi
 done
 
+if [ -n "${MUZU_ENABLE_COMPOSITOR:-}" ]; then
+    case "$MUZU_ENABLE_COMPOSITOR" in
+        0|1) ENABLE_COMP="$MUZU_ENABLE_COMPOSITOR" ;;
+    esac
+fi
+
 if [ "$ENABLE_COMP" = "1" ] && command -v picom >/dev/null 2>&1; then
     _uid=$(id -u)
     _running=0
@@ -51,7 +57,11 @@ if [ "$ENABLE_COMP" = "1" ] && command -v picom >/dev/null 2>&1; then
             PICOM_CONF="/etc/muzuwm/picom.conf"
         fi
         if [ -n "$PICOM_CONF" ]; then
-            picom --config "$PICOM_CONF" >/dev/null 2>&1 &
+            if [ -n "${MUZU_PICOM_LOG:-}" ]; then
+                picom --config "$PICOM_CONF" >"$MUZU_PICOM_LOG" 2>&1 &
+            else
+                picom --config "$PICOM_CONF" >/dev/null 2>&1 &
+            fi
         fi
     fi
 fi

@@ -98,6 +98,11 @@ test "$(wc -l < "$STUB_DIR/picom.log")" -eq 1
 STUB_PGREP_MATCH=1 HOME="$STUB_DIR/home" PATH="$STUB_DIR/bin:/usr/bin:/bin" /bin/sh bin/muzu-session
 sleep 0.1
 test ! -s "$STUB_DIR/picom.log"
+# (e) MUZU_ENABLE_COMPOSITOR=0 env override suppresses launch even when settings.conf enables it
+: > "$STUB_DIR/picom.log"
+MUZU_ENABLE_COMPOSITOR=0 HOME="$STUB_DIR/home" PATH="$STUB_DIR/bin:/usr/bin:/bin" /bin/sh bin/muzu-session
+sleep 0.1
+test ! -s "$STUB_DIR/picom.log"
 rm -rf "$STUB_DIR"
 trap - EXIT
 

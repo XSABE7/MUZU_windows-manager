@@ -5,28 +5,40 @@
 set -e
 
 # Support resolution argument: default to 1280x700 (fits cleanly inside 1366x768 host screens), allow 800x600, 1366x768, 1920x1080, etc.
-RES="${1:-1280x700}"
-if [ "$RES" = "800" ]; then
-    RES="800x600"
-elif [ "$RES" = "1366" ]; then
-    RES="1366x768"
-elif [ "$RES" = "1080" ] || [ "$RES" = "1920" ]; then
-    RES="1920x1080"
-fi
+# Optional flags: --no-picom (disable compositor inside Xephyr), --no-glamor (disable Xephyr glamor acceleration)
+RES="1280x700"
+USE_GLAMOR="${MUZU_XEPHYR_GLAMOR:-1}"
+for _arg in "$@"; do
+    case "$_arg" in
+        --no-picom) export MUZU_ENABLE_COMPOSITOR=0 ;;
+        --no-glamor) USE_GLAMOR=0 ;;
+        800) RES="800x600" ;;
+        1366) RES="1366x768" ;;
+        1080|1920) RES="1920x1080" ;;
+        *x*) RES="$_arg" ;;
+    esac
+done
 
 # Build the window manager
 make muzuwm
 
+XEPHYR_ARGS="-br -noreset -screen $RES"
+if [ "$USE_GLAMOR" = "1" ] && Xephyr -help 2>&1 | grep -q -- "-glamor"; then
+    XEPHYR_ARGS="$XEPHYR_ARGS -glamor"
+fi
+
+PICOM_LOG="/tmp/muzu-xephyr-picom.log"
 echo "========================================================"
-echo " Starting nested X11 server (Xephyr $RES) on DISPLAY=:2..."
-echo " Usage: ./run-xephyr.sh [resolution] (e.g. ./run-xephyr.sh 800x600)"
+echo " Starting nested X11 server (Xephyr $XEPHYR_ARGS) on DISPLAY=:2..."
+echo " Usage: ./run-xephyr.sh [resolution] [--no-picom] [--no-glamor]"
 echo "========================================================"
-Xephyr -br -noreset -screen "$RES" :2 &
+# shellcheck disable=SC2086
+Xephyr $XEPHYR_ARGS :2 &
 XEPHYR_PID=$!
 sleep 1
 
-echo "Starting MUZUwm Session on DISPLAY=:2..."
-DISPLAY=:2 PATH="$PWD/bin:$PWD:$PATH" bin/muzu-session &
+echo "Starting MUZUwm Session on DISPLAY=:2 (picom log: $PICOM_LOG)..."
+DISPLAY=:2 PATH="$PWD/bin:$PWD:$PATH" MUZU_PICOM_LOG="$PICOM_LOG" setsid bin/muzu-session &
 WM_PID=$!
 sleep 0.5
 
@@ -44,8 +56,10 @@ echo "Press Ctrl+C to close test environment."
 
 cleanup() {
     echo "Stopping test environment..."
-    kill -9 $WM_PID 2>/dev/null || true
-    kill -9 $XEPHYR_PID 2>/dev/null || true
+    kill -- "-$WM_PID" 2>/dev/null || kill "$WM_PID" 2>/dev/null || true
+    kill "$XEPHYR_PID" 2>/dev/null || true
+    wait "$WM_PID" 2>/dev/null || true
+    wait "$XEPHYR_PID" 2>/dev/null || true
 }
 trap cleanup EXIT INT TERM
 
