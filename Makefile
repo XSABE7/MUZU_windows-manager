@@ -82,6 +82,7 @@ install: muzuwm
 	install -m 644 desktop/muzuwm.desktop "$(DESTDIR)$(XSESSIONSDIR)/muzuwm.desktop"
 	install -d "$(DESTDIR)/etc/muzuwm"
 	install -m 644 config/muzuwm.conf "$(DESTDIR)/etc/muzuwm/muzuwm.conf"
+	install -m 644 config/picom.conf "$(DESTDIR)/etc/muzuwm/picom.conf"
 
 uninstall:
 	rm -f -- "$(DESTDIR)$(BINDIR)/muzuwm"

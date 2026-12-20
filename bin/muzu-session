@@ -22,10 +22,38 @@ elif command -v xsetroot >/dev/null 2>&1; then
     xsetroot -solid "#1e1e2e"
 fi
 
-# 3. Desktop Shell (MZshell - optional / future)
+# 3. Optional GPU Compositor (picom v12.5+ / v13)
+ENABLE_COMP=1
+for _cfg in "${HOME}/.config/muzuwm/muzuwm.conf" "${HOME}/.config/muzuwm/settings.conf"; do
+    if [ -r "$_cfg" ]; then
+        _val=$(grep -E '^[[:space:]]*enable_compositor[[:space:]]*=' "$_cfg" 2>/dev/null | tail -n 1 | sed 's/^[^=]*=[[:space:]]*//' | tr -d '[:space:]')
+        if [ "$_val" = "0" ]; then
+            ENABLE_COMP=0
+        elif [ "$_val" = "1" ]; then
+            ENABLE_COMP=1
+        fi
+    fi
+done
+
+if [ "$ENABLE_COMP" = "1" ] && command -v picom >/dev/null 2>&1; then
+    _uid=$(id -u)
+    if ! pgrep -u "$_uid" -x picom >/dev/null 2>&1 && ! pgrep -u "$_uid" -x picom.bin >/dev/null 2>&1; then
+        PICOM_CONF=""
+        if [ -r "${HOME}/.config/muzuwm/picom.conf" ]; then
+            PICOM_CONF="${HOME}/.config/muzuwm/picom.conf"
+        elif [ -r "/etc/muzuwm/picom.conf" ]; then
+            PICOM_CONF="/etc/muzuwm/picom.conf"
+        fi
+        if [ -n "$PICOM_CONF" ]; then
+            picom --config "$PICOM_CONF" >/dev/null 2>&1 &
+        fi
+    fi
+fi
+
+# 4. Desktop Shell (MZshell - optional / future)
 if command -v mzshell >/dev/null 2>&1; then
     mzshell &
 fi
 
-# 4. Launch Core Window Manager
+# 5. Launch Core Window Manager
 exec muzuwm
