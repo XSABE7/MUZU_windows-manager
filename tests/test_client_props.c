@@ -232,13 +232,24 @@ int main(void) {
     assert(set_input == 1 && send_tf == 0);
     assert(client_send_take_focus(NULL, None, CurrentTime) == 0);
 
-    // Test 12: ICCCM WM_NORMAL_HINTS + monitor workarea size limits
+    // Test 12: ICCCM WM_NORMAL_HINTS + monitor workarea size limits (hard min 100x100)
     SizeLimits lim;
-    // No hints -> default min 100x60, max clamped to workarea
+    // No hints -> hard min 100x100, max clamped to workarea
     client_resolve_size_limits(0, 0, 0, 0, 0, 0, 0, 0, 0, 1366, 740, 0, &lim);
-    assert(lim.min_w == 100 && lim.min_h == 60);
+    assert(lim.min_w == 100 && lim.min_h == 100);
     assert(lim.max_w == 1366 && lim.max_h == 740);
     assert(lim.inc_w == 1 && lim.inc_h == 1);
+
+    // Tiny app PMinSize (e.g. WezTerm 1x1) -> still clamped up to 100x100 (+ titlebar_h)
+    client_resolve_size_limits(PMinSize, 1, 1, 0, 0, 0, 0, 0, 0, 1366, 740, 0, &lim);
+    assert(lim.min_w == 100 && lim.min_h == 100);
+    client_resolve_size_limits(PMinSize, 1, 1, 0, 0, 0, 0, 0, 0, 1366, 740, 28, &lim);
+    assert(lim.min_w == 100 && lim.min_h == 128);
+
+    // Tiny app PMaxSize (50x50) -> floor 100x100 still applies
+    client_resolve_size_limits(PMinSize | PMaxSize, 20, 20, 50, 50, 0, 0, 0, 0, 1366, 740, 0, &lim);
+    assert(lim.min_w == 100 && lim.max_w == 100);
+    assert(lim.min_h == 100 && lim.max_h == 100);
 
     // App PMinSize + PMaxSize smaller than screen + SSD titlebar height
     client_resolve_size_limits(PMinSize | PMaxSize, 400, 300, 800, 500, 0, 0, 0, 0, 1366, 740, 28, &lim);
@@ -255,15 +266,15 @@ int main(void) {
     assert(lim.min_w == 1280 && lim.max_w == 1280);
     assert(lim.min_h == 720 && lim.max_h == 720);
 
-    // Terminal PBaseSize + PResizeInc (with PMinSize omitted -> falls back to PBaseSize)
+    // Terminal PBaseSize + PResizeInc (with PMinSize omitted -> floor 100x100 + titlebar_h)
     client_resolve_size_limits(PBaseSize | PResizeInc, 0, 0, 0, 0, 20, 16, 10, 20, 1280, 720, 28, &lim);
     assert(lim.base_w == 20 && lim.base_h == 44);
-    assert(lim.min_w == 20 && lim.min_h == 44);
+    assert(lim.min_w == 100 && lim.min_h == 128);
     assert(lim.inc_w == 10 && lim.inc_h == 20);
 
     // NULL display safe fallback
     client_get_size_limits(NULL, None, 1024, 600, 0, &lim);
-    assert(lim.min_w == 100 && lim.min_h == 60 && lim.max_w == 1024 && lim.max_h == 600);
+    assert(lim.min_w == 100 && lim.min_h == 100 && lim.max_w == 1024 && lim.max_h == 600);
 
     printf("test_client_props passed!\n");
     return 0;

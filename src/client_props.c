@@ -145,6 +145,8 @@ void client_resolve_initial_geometry(int screen_w, int screen_h,
 
     if (w > screen_w - 20) w = screen_w - 20;
     if (avail_h > 50 && h > avail_h) h = avail_h;
+    if (w < 100 && screen_w >= 100) w = 100;
+    if (h < 100 && avail_h >= 100) h = 100;
     if (w < 10) w = 10;
     if (h < 10) h = 10;
 
@@ -444,15 +446,19 @@ void client_resolve_size_limits(long flags, int hint_min_w, int hint_min_h,
     int min_w = ((flags & PMinSize) && hint_min_w > 0) ? hint_min_w
               : (base_w > 0 ? base_w : 100);
     int min_h = ((flags & PMinSize) && hint_min_h > 0) ? hint_min_h
-              : (base_h > 0 ? base_h : 60);
+              : (base_h > 0 ? base_h : 100);
+    if (min_w < 100) min_w = 100;
+    if (min_h < 100) min_h = 100;
 
     int max_w = ((flags & PMaxSize) && hint_max_w > 0) ? hint_max_w : max_client_w;
     int max_h = ((flags & PMaxSize) && hint_max_h > 0) ? hint_max_h : max_client_h;
 
     if (max_w > max_client_w) max_w = max_client_w;
     if (max_h > max_client_h) max_h = max_client_h;
-    if (min_w > max_w) min_w = max_w;
-    if (min_h > max_h) min_h = max_h;
+    if (min_w > max_client_w) min_w = max_client_w;
+    if (min_h > max_client_h) min_h = max_client_h;
+    if (max_w < min_w) max_w = min_w;
+    if (max_h < min_h) max_h = min_h;
 
     int inc_w = ((flags & PResizeInc) && hint_inc_w > 0) ? hint_inc_w : 1;
     int inc_h = ((flags & PResizeInc) && hint_inc_h > 0) ? hint_inc_h : 1;

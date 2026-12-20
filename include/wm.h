@@ -152,6 +152,10 @@ void wm_compute_resize_rect(int orig_x, int orig_y, int orig_w, int orig_h,
 void wm_compute_resize_rect_clamped(int orig_x, int orig_y, int orig_w, int orig_h,
                                     int dx, int dy, int dir, const SizeLimits *limits,
                                     int *out_x, int *out_y, int *out_w, int *out_h);
+void wm_compute_resize_rect_in_bounds(int orig_x, int orig_y, int orig_w, int orig_h,
+                                      int dx, int dy, int dir, const SizeLimits *limits,
+                                      int work_x, int work_y, int work_w, int work_h,
+                                      int *out_x, int *out_y, int *out_w, int *out_h);
 int wm_drag_prepare_resize(Client *c);
 int wm_drag_should_cancel(const DragState *drag, const Client *c);
 void wm_drag_reset(DragState *drag);

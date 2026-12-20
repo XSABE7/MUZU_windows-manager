@@ -372,6 +372,68 @@ void wm_compute_resize_rect_clamped(int orig_x, int orig_y, int orig_w, int orig
     if (out_h) *out_h = nh;
 }
 
+void wm_compute_resize_rect_in_bounds(int orig_x, int orig_y, int orig_w, int orig_h,
+                                      int dx, int dy, int dir, const SizeLimits *limits,
+                                      int work_x, int work_y, int work_w, int work_h,
+                                      int *out_x, int *out_y, int *out_w, int *out_h) {
+    SizeLimits eff = {
+        .min_w = 100,
+        .min_h = 100,
+        .max_w = 16384,
+        .max_h = 16384,
+        .base_w = 0,
+        .base_h = 0,
+        .inc_w = 1,
+        .inc_h = 1
+    };
+    if (limits) eff = *limits;
+    if (eff.min_w < 100) eff.min_w = 100;
+    if (eff.min_h < 100) eff.min_h = 100;
+
+    if (work_w > 0 && work_h > 0) {
+        long work_left = (long)work_x;
+        long work_top = (long)work_y;
+        long work_right = work_left + (long)work_w;
+        long work_bottom = work_top + (long)work_h;
+
+        int resizes_left = (dir == WM_MOVERESIZE_SIZE_TOPLEFT ||
+                            dir == WM_MOVERESIZE_SIZE_BOTTOMLEFT ||
+                            dir == WM_MOVERESIZE_SIZE_LEFT);
+        int resizes_right = (dir == WM_MOVERESIZE_SIZE_TOPRIGHT ||
+                             dir == WM_MOVERESIZE_SIZE_RIGHT ||
+                             dir == WM_MOVERESIZE_SIZE_BOTTOMRIGHT);
+        int resizes_top = (dir == WM_MOVERESIZE_SIZE_TOPLEFT ||
+                           dir == WM_MOVERESIZE_SIZE_TOP ||
+                           dir == WM_MOVERESIZE_SIZE_TOPRIGHT);
+        int resizes_bottom = (dir == WM_MOVERESIZE_SIZE_BOTTOMRIGHT ||
+                              dir == WM_MOVERESIZE_SIZE_BOTTOM ||
+                              dir == WM_MOVERESIZE_SIZE_BOTTOMLEFT);
+
+        if (resizes_left) {
+            long max_edge_w = ((long)orig_x + (long)orig_w) - work_left;
+            if (max_edge_w < eff.min_w) max_edge_w = eff.min_w;
+            if (max_edge_w < eff.max_w) eff.max_w = (int)max_edge_w;
+        } else if (resizes_right) {
+            long max_edge_w = work_right - (long)orig_x;
+            if (max_edge_w < eff.min_w) max_edge_w = eff.min_w;
+            if (max_edge_w < eff.max_w) eff.max_w = (int)max_edge_w;
+        }
+
+        if (resizes_top) {
+            long max_edge_h = ((long)orig_y + (long)orig_h) - work_top;
+            if (max_edge_h < eff.min_h) max_edge_h = eff.min_h;
+            if (max_edge_h < eff.max_h) eff.max_h = (int)max_edge_h;
+        } else if (resizes_bottom) {
+            long max_edge_h = work_bottom - (long)orig_y;
+            if (max_edge_h < eff.min_h) max_edge_h = eff.min_h;
+            if (max_edge_h < eff.max_h) eff.max_h = (int)max_edge_h;
+        }
+    }
+
+    wm_compute_resize_rect_clamped(orig_x, orig_y, orig_w, orig_h, dx, dy, dir,
+                                   &eff, out_x, out_y, out_w, out_h);
+}
+
 void wm_compute_resize_rect(int orig_x, int orig_y, int orig_w, int orig_h,
                             int dx, int dy, int dir, int min_w, int min_h,
                             int *out_x, int *out_y, int *out_w, int *out_h) {

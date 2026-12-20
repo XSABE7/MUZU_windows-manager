@@ -214,6 +214,19 @@ int main(void) {
                                    &rlim, &rx, &ry, &rw, &rh);
     assert(rx + rw == 700 && ry + rh == 500 && rw == 800 && rh == 500);
 
+    // Test 9c: Edge-bounded resize never grows past ANY monitor workarea edge or below 100x100
+    SizeLimits wlim = { .min_w = 100, .min_h = 100, .max_w = 1280, .max_h = 688,
+                        .base_w = 0, .base_h = 0, .inc_w = 1, .inc_h = 1 };
+    wm_compute_resize_rect_in_bounds(300, 200, 400, 300, 1000, 1000, WM_MOVERESIZE_SIZE_BOTTOMRIGHT,
+                                     &wlim, 0, 32, 1280, 688, &rx, &ry, &rw, &rh);
+    assert(rx == 300 && ry == 200 && rx + rw == 1280 && ry + rh == 720);
+    wm_compute_resize_rect_in_bounds(300, 200, 400, 300, -1000, -1000, WM_MOVERESIZE_SIZE_TOPLEFT,
+                                     &wlim, 0, 32, 1280, 688, &rx, &ry, &rw, &rh);
+    assert(rx == 0 && ry == 32 && rx + rw == 700 && ry + rh == 500);
+    wm_compute_resize_rect_in_bounds(300, 200, 400, 300, -1000, -1000, WM_MOVERESIZE_SIZE_BOTTOMRIGHT,
+                                     &wlim, 0, 32, 1280, 688, &rx, &ry, &rw, &rh);
+    assert(rw == 100 && rh == 100);
+
     // Test 10: Extended _NET_WM_STATE parsing, layer exclusivity, urgency guard, stable layer sort
     const Atom A_ABV = 20, A_BLW = 21, A_STK = 22, A_ATT = 23, A_STB = 24, A_SPG = 25;
     EwmhExtStateFlags e1 = ewmh_parse_ext_state_atoms(A_ABV, A_STK, A_ABV, A_BLW, A_STK, A_ATT, A_STB, A_SPG);

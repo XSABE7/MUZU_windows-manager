@@ -241,16 +241,25 @@ static void handle_map_request(WmState *st, XEvent *ev) {
     }
 }
 
-static void compute_client_size_limits(WmState *st, const Client *c, SizeLimits *out) {
+static void compute_client_size_limits_and_workarea(WmState *st, const Client *c,
+                                                    int *out_wx, int *out_wy,
+                                                    int *out_ww, int *out_wh,
+                                                    SizeLimits *out) {
     LayoutConfig mon_cfg;
     wm_monitor_layout_for_client(st, c, &mon_cfg);
     int bw = (mon_cfg.border_width > 0) ? mon_cfg.border_width : 0;
+    int work_x = mon_cfg.mon_x + mon_cfg.left_inset;
+    int work_y = mon_cfg.mon_y + mon_cfg.top_inset;
     int work_w = mon_cfg.screen_width - mon_cfg.left_inset - mon_cfg.right_inset - 2 * bw;
     int work_h = mon_cfg.screen_height - mon_cfg.top_inset - mon_cfg.bottom_inset - 2 * bw;
     if (work_w < 100) work_w = 100;
-    if (work_h < 60) work_h = 60;
+    if (work_h < 100) work_h = 100;
     int th = (c->frame != None) ? c->titlebar_height : 0;
     client_get_size_limits(st->dpy, c->win, work_w, work_h, th, out);
+    if (out_wx) *out_wx = work_x;
+    if (out_wy) *out_wy = work_y;
+    if (out_ww) *out_ww = work_w;
+    if (out_wh) *out_wh = work_h;
 }
 
 static void handle_configure_request(WmState *st, XEvent *ev) {
@@ -258,20 +267,33 @@ static void handle_configure_request(WmState *st, XEvent *ev) {
     Client *c = client_find(st->clients, cre->window);
     if (ewmh_allows_client_configure(c)) {
         SizeLimits lim;
-        compute_client_size_limits(st, c, &lim);
+        int work_x = 0, work_y = 0, work_w = 0, work_h = 0;
+        compute_client_size_limits_and_workarea(st, c, &work_x, &work_y, &work_w, &work_h, &lim);
         if (cre->value_mask & CWX) c->x = cre->x;
         if (cre->value_mask & CWY) c->y = cre->y;
         if (cre->value_mask & CWWidth) {
             int req_w = cre->width;
+            int max_w = lim.max_w;
+            if (work_w > 0 && c->x + max_w > work_x + work_w) {
+                int edge_w = (work_x + work_w) - c->x;
+                if (edge_w < lim.min_w) edge_w = lim.min_w;
+                if (edge_w < max_w) max_w = edge_w;
+            }
             if (req_w < lim.min_w) req_w = lim.min_w;
-            if (req_w > lim.max_w) req_w = lim.max_w;
+            if (req_w > max_w) req_w = max_w;
             c->width = req_w;
         }
         if (cre->value_mask & CWHeight) {
             int th = (c->frame != None) ? c->titlebar_height : 0;
             int req_h = cre->height + th;
+            int max_h = lim.max_h;
+            if (work_h > 0 && c->y + max_h > work_y + work_h) {
+                int edge_h = (work_y + work_h) - c->y;
+                if (edge_h < lim.min_h) edge_h = lim.min_h;
+                if (edge_h < max_h) max_h = edge_h;
+            }
             if (req_h < lim.min_h) req_h = lim.min_h;
-            if (req_h > lim.max_h) req_h = lim.max_h;
+            if (req_h > max_h) req_h = max_h;
             c->height = req_h;
         }
         wm_client_sync_geometry(st, c);
@@ -652,13 +674,16 @@ static void handle_motion_notify(WmState *st, XEvent *ev) {
                 wm_reflow_all(st);
             }
             SizeLimits lim;
-            compute_client_size_limits(st, st->drag.client, &lim);
+            int work_x = 0, work_y = 0, work_w = 0, work_h = 0;
+            compute_client_size_limits_and_workarea(st, st->drag.client,
+                                                    &work_x, &work_y, &work_w, &work_h, &lim);
             int nx = st->drag.client->x, ny = st->drag.client->y;
             int nw = st->drag.client->width, nh = st->drag.client->height;
-            wm_compute_resize_rect_clamped(st->drag.orig_x, st->drag.orig_y,
-                                           st->drag.orig_w, st->drag.orig_h,
-                                           dx, dy, st->drag.resize_dir, &lim,
-                                           &nx, &ny, &nw, &nh);
+            wm_compute_resize_rect_in_bounds(st->drag.orig_x, st->drag.orig_y,
+                                             st->drag.orig_w, st->drag.orig_h,
+                                             dx, dy, st->drag.resize_dir, &lim,
+                                             work_x, work_y, work_w, work_h,
+                                             &nx, &ny, &nw, &nh);
             st->drag.client->x = nx;
             st->drag.client->y = ny;
             st->drag.client->width = nw;
