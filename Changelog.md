@@ -2,6 +2,29 @@
 
 All notable changes to **MUZUwm** are documented in this file.
 
+## `0.5.13 (Cheetah project)` (2026-12-21)
+
+### Added
+
+- **Single-source `VERSION` (`9d8e6ad`):** `Makefile` compiles `-DMUZUWM_VERSION` from root `VERSION` and installs it to `/etc/muzuwm/VERSION`; `muzuwm --version` / `-v` and `bin/muzu -v` both read from `VERSION` with no hardcoded version literals.
+- **Config Generator & Reset CLI (`cde8925`, `7e0d6e4`):** Added `src/config_gen.c` owning canonical templates for `settings.conf`, `shortcuts.conf`, `rules.conf`, and `b4u.conf` (atomic `0600` writes), `muzuwm --gen-config`, and `bin/muzu --reset-config` (with strict target allowlist validation).
+- **Theme Manager & Optional GTK3 Backend (`456596d`):** Added `src/theme.c` with neutral **Light** (default `#f5f5f5`) and **Dark** (`#222222`) palettes, `auto` detection from `~/.config/gtk-3.0/settings.ini`, and `USE_GTK3=auto|1|0` build flag in `Makefile`.
+- **Standalone `beb4u` Border & Decoration Module (`bcc7f33`):** Added `src/beb4u.c` configured via `~/.config/muzuwm/b4u.conf` (inline `# ...` comment stripping while preserving `#RRGGBB` hex colors). Borderless by default (`enabled_border = 0`, `windowdeco = 0`), with optional `windowdeco = 1` (Windows right-side buttons) and `windowdeco = 2` (macOS left-side buttons).
+- **Ported `bspwm` Tree & Geometry Engine (`6e4c1b9`):** Ported `find_neighbor`, `swap_nodes`, `find_fence`/`resize_fence`, `rotate`, `flip`, `balance`, `equalize`, `leaf_at_point`, and `compute_rects_min` from `bspwm` (BSD-2-Clause notice preserved in `src/bsp.c`).
+- **`AUTHORS`:** Added project contributors and maintainers file.
+
+### Changed
+
+- **Flat Menu & Theme-Driven UI (`196f510`):** Flattened `src/menu.c` (`0px` square corners, 1px hairline border, solid flat hover fill, normal font weight). Updated `src/alttab.c`, `src/snap_preview.c`, and `bin/muzu-session` wallpaper fallback (`#f5f5f5` / `#222222`) to read from the active theme.
+- **Flat `shortcuts.conf` & Mouse Bindings (`8cbb23e`):** Added `MLEFT`/`MRIGHT`/`MMIDDLE` mouse bindings (`Super+MLEFT = move_window`, `Super+MRIGHT = resize_window`, inherited for legacy files) and new `bspwm` actions (`focus_*`, `swap_*`, `rotate_*`, `flip_*`, `balance`, `equalize`).
+- **Core WM Wiring (`51e8c72`, `5c93231`, `2ace222`, `6de016d`):** Per-monitor/per-workspace `bsp_trees[MAX_MONITORS][MAX_WORKSPACE_COUNT]`, live `new_window_behavior` (`float`/`tile`) conversion, single-modifier live-preview drag, RandR monitor-disconnect BSP migration, clean-shutdown frame remapping, sticky tiled BSP support across workspaces, and full `mode=tile` window-rule support in float mode.
+- **Settings GUI (`3430841`, `628433f`):** Added `theme_mode` / `theme_backend` controls (live dark-theme toggle), **Borders (beb4u)** page backed by `b4u.conf`, and per-page / Reset All buttons calling `muzuwm --gen-config` (recursion-safe fallback).
+- **Test Suites (`3ad1c8e`):** Updated `tests/test_runner.sh`, `tests/test_session_install.sh`, and `tests/test_integration_xvfb.sh`.
+
+### Removed
+
+- Removed hardcoded blue-black palette (`#89b4fa`, `#45475a`, `#16161a`, `#1e1e2e`), `Super+F1` / `toggle_tiling_mode`, `tiling_snap_*`, `free_move_*`, `Super+Shift+Drag`, legacy master-stack `layout_calculate()`, and core WM border config keys.
+
 ## `0.5.12(12-20-2026)`
 
 ### Readiness Status
