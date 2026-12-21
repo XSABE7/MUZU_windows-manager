@@ -137,7 +137,7 @@ class ConfigManager:
             dest = os.path.join(dest_dir, _GEN_CONFIG_TARGET_FILES[t])
             if not force and os.path.exists(dest):
                 continue
-            ConfigManager._atomic_write_text(dest, ConfigManager._fallback_config_text(t))
+            ConfigManager._atomic_write_raw(dest, ConfigManager._fallback_config_text(t))
         return True
 
     @staticmethod
@@ -190,8 +190,7 @@ class ConfigManager:
         return str(val).replace("\r", " ").replace("\n", " ").strip()
 
     @staticmethod
-    def _atomic_write_text(filepath, content):
-        ConfigManager.ensure_dirs()
+    def _atomic_write_raw(filepath, content):
         parent = os.path.dirname(os.path.abspath(filepath))
         os.makedirs(parent, mode=0o700, exist_ok=True)
         tmp_path = None
@@ -208,6 +207,12 @@ class ConfigManager:
                     os.unlink(tmp_path)
                 except OSError:
                     pass
+
+    @staticmethod
+    def _atomic_write_text(filepath, content, create_defaults=True):
+        if create_defaults:
+            ConfigManager.ensure_dirs()
+        ConfigManager._atomic_write_raw(filepath, content)
 
     @staticmethod
     def load_settings(path=None):

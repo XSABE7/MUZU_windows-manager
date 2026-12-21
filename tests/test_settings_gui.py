@@ -5,6 +5,7 @@ import importlib.util
 import os
 import tempfile
 import unittest
+from unittest import mock
 
 MOD_PATH = os.path.join(os.path.dirname(__file__), "..", "Python", "muzuwm_settings.py")
 spec = importlib.util.spec_from_file_location("muzuwm_settings", MOD_PATH)
@@ -130,6 +131,34 @@ class TestMuzuwmSettings(unittest.TestCase):
             self.assertTrue(ok_all)
             for fname in ("settings.conf", "shortcuts.conf", "rules.conf", "b4u.conf"):
                 self.assertTrue(os.path.isfile(os.path.join(tmp, fname)))
+
+    def test_run_gen_config_fallback_without_binary_no_recursion(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            orig_dir = mod.CONFIG_DIR
+            orig_settings = mod.SETTINGS_FILE
+            orig_shortcuts = mod.SHORTCUTS_FILE
+            orig_rules = mod.RULES_FILE
+            orig_b4u = mod.B4U_FILE
+            orig_backup = mod.BACKUP_DIR
+            try:
+                mod.CONFIG_DIR = tmp
+                mod.SETTINGS_FILE = os.path.join(tmp, "settings.conf")
+                mod.SHORTCUTS_FILE = os.path.join(tmp, "shortcuts.conf")
+                mod.RULES_FILE = os.path.join(tmp, "rules.conf")
+                mod.B4U_FILE = os.path.join(tmp, "b4u.conf")
+                mod.BACKUP_DIR = os.path.join(tmp, "backups")
+                with mock.patch.object(mod.ConfigManager, "_find_muzuwm_binary", return_value=None):
+                    ok = mod.ConfigManager.run_gen_config("b4u", force=True, out_dir=tmp)
+                    self.assertTrue(ok)
+                    self.assertTrue(os.path.isfile(mod.B4U_FILE))
+                    self.assertEqual(mod.ConfigManager.load_b4u(mod.B4U_FILE)["windowdeco"], "0")
+            finally:
+                mod.CONFIG_DIR = orig_dir
+                mod.SETTINGS_FILE = orig_settings
+                mod.SHORTCUTS_FILE = orig_shortcuts
+                mod.RULES_FILE = orig_rules
+                mod.B4U_FILE = orig_b4u
+                mod.BACKUP_DIR = orig_backup
 
     def test_wallpaper_fallback_theme_aware(self):
         self.assertEqual(mod.ConfigManager.get_wallpaper_fallback_color({"theme_mode": "dark"}), "#222222")
