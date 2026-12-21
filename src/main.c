@@ -134,7 +134,9 @@ static void shutdown_wm(WmState *st) {
     snap_preview_destroy(st->dpy, &st->snap_preview);
 
     while (st->clients) {
-        wm_client_teardown(st, st->clients->win);
+        Client *c = st->clients;
+        int should_remap = (!c->is_minimized && !c->ws_hidden);
+        wm_client_teardown_ex(st, c->win, should_remap);
     }
     for (int m = 0; m < MAX_MONITORS; m++) {
         for (int i = 0; i < MAX_WORKSPACE_COUNT; i++) {

@@ -11,7 +11,7 @@
 
 static void frame_sync_inner_window(Display *d, const Beb4uConfig *beb4u, const Client *c) {
     if (!d || !beb4u || !c || c->frame == None || c->win == None) return;
-    int th = beb4u_effective_titlebar_height(beb4u, c);
+    int th = (c->frame_th > 0) ? c->frame_th : beb4u_effective_titlebar_height(beb4u, c);
     int inner_h = (c->height > th) ? (c->height - th) : 1;
     XMoveResizeWindow(d, c->win, 0, th, (unsigned int)c->width, (unsigned int)inner_h);
 }
@@ -42,7 +42,9 @@ void wm_client_sync_geometry(WmState *st, Client *c) {
 
 void wm_send_synthetic_configure_notify(WmState *st, const Client *c) {
     if (!st || !st->dpy || !c || c->win == None) return;
-    int th = (c->frame != None) ? beb4u_effective_titlebar_height(&st->beb4u, c) : 0;
+    int th = (c->frame != None)
+        ? ((c->frame_th > 0) ? c->frame_th : beb4u_effective_titlebar_height(&st->beb4u, c))
+        : 0;
     int inner_h = (c->height > th) ? (c->height - th) : 1;
     XEvent ce;
     memset(&ce, 0, sizeof(ce));
@@ -69,7 +71,9 @@ int wm_client_ensure_deco_frame(WmState *st, Client *c, int map_now) {
     XWindowAttributes wa;
     int was_mapped = (XGetWindowAttributes(d, c->win, &wa) && wa.map_state == IsViewable);
 
-    if (c->mode == CLIENT_FLOATING && !c->is_maximized && !c->is_fullscreen) {
+    if (c->is_maximized && !c->is_fullscreen) {
+        c->saved_height += th;
+    } else if (c->mode == CLIENT_FLOATING && !c->is_fullscreen) {
         c->height += th;
     }
     int frame_h = (c->height > th) ? c->height : (th + 1);
@@ -91,7 +95,9 @@ int wm_client_ensure_deco_frame(WmState *st, Client *c, int map_now) {
                                  CWBackPixel | CWBorderPixel | CWEventMask,
                                  &attrs);
     if (frame == None) {
-        if (c->mode == CLIENT_FLOATING && !c->is_maximized && !c->is_fullscreen && c->height > th) {
+        if (c->is_maximized && !c->is_fullscreen && c->saved_height > th) {
+            c->saved_height -= th;
+        } else if (c->mode == CLIENT_FLOATING && !c->is_fullscreen && c->height > th) {
             c->height -= th;
         }
         return 0;
@@ -106,6 +112,7 @@ int wm_client_ensure_deco_frame(WmState *st, Client *c, int map_now) {
                       (unsigned int)(c->width > 0 ? c->width : 1),
                       (unsigned int)inner_h);
     c->frame = frame;
+    c->frame_th = th;
     c->height = frame_h;
     ewmh_set_frame_extents(d, c->win, 0, 0, th, 0);
     beb4u_apply_border(d, &st->beb4u, c);
@@ -122,17 +129,19 @@ void wm_client_destroy_deco_frame(WmState *st, Client *c, int remap_client) {
     if (!st || !st->dpy || !c || c->frame == None) return;
     Display *d = st->dpy;
     Window old_frame = c->frame;
-    int prev_th = BEB4U_TITLEBAR_HEIGHT;
+    int prev_th = (c->frame_th > 0) ? c->frame_th : BEB4U_TITLEBAR_HEIGHT;
 
     XWindowAttributes wa;
     int client_alive = (c->win != None && XGetWindowAttributes(d, c->win, &wa));
     int was_mapped = (client_alive && wa.map_state == IsViewable);
 
     c->frame = None;
+    c->frame_th = 0;
     if (client_alive) {
-        if (c->mode == CLIENT_FLOATING && !c->is_maximized && !c->is_fullscreen &&
-            c->height > prev_th + 10) {
-            c->height -= prev_th;
+        if (c->is_maximized && !c->is_fullscreen) {
+            c->saved_height = (c->saved_height > prev_th + 10) ? (c->saved_height - prev_th) : 10;
+        } else if (c->mode == CLIENT_FLOATING && !c->is_fullscreen) {
+            c->height = (c->height > prev_th + 10) ? (c->height - prev_th) : 10;
         }
         if (was_mapped) {
             c->ignore_unmap++;

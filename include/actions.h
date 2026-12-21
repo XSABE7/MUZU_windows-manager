@@ -30,6 +30,7 @@ void wm_refresh_struts_and_workarea(WmState *st);
 void wm_reflow_all(WmState *st);
 void wm_sync_client_deco_frame(WmState *st, Client *c, int map_now);
 void wm_apply_new_window_behavior_change(WmState *st, ClientMode next_mode);
+void wm_migrate_disconnected_monitors(WmState *st);
 
 void wm_set_focused_client(WmState *st, Client *c);
 void wm_raise_client_with_transients(WmState *st, Client *target_c);
@@ -57,5 +58,6 @@ void wm_bsp_equalize(WmState *st, Client *focused);
 
 void wm_client_manage(WmState *st, Window w);
 void wm_client_teardown(WmState *st, Window w);
+void wm_client_teardown_ex(WmState *st, Window w, int remap_client);
 
 #endif
