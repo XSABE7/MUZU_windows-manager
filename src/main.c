@@ -10,6 +10,7 @@
 #include <errno.h>
 #include <fcntl.h>
 #include <poll.h>
+#include <pwd.h>
 #include <sys/wait.h>
 #include <X11/Xlib.h>
 #include <X11/keysym.h>
@@ -21,6 +22,7 @@
 #include "events.h"
 #include "workspace.h"
 #include "wm_sync.h"
+#include "config_gen.h"
 
 #ifndef MUZUWM_VERSION
 #define MUZUWM_VERSION "unknown"
@@ -148,8 +150,74 @@ static void shutdown_wm(WmState *st) {
     cairo_debug_reset_static_data();
 }
 
+static int run_gen_config_cli(int argc, char **argv) {
+    ConfigGenTarget target = CONFIG_GEN_ALL;
+    int have_target = 0;
+    int force = 0;
+    const char *out_dir = NULL;
+
+    for (int i = 1; i < argc; i++) {
+        const char *arg = argv[i];
+        if (strcmp(arg, "--gen-config") == 0) {
+            continue;
+        } else if (strcmp(arg, "--force") == 0) {
+            force = 1;
+        } else if (strcmp(arg, "--out-dir") == 0) {
+            if (i + 1 >= argc || argv[i + 1][0] == '\0') {
+                fprintf(stderr, "muzuwm: --out-dir requires a non-empty directory\n");
+                return 2;
+            }
+            out_dir = argv[++i];
+        } else if (strncmp(arg, "--out-dir=", 10) == 0) {
+            if (arg[10] == '\0') {
+                fprintf(stderr, "muzuwm: --out-dir requires a non-empty directory\n");
+                return 2;
+            }
+            out_dir = arg + 10;
+        } else if (arg[0] == '-') {
+            fprintf(stderr, "muzuwm: unknown option '%s'\n", arg);
+            return 2;
+        } else {
+            if (have_target || !config_gen_parse_target(arg, &target)) {
+                fprintf(stderr, "muzuwm: invalid config target '%s'\n", arg);
+                return 2;
+            }
+            have_target = 1;
+        }
+    }
+
+    char default_dir[1024];
+    if (!out_dir) {
+        const char *home = getenv("HOME");
+        if (!home || home[0] != '/') {
+            struct passwd *pw = getpwuid(getuid());
+            home = (pw && pw->pw_dir && pw->pw_dir[0] == '/') ? pw->pw_dir : NULL;
+        }
+        if (!home) {
+            fprintf(stderr, "muzuwm: cannot determine home directory for --gen-config\n");
+            return 1;
+        }
+        int n = snprintf(default_dir, sizeof(default_dir), "%s/.config/muzuwm", home);
+        if (n <= 0 || (size_t)n >= sizeof(default_dir)) {
+            fprintf(stderr, "muzuwm: config path too long\n");
+            return 1;
+        }
+        out_dir = default_dir;
+    }
+
+    if (config_gen_write_defaults(out_dir, target, force) != 0) {
+        fprintf(stderr, "muzuwm: failed to write default configs to '%s': %s\n",
+                out_dir, strerror(errno));
+        return 1;
+    }
+    return 0;
+}
+
 int main(int argc, char **argv) {
     for (int i = 1; i < argc; i++) {
+        if (strcmp(argv[i], "--gen-config") == 0) {
+            return run_gen_config_cli(argc, argv);
+        }
         if (strcmp(argv[i], "-v") == 0 || strcmp(argv[i], "--version") == 0) {
             printf("MUZUwm %s\n", MUZUWM_VERSION);
             return 0;

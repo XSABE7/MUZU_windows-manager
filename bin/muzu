@@ -183,9 +183,10 @@ Options:
   -s, --settings          Open MUZUwm Settings
   -u, --update [CHANNEL]  Open Updater or update from GitHub (Stable | unstable)
   -c, --check             Check GitHub Stable and unstable versions
-  -v, --version           Show MUZUwm version and channel info
-  -h, --help              Show this help message
-      --uninstall         Uninstall MUZUwm from the system
+  -v, --version                Show MUZUwm version and channel info
+  -h, --help                   Show this help message
+      --reset-config [TARGET]  Reset config files to defaults (all|settings|shortcuts|rules|b4u)
+      --uninstall              Uninstall MUZUwm from the system
 
 Uninstall options:
       --prefix DIR        Override install prefix (default: detected /usr/local or /usr)
@@ -332,6 +333,33 @@ def cmd_uninstall(args):
     print("MUZUwm uninstalled successfully.")
 
 
+def cmd_reset_config(args):
+    if len(args) > 1:
+        print("Usage: muzu --reset-config [all|settings|shortcuts|rules|b4u]", file=sys.stderr)
+        sys.exit(2)
+
+    target = args[0] if args else "all"
+    wm_bin = _find_tool("muzuwm", "muzuwm")
+    if not wm_bin:
+        print("Error: could not find 'muzuwm' binary.", file=sys.stderr)
+        sys.exit(1)
+
+    proc = subprocess.run([wm_bin, "--gen-config", target, "--force"])
+    if proc.returncode != 0:
+        sys.exit(proc.returncode)
+
+    if os.environ.get("DISPLAY") and shutil.which("xprop"):
+        subprocess.run(
+            ["xprop", "-root", "-f", "_MUZU_RELOAD_SETTINGS", "32c",
+             "-set", "_MUZU_RELOAD_SETTINGS", "1"],
+            stdout=subprocess.DEVNULL,
+            stderr=subprocess.DEVNULL,
+            check=False,
+        )
+
+    print(f"Reset MUZUwm configuration ({target}) to defaults.")
+
+
 def main():
     prog = os.path.basename(sys.argv[0])
     args = sys.argv[1:]
@@ -360,6 +388,8 @@ def main():
             _exec_helper("muzuwm-updater", "Python/muzuwm_updater.py", ["--update", channel] + rest[1:])
         else:
             _exec_helper("muzuwm-updater", "Python/muzuwm_updater.py", rest)
+    elif first == "--reset-config":
+        cmd_reset_config(rest)
     elif first == "--uninstall":
         cmd_uninstall(rest)
     else:
