@@ -333,12 +333,23 @@ def cmd_uninstall(args):
     print("MUZUwm uninstalled successfully.")
 
 
+_VALID_RESET_TARGETS = ("all", "settings", "shortcuts", "rules", "b4u")
+
+
 def cmd_reset_config(args):
     if len(args) > 1:
         print("Usage: muzu --reset-config [all|settings|shortcuts|rules|b4u]", file=sys.stderr)
         sys.exit(2)
 
     target = args[0] if args else "all"
+    if target not in _VALID_RESET_TARGETS:
+        print(
+            f"Error: invalid config target {target!r} "
+            "(expected one of: all, settings, shortcuts, rules, b4u).",
+            file=sys.stderr,
+        )
+        sys.exit(2)
+
     wm_bin = _find_tool("muzuwm", "muzuwm")
     if not wm_bin:
         print("Error: could not find 'muzuwm' binary.", file=sys.stderr)
