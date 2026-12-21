@@ -465,7 +465,7 @@ static int wm_ws_limit(const WmState *st) {
 }
 
 static void wm_bsp_insert_on_monitor(WmState *st, Client *c, int mon_idx) {
-    if (!st || !c || st->new_window_behavior != CLIENT_TILED || !bsp_ws_valid(c->workspace)) return;
+    if (!st || !c || !bsp_ws_valid(c->workspace)) return;
     if (c->mode != CLIENT_TILED || c->is_minimized || c->is_fullscreen || c->is_maximized) return;
     int m = wm_clamp_monitor_index(mon_idx, MAX_MONITORS);
     wm_bsp_remove_client(st, c);
@@ -639,8 +639,7 @@ void wm_migrate_disconnected_monitors(WmState *st) {
                 }
                 bsp_tree_remove(src, w);
                 Client *c = client_find(st->clients, w);
-                if (c && st->new_window_behavior == CLIENT_TILED &&
-                    c->mode == CLIENT_TILED && !c->is_minimized &&
+                if (c && c->mode == CLIENT_TILED && !c->is_minimized &&
                     !c->is_fullscreen && !c->is_maximized) {
                     c->x = wx;
                     c->y = wy;
@@ -1065,7 +1064,7 @@ void wm_move_client_to_monitor_step(WmState *st, Client *c, int delta) {
     if (c->is_sticky) {
         workspace_set_client_sticky(st->dpy, c->win, 1, c->workspace);
     }
-    if (st->new_window_behavior == CLIENT_TILED && c->mode == CLIENT_TILED &&
+    if (c->mode == CLIENT_TILED &&
         !c->is_minimized && !c->is_fullscreen && !c->is_maximized &&
         bsp_ws_valid(c->workspace)) {
         wm_bsp_insert_on_monitor(st, c, dst_mon);
