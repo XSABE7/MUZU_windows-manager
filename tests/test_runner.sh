@@ -19,10 +19,14 @@ make -s tests muzuwm
 ./test_monitors
 ./test_workspace
 ./test_config_rules
+./test_config_gen
+./test_theme
+./test_beb4u
 ./test_menu
 ./test_alttab
 ./test_bsp
 ./test_wm_sync
+python3 -m unittest tests/test_settings_gui.py -v
 bash tests/test_session_install.sh
 echo "--> All Unit Tests & Verification Passed!"
 
