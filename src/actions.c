@@ -274,7 +274,7 @@ void wm_start_client_drag(WmState *st, Client *c, int is_resize, int resize_dir,
     }
     int mon_idx = wm_client_monitor_idx(st, c);
     st->drag.orig_mon_idx = mon_idx;
-    if (is_resize && st->new_window_behavior == CLIENT_TILED &&
+    if (is_resize &&
         c->mode == CLIENT_TILED && !c->is_maximized && !c->is_fullscreen &&
         bsp_ws_valid(c->is_sticky ? st->cfg.current_workspace : c->workspace)) {
         int ws = c->is_sticky ? st->cfg.current_workspace : c->workspace;

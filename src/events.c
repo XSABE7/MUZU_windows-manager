@@ -438,7 +438,7 @@ static void apply_settings_reload(WmState *st) {
                         }
                     }
                 }
-                if (st->new_window_behavior == CLIENT_TILED && curr->mode == CLIENT_TILED &&
+                if (curr->mode == CLIENT_TILED &&
                     !curr->is_minimized && !curr->is_fullscreen && !curr->is_maximized &&
                     curr->workspace >= 0 && curr->workspace < MAX_WORKSPACE_COUNT) {
                     int mon_idx = wm_client_monitor_idx(st, curr);
@@ -465,7 +465,7 @@ static void apply_settings_reload(WmState *st) {
                         }
                     }
                 }
-            } else if (curr->is_sticky && st->new_window_behavior == CLIENT_TILED &&
+            } else if (curr->is_sticky &&
                        curr->mode == CLIENT_TILED && !curr->is_minimized &&
                        !curr->is_fullscreen && !curr->is_maximized) {
                 int mon_idx = wm_client_monitor_idx(st, curr);
@@ -815,8 +815,7 @@ static void handle_motion_notify(WmState *st, XEvent *ev) {
         if (st->drag.is_resize) {
             Client *rc = st->drag.client;
             int rws = rc->is_sticky ? st->cfg.current_workspace : rc->workspace;
-            if (st->new_window_behavior == CLIENT_TILED &&
-                rc->mode == CLIENT_TILED && !rc->is_maximized && !rc->is_fullscreen &&
+            if (rc->mode == CLIENT_TILED && !rc->is_maximized && !rc->is_fullscreen &&
                 rws >= 0 && rws < MAX_WORKSPACE_COUNT) {
                 int mon_idx = wm_clamp_monitor_index(
                     (st->drag.orig_mon_idx >= 0) ? st->drag.orig_mon_idx : wm_client_monitor_idx(st, rc),
@@ -1176,7 +1175,7 @@ static void handle_client_message(WmState *st, XEvent *ev) {
                 if (c->is_sticky) {
                     int mon_idx = wm_client_monitor_idx(st, c);
                     int ws_limit = (st->num_workspaces < MAX_WORKSPACE_COUNT) ? st->num_workspaces : MAX_WORKSPACE_COUNT;
-                    if (st->new_window_behavior == CLIENT_TILED && c->mode == CLIENT_TILED &&
+                    if (c->mode == CLIENT_TILED &&
                         !c->is_minimized && !c->is_fullscreen && !c->is_maximized) {
                         for (int ws = 0; ws < ws_limit; ws++) {
                             bsp_tree_remove(&st->bsp_trees[mon_idx][ws], c->win);
@@ -1197,7 +1196,7 @@ static void handle_client_message(WmState *st, XEvent *ev) {
                         }
                     }
                 } else {
-                    if (st->new_window_behavior == CLIENT_TILED && c->mode == CLIENT_TILED &&
+                    if (c->mode == CLIENT_TILED &&
                         !c->is_minimized && !c->is_fullscreen && !c->is_maximized) {
                         int mon_idx = wm_client_monitor_idx(st, c);
                         wm_bsp_remove_client(st, c);
@@ -1323,7 +1322,7 @@ static void handle_client_message(WmState *st, XEvent *ev) {
                 c->is_sticky = 1;
                 workspace_set_client_sticky(st->dpy, c->win, 1, c->workspace);
                 workspace_set_slide_hint(st->dpy, client_outer_win(c), NULL);
-                if (st->new_window_behavior == CLIENT_TILED && c->mode == CLIENT_TILED &&
+                if (c->mode == CLIENT_TILED &&
                     !c->is_minimized && !c->is_fullscreen && !c->is_maximized) {
                     int mon_idx = wm_client_monitor_idx(st, c);
                     int ws_limit = (st->num_workspaces < MAX_WORKSPACE_COUNT) ? st->num_workspaces : MAX_WORKSPACE_COUNT;
