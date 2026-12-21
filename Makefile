@@ -12,12 +12,24 @@ CFLAGS ?= -Wall -Wextra -pedantic -std=c11 -O2
 CFLAGS += -Iinclude -DMUZUWM_VERSION='"$(MUZUWM_VERSION)"' $(shell pkg-config --cflags cairo x11 xrandr xext)
 LIBS = $(shell pkg-config --libs cairo x11 xrandr xext)
 
-SRCS = src/wm.c src/atoms.c src/client_props.c src/ewmh.c src/monitors.c src/workspace.c src/config_rules.c src/config_gen.c src/struts.c src/snap_preview.c src/menu.c src/alttab.c src/bsp.c src/wm_sync.c src/frame.c src/actions.c src/events.c src/main.c
+USE_GTK3 ?= auto
+GTK3_AVAILABLE := $(shell pkg-config --exists gtk+-3.0 && echo 1 || echo 0)
+ifeq ($(USE_GTK3),1)
+    CFLAGS += -DHAVE_GTK3=1 $(shell pkg-config --cflags gtk+-3.0)
+    LIBS += $(shell pkg-config --libs gtk+-3.0)
+else ifeq ($(USE_GTK3),auto)
+    ifeq ($(GTK3_AVAILABLE),1)
+        CFLAGS += -DHAVE_GTK3=1 $(shell pkg-config --cflags gtk+-3.0)
+        LIBS += $(shell pkg-config --libs gtk+-3.0)
+    endif
+endif
+
+SRCS = src/wm.c src/atoms.c src/client_props.c src/ewmh.c src/monitors.c src/workspace.c src/config_rules.c src/config_gen.c src/theme.c src/struts.c src/snap_preview.c src/menu.c src/alttab.c src/bsp.c src/wm_sync.c src/frame.c src/actions.c src/events.c src/main.c
 OBJS = $(SRCS:.c=.o)
 
 all: muzuwm
 
-tests: test_atoms test_struts test_snap_preview test_layout test_client_props test_ewmh test_monitors test_workspace test_config_rules test_config_gen test_menu test_alttab test_bsp test_wm_sync
+tests: test_atoms test_struts test_snap_preview test_layout test_client_props test_ewmh test_monitors test_workspace test_config_rules test_config_gen test_theme test_menu test_alttab test_bsp test_wm_sync
 
 %.o: %.c
 	$(CC) $(CFLAGS) -MMD -MP -c $< -o $@
@@ -52,6 +64,9 @@ test_config_rules: tests/test_config_rules.c src/config_rules.c
 test_config_gen: tests/test_config_gen.c src/config_gen.c
 	$(CC) $(CFLAGS) $^ -o $@ $(LIBS)
 
+test_theme: tests/test_theme.c src/theme.c
+	$(CC) $(CFLAGS) $^ -o $@ $(LIBS)
+
 test_menu: tests/test_menu.c src/menu.c
 	$(CC) $(CFLAGS) $^ -o $@ $(LIBS)
 
@@ -76,7 +91,7 @@ asan: LIBS += -fsanitize=address
 asan: clean all
 
 clean:
-	rm -f src/*.o src/*.d test_atoms test_struts test_snap_preview test_layout test_client_props test_ewmh test_monitors test_workspace test_config_rules test_config_gen test_menu test_alttab test_bsp test_wm_sync muzuwm
+	rm -f src/*.o src/*.d test_atoms test_struts test_snap_preview test_layout test_client_props test_ewmh test_monitors test_workspace test_config_rules test_config_gen test_theme test_menu test_alttab test_bsp test_wm_sync muzuwm
 
 install: muzuwm
 	install -d "$(DESTDIR)$(BINDIR)"

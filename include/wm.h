@@ -20,9 +20,16 @@ typedef struct {
     char font_family[64];
     double font_size;
     int is_dark;
-    ColorRGBA accent_color;
+    int use_gtk3;
+    double corner_radius;
     ColorRGBA bg_surface;
+    ColorRGBA panel_bg;
+    ColorRGBA fg_color;
     ColorRGBA border_color;
+    ColorRGBA hover_bg;
+    ColorRGBA hover_fg;
+    ColorRGBA accent_color;
+    ColorRGBA separator_color;
 } GtkTheme;
 
 typedef enum {
