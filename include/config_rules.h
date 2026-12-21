@@ -9,6 +9,7 @@
 #include "wm.h"
 
 #define MAX_SHORTCUTS 96
+#define MAX_MOUSE_BINDINGS 16
 #define MAX_WINDOW_RULES 64
 
 typedef enum {
@@ -34,15 +35,31 @@ typedef enum {
     SHORTCUT_ACT_MON_FOCUS_PREV,
     SHORTCUT_ACT_MON_MOVE_NEXT,
     SHORTCUT_ACT_MON_MOVE_PREV,
-    SHORTCUT_ACT_TOGGLE_TILING_MODE,
-    SHORTCUT_ACT_FREE_MOVE_LEFT,
-    SHORTCUT_ACT_FREE_MOVE_RIGHT,
-    SHORTCUT_ACT_FREE_MOVE_UP,
-    SHORTCUT_ACT_FREE_MOVE_DOWN,
-    SHORTCUT_ACT_SNAP_LEFT_TILING,
-    SHORTCUT_ACT_SNAP_RIGHT_TILING,
+    SHORTCUT_ACT_FOCUS_WEST,
+    SHORTCUT_ACT_FOCUS_EAST,
+    SHORTCUT_ACT_FOCUS_NORTH,
+    SHORTCUT_ACT_FOCUS_SOUTH,
+    SHORTCUT_ACT_SWAP_WEST,
+    SHORTCUT_ACT_SWAP_EAST,
+    SHORTCUT_ACT_SWAP_NORTH,
+    SHORTCUT_ACT_SWAP_SOUTH,
+    SHORTCUT_ACT_ROTATE_CW,
+    SHORTCUT_ACT_ROTATE_CCW,
+    SHORTCUT_ACT_FLIP_H,
+    SHORTCUT_ACT_FLIP_V,
+    SHORTCUT_ACT_BALANCE,
+    SHORTCUT_ACT_EQUALIZE,
+    SHORTCUT_ACT_MOVE_WINDOW,
+    SHORTCUT_ACT_RESIZE_WINDOW,
     SHORTCUT_ACT_LOGOUT
 } ShortcutActionType;
+
+typedef struct {
+    unsigned int mod_mask;
+    unsigned int button; /* Button1, Button2, Button3 */
+    ShortcutActionType type;
+    char exec_cmd[128];
+} MouseBinding;
 
 typedef struct {
     unsigned int mod_mask;
@@ -55,6 +72,8 @@ typedef struct {
 typedef struct {
     ShortcutBinding bindings[MAX_SHORTCUTS];
     int count;
+    MouseBinding mouse_bindings[MAX_MOUSE_BINDINGS];
+    int mouse_count;
 } ShortcutConfig;
 
 typedef enum {
@@ -101,7 +120,7 @@ typedef struct {
     int count;
 } WindowRuleList;
 
-// Create ~/.config/muzuwm/{shortcuts.conf,settings.conf,rules.conf} with defaults if missing
+// Create ~/.config/muzuwm/{settings.conf,shortcuts.conf,rules.conf,b4u.conf} with defaults if missing
 void config_rules_ensure_files(void);
 
 /* Values managed by the Settings app in ~/.config/muzuwm/settings.conf. */
@@ -111,13 +130,12 @@ int config_get_workspace_count(void);
 int config_is_alttab_enabled(void);
 int config_is_focus_follows_mouse_enabled(void);
 int config_is_desktop_menu_enabled(void);
-int config_get_border_width(void);
 int config_get_min_window_width(void);
 int config_get_min_window_height(void);
 ClientMode config_get_new_window_behavior(void);
 int config_parse_hex_color(const char *hex, unsigned short *r16, unsigned short *g16, unsigned short *b16);
-void config_get_focus_border_color(char *out, size_t out_len);
-void config_get_unfocus_border_color(char *out, size_t out_len);
+void config_get_theme_mode(char *out, size_t out_len);
+void config_get_theme_backend(char *out, size_t out_len);
 void config_get_keyboard_layouts(char *out, size_t out_len);
 int config_normalize_layout_switch_option(const char *raw, char *out, size_t out_len);
 void config_get_layout_switch_option(char *out, size_t out_len);
@@ -130,6 +148,7 @@ void shortcuts_load_file(ShortcutConfig *sc, const char *path);
 void shortcuts_load(ShortcutConfig *sc);
 void shortcuts_grab_keys(Display *dpy, Window root, const ShortcutConfig *sc);
 const ShortcutBinding *shortcuts_match_event(const ShortcutConfig *sc, unsigned int state, KeySym sym);
+const MouseBinding *shortcuts_match_mouse(const ShortcutConfig *sc, unsigned int state, unsigned int button);
 
 void config_rules_load_window_rules_file(WindowRuleList *out, const char *path);
 void config_rules_load_window_rules(WindowRuleList *out);

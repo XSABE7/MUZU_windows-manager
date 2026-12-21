@@ -8,13 +8,12 @@
 #include <strings.h>
 #include <unistd.h>
 #include <ctype.h>
-#include <fcntl.h>
 #include <pwd.h>
 #include <signal.h>
-#include <sys/stat.h>
 #include <X11/Xlib.h>
 #include <X11/Xutil.h>
 #include <X11/keysym.h>
+#include "config_gen.h"
 #include "config_rules.h"
 
 #define RELEVANT_MODS (Mod1Mask | Mod4Mask | ControlMask | ShiftMask)
@@ -54,103 +53,10 @@ static int config_path(const char *name, char *out, size_t len) {
     return (n > 0 && (size_t)n < len);
 }
 
-static void write_default(const char *name, const char *content) {
-    char path[600];
-    if (!config_path(name, path, sizeof(path))) return;
-    int fd = open(path, O_WRONLY | O_CREAT | O_EXCL | O_CLOEXEC, 0600);
-    if (fd < 0) return;
-    FILE *f = fdopen(fd, "w");
-    if (!f) {
-        close(fd);
-        return;
-    }
-    fputs(content, f);
-    fclose(f);
-}
-
 void config_rules_ensure_files(void) {
-    const char *home = resolve_home_dir();
-    if (!home) return;
     char dir[512];
-    if (snprintf(dir, sizeof(dir), "%s/.config", home) >= (int)sizeof(dir)) return;
-    mkdir(dir, 0700);
     if (!config_dir(dir, sizeof(dir))) return;
-    mkdir(dir, 0700);
-
-    write_default("shortcuts.conf",
-        "# MUZUwm keyboard shortcuts:  MODS+KEY = ACTION\n"
-        "# Modifiers: Super, Alt, Ctrl, Shift\n"
-        "# Actions: tile_left tile_right maximize fullscreen float close_window launcher exec <command>\n"
-        "#          workspace_1..workspace_10 move_workspace_1..move_workspace_10 workspace_next workspace_prev\n"
-        "#          monitor_focus_next monitor_focus_prev monitor_move_next monitor_move_prev\n"
-        "#          toggle_tiling_mode free_move_left free_move_right free_move_up free_move_down\n"
-        "#          tiling_snap_left tiling_snap_right alttab_next alttab_same_app layout_next slot_1..slot_10\n"
-        "Super+F1 = toggle_tiling_mode\n"
-        "Super+Ctrl+Left = free_move_left\n"
-        "Super+Ctrl+Right = free_move_right\n"
-        "Super+Ctrl+Up = free_move_up\n"
-        "Super+Ctrl+Down = free_move_down\n"
-        "Ctrl+Left = tiling_snap_left\n"
-        "Ctrl+Right = tiling_snap_right\n"
-        "Alt+Tab = alttab_next\n"
-        "Alt+grave = alttab_same_app\n"
-        "Super+Space = layout_next\n"
-        "# Super+v = exec copyq toggle\n"
-        "Super+1 = slot_1\n"
-        "Super+2 = slot_2\n"
-        "Super+3 = slot_3\n"
-        "Super+4 = slot_4\n"
-        "Super+5 = slot_5\n"
-        "Super+6 = slot_6\n"
-        "Super+7 = slot_7\n"
-        "Super+8 = slot_8\n"
-        "Super+9 = slot_9\n"
-        "Super+0 = slot_10\n"
-        "Super+Left = tile_left\n"
-        "Super+Right = tile_right\n"
-        "Super+Up = maximize\n"
-        "Super+Down = float\n"
-        "Super+Return = exec wezterm\n"
-        "Super+b = exec google-chrome\n"
-        "Super+q = close_window\n"
-        "Super+x = close_window\n"
-        "Super+m = maximize\n"
-        "Super+z = minimize\n"
-        "Super+Ctrl+1 = workspace_1\n"
-        "Super+Ctrl+2 = workspace_2\n"
-        "Super+Ctrl+3 = workspace_3\n"
-        "Super+Ctrl+4 = workspace_4\n"
-        "Super+Shift+1 = move_workspace_1\n"
-        "Super+Shift+2 = move_workspace_2\n"
-        "Super+Shift+3 = move_workspace_3\n"
-        "Super+Shift+4 = move_workspace_4\n"
-        "Super+Page_Up = workspace_prev\n"
-        "Super+Page_Down = workspace_next\n"
-        "Super+Alt+Right = monitor_focus_next\n"
-        "Super+Alt+Left = monitor_focus_prev\n"
-        "Super+Alt+Shift+Right = monitor_move_next\n"
-        "Super+Alt+Shift+Left = monitor_move_prev\n");
-    write_default("settings.conf",
-        "# MUZUwm Core Settings\n"
-        "master_count = 1\n"
-        "workspace_count = 4\n"
-        "enable_alttab = 1\n"
-        "focus_follows_mouse = 1\n"
-        "enable_desktop_menu = 1\n"
-        "border_width = 2\n"
-        "new_window_behavior = float\n"
-        "focus_border_color = #89b4fa\n"
-        "unfocus_border_color = #45475a\n");
-    write_default("rules.conf",
-        "# MUZUwm Window Rules:  match_type:match_value = key1=val1, key2=val2, ...\n"
-        "# match_type: class | instance | title\n"
-        "# keys: workspace (1..N), mode (float|tile), sticky (0|1), layer (normal|above|below),\n"
-        "#       border (0|1), fullscreen (0|1), center (0|1), focus (0|1), size (WxH)\n"
-        "#\n"
-        "# class:Gimp = workspace=2, mode=float, center=1\n"
-        "# class:pavucontrol = mode=float, center=1, size=720x520\n"
-        "# class:Picture-in-Picture = mode=float, sticky=1, layer=above\n"
-        "# instance:scratchterm = mode=float, center=1, size=900x540\n");
+    config_gen_write_defaults(dir, CONFIG_GEN_ALL, 0);
 }
 
 static int read_setting_from_file(const char *path, const char *key, char *out, size_t out_len) {
@@ -236,17 +142,6 @@ int config_is_desktop_menu_enabled(void) {
     return parse_bool_setting("enable_desktop_menu", 1);
 }
 
-int config_get_border_width(void) {
-    char value[32];
-    if (!config_get_setting("border_width", value, sizeof(value))) return 2;
-    char *end = NULL;
-    long bw = strtol(value, &end, 10);
-    if (!end || *end != '\0') return 2;
-    if (bw < 0) return 0;
-    if (bw > 16) return 16;
-    return (int)bw;
-}
-
 static int config_get_min_window_dim(const char *key, int fallback) {
     char value[32];
     if (!config_get_setting(key, value, sizeof(value))) return fallback;
@@ -304,27 +199,30 @@ int config_parse_hex_color(const char *hex, unsigned short *r16, unsigned short 
     return 1;
 }
 
-static void read_validated_hex_setting(const char *key, const char *fallback, char *out, size_t out_len) {
+static void read_enum_setting(const char *key, const char * const *allowed,
+                              size_t n_allowed, const char *fallback,
+                              char *out, size_t out_len) {
     if (!out || out_len == 0) return;
     char val[32];
-    if (config_get_setting(key, val, sizeof(val)) &&
-        config_parse_hex_color(val, NULL, NULL, NULL)) {
-        if (val[0] == '#') {
-            snprintf(out, out_len, "%s", val);
-        } else {
-            snprintf(out, out_len, "#%s", val);
+    if (config_get_setting(key, val, sizeof(val))) {
+        for (size_t i = 0; i < n_allowed; i++) {
+            if (strcasecmp(val, allowed[i]) == 0) {
+                snprintf(out, out_len, "%s", allowed[i]);
+                return;
+            }
         }
-        return;
     }
     snprintf(out, out_len, "%s", fallback);
 }
 
-void config_get_focus_border_color(char *out, size_t out_len) {
-    read_validated_hex_setting("focus_border_color", "#89b4fa", out, out_len);
+void config_get_theme_mode(char *out, size_t out_len) {
+    static const char * const modes[] = { "light", "dark", "auto" };
+    read_enum_setting("theme_mode", modes, 3, "light", out, out_len);
 }
 
-void config_get_unfocus_border_color(char *out, size_t out_len) {
-    read_validated_hex_setting("unfocus_border_color", "#45475a", out, out_len);
+void config_get_theme_backend(char *out, size_t out_len) {
+    static const char * const backends[] = { "auto", "cairo", "gtk3" };
+    read_enum_setting("theme_backend", backends, 3, "auto", out, out_len);
 }
 
 static int is_safe_xkb_chars(const char *s, int allow_colon) {
@@ -429,10 +327,20 @@ static KeySym parse_key_name(const char *name) {
     return s;
 }
 
-// Parses "Super+Shift+b" into modifier mask and keysym; returns 0 on malformed input
-static int parse_combo(char *combo, unsigned int *mods, KeySym *sym) {
+static unsigned int parse_mouse_button(const char *name) {
+    if (strcasecmp(name, "MLEFT") == 0) return Button1;
+    if (strcasecmp(name, "MMIDDLE") == 0) return Button2;
+    if (strcasecmp(name, "MRIGHT") == 0) return Button3;
+    return 0;
+}
+
+// Parses "Super+Shift+b" or "Super+MLEFT" into modifier mask and keysym or mouse button; returns 0 on malformed input
+static int parse_combo_target(char *combo, unsigned int *mods,
+                              int *is_mouse, KeySym *sym, unsigned int *button) {
     *mods = 0;
+    *is_mouse = 0;
     *sym = NoSymbol;
+    *button = 0;
     char *save = NULL;
     char *tok = strtok_r(combo, "+", &save);
     char *last = NULL;
@@ -450,40 +358,75 @@ static int parse_combo(char *combo, unsigned int *mods, KeySym *sym) {
         tok = strtok_r(NULL, "+", &save);
     }
     if (!last) return 0;
+    unsigned int btn = parse_mouse_button(last);
+    if (btn != 0) {
+        *is_mouse = 1;
+        *button = btn;
+        return 1;
+    }
     *sym = parse_key_name(last);
     return *sym != NoSymbol;
 }
 
 static int parse_action(char *action, ShortcutActionType *type, int *target_ws, char *cmd, size_t cmd_len) {
+    static const struct {
+        const char *name;
+        ShortcutActionType type;
+    } action_table[] = {
+        { "tile_left",          SHORTCUT_ACT_TILE_LEFT },
+        { "tile_right",         SHORTCUT_ACT_TILE_RIGHT },
+        { "maximize",           SHORTCUT_ACT_MAXIMIZE },
+        { "fullscreen",         SHORTCUT_ACT_FULLSCREEN },
+        { "float",              SHORTCUT_ACT_FLOAT },
+        { "close_window",       SHORTCUT_ACT_CLOSE },
+        { "close",              SHORTCUT_ACT_CLOSE },
+        { "minimize",           SHORTCUT_ACT_MINIMIZE },
+        { "hide",               SHORTCUT_ACT_MINIMIZE },
+        { "launcher",           SHORTCUT_ACT_LAUNCHER },
+        { "layout_next",        SHORTCUT_ACT_LAYOUT_NEXT },
+        { "layout_toggle",      SHORTCUT_ACT_LAYOUT_NEXT },
+        { "alttab_next",        SHORTCUT_ACT_ALTTAB_NEXT },
+        { "alttab_same_app",    SHORTCUT_ACT_ALTTAB_SAME_APP },
+        { "workspace_next",     SHORTCUT_ACT_WS_NEXT },
+        { "workspace_prev",     SHORTCUT_ACT_WS_PREV },
+        { "monitor_focus_next", SHORTCUT_ACT_MON_FOCUS_NEXT },
+        { "monitor_focus_prev", SHORTCUT_ACT_MON_FOCUS_PREV },
+        { "monitor_move_next",  SHORTCUT_ACT_MON_MOVE_NEXT },
+        { "monitor_move_prev",  SHORTCUT_ACT_MON_MOVE_PREV },
+        { "focus_west",         SHORTCUT_ACT_FOCUS_WEST },
+        { "focus_east",         SHORTCUT_ACT_FOCUS_EAST },
+        { "focus_north",        SHORTCUT_ACT_FOCUS_NORTH },
+        { "focus_south",        SHORTCUT_ACT_FOCUS_SOUTH },
+        { "swap_west",          SHORTCUT_ACT_SWAP_WEST },
+        { "swap_east",          SHORTCUT_ACT_SWAP_EAST },
+        { "swap_north",         SHORTCUT_ACT_SWAP_NORTH },
+        { "swap_south",         SHORTCUT_ACT_SWAP_SOUTH },
+        { "rotate_cw",          SHORTCUT_ACT_ROTATE_CW },
+        { "rotate_ccw",         SHORTCUT_ACT_ROTATE_CCW },
+        { "flip_horizontal",    SHORTCUT_ACT_FLIP_H },
+        { "flip_vertical",      SHORTCUT_ACT_FLIP_V },
+        { "balance",            SHORTCUT_ACT_BALANCE },
+        { "equalize",           SHORTCUT_ACT_EQUALIZE },
+        { "move_window",        SHORTCUT_ACT_MOVE_WINDOW },
+        { "resize_window",      SHORTCUT_ACT_RESIZE_WINDOW },
+        { "logout",             SHORTCUT_ACT_LOGOUT },
+        { "exit",               SHORTCUT_ACT_LOGOUT },
+        { "quit",               SHORTCUT_ACT_LOGOUT },
+    };
+
     cmd[0] = '\0';
     *target_ws = 0;
-    if (strcasecmp(action, "none") == 0) *type = SHORTCUT_ACT_NONE;
-    else if (strcmp(action, "tile_left") == 0) *type = SHORTCUT_ACT_TILE_LEFT;
-    else if (strcmp(action, "tile_right") == 0) *type = SHORTCUT_ACT_TILE_RIGHT;
-    else if (strcmp(action, "maximize") == 0) *type = SHORTCUT_ACT_MAXIMIZE;
-    else if (strcmp(action, "fullscreen") == 0) *type = SHORTCUT_ACT_FULLSCREEN;
-    else if (strcmp(action, "float") == 0) *type = SHORTCUT_ACT_FLOAT;
-    else if (strcmp(action, "close_window") == 0 || strcmp(action, "close") == 0) *type = SHORTCUT_ACT_CLOSE;
-    else if (strcmp(action, "minimize") == 0 || strcmp(action, "hide") == 0) *type = SHORTCUT_ACT_MINIMIZE;
-    else if (strcmp(action, "launcher") == 0) *type = SHORTCUT_ACT_LAUNCHER;
-    else if (strcmp(action, "layout_next") == 0 || strcmp(action, "layout_toggle") == 0) *type = SHORTCUT_ACT_LAYOUT_NEXT;
-    else if (strcmp(action, "alttab_next") == 0) *type = SHORTCUT_ACT_ALTTAB_NEXT;
-    else if (strcmp(action, "alttab_same_app") == 0) *type = SHORTCUT_ACT_ALTTAB_SAME_APP;
-    else if (strcmp(action, "tiling_snap_left") == 0) *type = SHORTCUT_ACT_SNAP_LEFT_TILING;
-    else if (strcmp(action, "tiling_snap_right") == 0) *type = SHORTCUT_ACT_SNAP_RIGHT_TILING;
-    else if (strcmp(action, "workspace_next") == 0) *type = SHORTCUT_ACT_WS_NEXT;
-    else if (strcmp(action, "workspace_prev") == 0) *type = SHORTCUT_ACT_WS_PREV;
-    else if (strcmp(action, "monitor_focus_next") == 0) *type = SHORTCUT_ACT_MON_FOCUS_NEXT;
-    else if (strcmp(action, "monitor_focus_prev") == 0) *type = SHORTCUT_ACT_MON_FOCUS_PREV;
-    else if (strcmp(action, "monitor_move_next") == 0) *type = SHORTCUT_ACT_MON_MOVE_NEXT;
-    else if (strcmp(action, "monitor_move_prev") == 0) *type = SHORTCUT_ACT_MON_MOVE_PREV;
-    else if (strcmp(action, "toggle_tiling_mode") == 0) *type = SHORTCUT_ACT_TOGGLE_TILING_MODE;
-    else if (strcmp(action, "free_move_left") == 0) *type = SHORTCUT_ACT_FREE_MOVE_LEFT;
-    else if (strcmp(action, "free_move_right") == 0) *type = SHORTCUT_ACT_FREE_MOVE_RIGHT;
-    else if (strcmp(action, "free_move_up") == 0) *type = SHORTCUT_ACT_FREE_MOVE_UP;
-    else if (strcmp(action, "free_move_down") == 0) *type = SHORTCUT_ACT_FREE_MOVE_DOWN;
-    else if (strcmp(action, "logout") == 0 || strcmp(action, "exit") == 0 || strcmp(action, "quit") == 0) *type = SHORTCUT_ACT_LOGOUT;
-    else if (strncmp(action, "slot_", 5) == 0) {
+    if (strcasecmp(action, "none") == 0) {
+        *type = SHORTCUT_ACT_NONE;
+        return 1;
+    }
+    for (size_t i = 0; i < sizeof(action_table) / sizeof(action_table[0]); i++) {
+        if (strcmp(action, action_table[i].name) == 0) {
+            *type = action_table[i].type;
+            return 1;
+        }
+    }
+    if (strncmp(action, "slot_", 5) == 0) {
         char *end = NULL;
         long n = strtol(action + 5, &end, 10);
         if (!end || *end != '\0' || n < 1 || n > 10) return 0;
@@ -533,9 +476,38 @@ static void shortcuts_set(ShortcutConfig *sc, unsigned int mods, KeySym sym,
     snprintf(sc->bindings[idx].exec_cmd, sizeof(sc->bindings[idx].exec_cmd), "%s", cmd ? cmd : "");
 }
 
+static void shortcuts_set_mouse(ShortcutConfig *sc, unsigned int mods, unsigned int button,
+                                ShortcutActionType type, const char *cmd) {
+    int limit = sc->mouse_count;
+    if (limit > MAX_MOUSE_BINDINGS) limit = MAX_MOUSE_BINDINGS;
+    int idx = -1;
+    for (int i = 0; i < limit; i++) {
+        if (sc->mouse_bindings[i].mod_mask == mods && sc->mouse_bindings[i].button == button) {
+            idx = i;
+            break;
+        }
+    }
+    if (idx < 0) {
+        if (sc->mouse_count >= MAX_MOUSE_BINDINGS) return;
+        idx = sc->mouse_count++;
+    }
+    sc->mouse_bindings[idx].mod_mask = mods;
+    sc->mouse_bindings[idx].button = button;
+    sc->mouse_bindings[idx].type = type;
+    snprintf(sc->mouse_bindings[idx].exec_cmd, sizeof(sc->mouse_bindings[idx].exec_cmd),
+             "%s", cmd ? cmd : "");
+}
+
+static void shortcuts_init_mouse_defaults(ShortcutConfig *sc) {
+    sc->mouse_count = 0;
+    shortcuts_set_mouse(sc, Mod4Mask, Button1, SHORTCUT_ACT_MOVE_WINDOW, NULL);
+    shortcuts_set_mouse(sc, Mod4Mask, Button3, SHORTCUT_ACT_RESIZE_WINDOW, NULL);
+}
+
 void shortcuts_init_defaults(ShortcutConfig *sc) {
     if (!sc) return;
     sc->count = 0;
+    shortcuts_init_mouse_defaults(sc);
     shortcuts_set(sc, Mod4Mask, XK_Left, SHORTCUT_ACT_TILE_LEFT, 0, NULL);
     shortcuts_set(sc, Mod4Mask, XK_Right, SHORTCUT_ACT_TILE_RIGHT, 0, NULL);
     shortcuts_set(sc, Mod4Mask, XK_Up, SHORTCUT_ACT_MAXIMIZE, 0, NULL);
@@ -560,13 +532,6 @@ void shortcuts_init_defaults(ShortcutConfig *sc) {
     shortcuts_set(sc, Mod4Mask | Mod1Mask, XK_Left, SHORTCUT_ACT_MON_FOCUS_PREV, 0, NULL);
     shortcuts_set(sc, Mod4Mask | Mod1Mask | ShiftMask, XK_Right, SHORTCUT_ACT_MON_MOVE_NEXT, 0, NULL);
     shortcuts_set(sc, Mod4Mask | Mod1Mask | ShiftMask, XK_Left, SHORTCUT_ACT_MON_MOVE_PREV, 0, NULL);
-    shortcuts_set(sc, Mod4Mask, XK_F1, SHORTCUT_ACT_TOGGLE_TILING_MODE, 0, NULL);
-    shortcuts_set(sc, Mod4Mask | ControlMask, XK_Left, SHORTCUT_ACT_FREE_MOVE_LEFT, 0, NULL);
-    shortcuts_set(sc, Mod4Mask | ControlMask, XK_Right, SHORTCUT_ACT_FREE_MOVE_RIGHT, 0, NULL);
-    shortcuts_set(sc, Mod4Mask | ControlMask, XK_Up, SHORTCUT_ACT_FREE_MOVE_UP, 0, NULL);
-    shortcuts_set(sc, Mod4Mask | ControlMask, XK_Down, SHORTCUT_ACT_FREE_MOVE_DOWN, 0, NULL);
-    shortcuts_set(sc, ControlMask, XK_Left, SHORTCUT_ACT_SNAP_LEFT_TILING, 0, NULL);
-    shortcuts_set(sc, ControlMask, XK_Right, SHORTCUT_ACT_SNAP_RIGHT_TILING, 0, NULL);
     shortcuts_set(sc, Mod1Mask, XK_Tab, SHORTCUT_ACT_ALTTAB_NEXT, 0, NULL);
     shortcuts_set(sc, Mod1Mask, XK_grave, SHORTCUT_ACT_ALTTAB_SAME_APP, 0, NULL);
     shortcuts_set(sc, Mod4Mask, XK_space, SHORTCUT_ACT_LAYOUT_NEXT, 0, NULL);
@@ -600,16 +565,26 @@ void shortcuts_load_file(ShortcutConfig *sc, const char *path) {
         char *action = trim(eq + 1);
         if (combo[0] == '\0' || action[0] == '\0') continue;
 
-        unsigned int mods;
-        KeySym sym;
-        if (!parse_combo(combo, &mods, &sym)) continue;
+        unsigned int mods = 0;
+        int is_mouse = 0;
+        KeySym sym = NoSymbol;
+        unsigned int button = 0;
+        if (!parse_combo_target(combo, &mods, &is_mouse, &sym, &button)) continue;
         ShortcutActionType type;
         int target_ws = 0;
         char cmd[256];
         if (!parse_action(action, &type, &target_ws, cmd, sizeof(cmd))) continue;
-        shortcuts_set(sc, mods, sym, type, target_ws, cmd);
+        if (is_mouse) {
+            shortcuts_set_mouse(sc, mods, button, type, cmd);
+        } else {
+            shortcuts_set(sc, mods, sym, type, target_ws, cmd);
+        }
     }
     fclose(f);
+
+    if (sc->mouse_count == 0) {
+        shortcuts_init_mouse_defaults(sc);
+    }
 }
 
 void shortcuts_load(ShortcutConfig *sc) {
@@ -627,10 +602,8 @@ void shortcuts_grab_keys(Display *dpy, Window root, const ShortcutConfig *sc) {
     for (int i = 0; i < sc->count; i++) {
         ShortcutActionType t = sc->bindings[i].type;
         if (t == SHORTCUT_ACT_NONE) continue;
-        /* Tiling-only and Alt+Tab bindings are grabbed conditionally by actions.c. */
-        if (t == SHORTCUT_ACT_ALTTAB_NEXT || t == SHORTCUT_ACT_ALTTAB_SAME_APP ||
-            t == SHORTCUT_ACT_SNAP_LEFT_TILING || t == SHORTCUT_ACT_SNAP_RIGHT_TILING ||
-            (t >= SHORTCUT_ACT_FREE_MOVE_LEFT && t <= SHORTCUT_ACT_FREE_MOVE_DOWN)) {
+        /* Alt+Tab bindings are grabbed conditionally by actions.c. */
+        if (t == SHORTCUT_ACT_ALTTAB_NEXT || t == SHORTCUT_ACT_ALTTAB_SAME_APP) {
             continue;
         }
         KeyCode kc = XKeysymToKeycode(dpy, sc->bindings[i].keysym);
@@ -649,6 +622,19 @@ const ShortcutBinding *shortcuts_match_event(const ShortcutConfig *sc, unsigned 
     for (int i = 0; i < sc->count; i++) {
         if (sc->bindings[i].mod_mask == mods && lower_keysym(sc->bindings[i].keysym) == lo) {
             return &sc->bindings[i];
+        }
+    }
+    return NULL;
+}
+
+const MouseBinding *shortcuts_match_mouse(const ShortcutConfig *sc, unsigned int state, unsigned int button) {
+    if (!sc) return NULL;
+    unsigned int mods = state & RELEVANT_MODS;
+    int limit = sc->mouse_count;
+    if (limit > MAX_MOUSE_BINDINGS) limit = MAX_MOUSE_BINDINGS;
+    for (int i = 0; i < limit; i++) {
+        if (sc->mouse_bindings[i].mod_mask == mods && sc->mouse_bindings[i].button == button) {
+            return &sc->mouse_bindings[i];
         }
     }
     return NULL;

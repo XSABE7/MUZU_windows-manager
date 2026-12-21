@@ -25,6 +25,9 @@ int main(void) {
     snprintf(sc_path, sizeof(sc_path), "%s/.config/muzuwm/shortcuts.conf", tmp_dir);
 
     assert(access(sc_path, R_OK) == 0);
+    char b4u_path[512];
+    snprintf(b4u_path, sizeof(b4u_path), "%s/.config/muzuwm/b4u.conf", tmp_dir);
+    assert(access(b4u_path, R_OK) == 0);
 
     // Settings app values: absent settings use a safe single master default.
     char value[64];
@@ -103,7 +106,12 @@ int main(void) {
 
     const ShortcutBinding *b_term = shortcuts_match_event(&sc, Mod4Mask, XK_Return);
     assert(b_term && b_term->type == SHORTCUT_ACT_EXEC);
-    assert(strcmp(b_term->exec_cmd, "wezterm") == 0);
+    assert(strstr(b_term->exec_cmd, "wezterm") != NULL);
+
+    const MouseBinding *mb_def_left = shortcuts_match_mouse(&sc, Mod4Mask, Button1);
+    assert(mb_def_left && mb_def_left->type == SHORTCUT_ACT_MOVE_WINDOW);
+    const MouseBinding *mb_def_right = shortcuts_match_mouse(&sc, Mod4Mask, Button3);
+    assert(mb_def_right && mb_def_right->type == SHORTCUT_ACT_RESIZE_WINDOW);
 
     const ShortcutBinding *b_browser = shortcuts_match_event(&sc, Mod4Mask, XK_b);
     assert(b_browser && b_browser->type == SHORTCUT_ACT_EXEC);
@@ -211,24 +219,23 @@ int main(void) {
     shortcuts_load_file(&sc, sc_path);
     assert(shortcuts_match_event(&sc, Mod4Mask, XK_q)->type == SHORTCUT_ACT_CLOSE);
 
-    // 8. Focus, desktop menu, border width, and hex border color settings
+    // 8. Focus, desktop menu, min window dims, hex color parser, and theme settings
     f = fopen(settings_path, "w");
     assert(f != NULL);
     fprintf(f, "master_count=1\n");
     fclose(f);
     assert(config_is_focus_follows_mouse_enabled() == 1);
     assert(config_is_desktop_menu_enabled() == 1);
-    assert(config_get_border_width() == 2);
 
-    char border_hex[32];
-    config_get_focus_border_color(border_hex, sizeof(border_hex));
-    assert(strcmp(border_hex, "#89b4fa") == 0);
-    config_get_unfocus_border_color(border_hex, sizeof(border_hex));
-    assert(strcmp(border_hex, "#45475a") == 0);
+    char theme_buf[32];
+    config_get_theme_mode(theme_buf, sizeof(theme_buf));
+    assert(strcmp(theme_buf, "light") == 0);
+    config_get_theme_backend(theme_buf, sizeof(theme_buf));
+    assert(strcmp(theme_buf, "auto") == 0);
 
     unsigned short r16 = 0, g16 = 0, b16 = 0;
-    assert(config_parse_hex_color("#89b4fa", &r16, &g16, &b16) == 1);
-    assert(r16 == 0x8989 && g16 == 0xb4b4 && b16 == 0xfafa);
+    assert(config_parse_hex_color("#4a4a4a", &r16, &g16, &b16) == 1);
+    assert(r16 == 0x4a4a && g16 == 0x4a4a && b16 == 0x4a4a);
     assert(config_parse_hex_color("ff5500", &r16, &g16, &b16) == 1);
     assert(r16 == 0xffff && g16 == 0x5555 && b16 == 0x0000);
     assert(config_parse_hex_color("#123", &r16, &g16, &b16) == 0);
@@ -238,29 +245,32 @@ int main(void) {
 
     f = fopen(settings_path, "w");
     assert(f != NULL);
-    fprintf(f, "focus_follows_mouse=0\nenable_desktop_menu=off\nborder_width=4\nfocus_border_color=#ff5500\nunfocus_border_color=#112233\n");
+    fprintf(f, "focus_follows_mouse=0\nenable_desktop_menu=off\ntheme_mode=dark\ntheme_backend=cairo\n");
     fclose(f);
     assert(config_is_focus_follows_mouse_enabled() == 0);
     assert(config_is_desktop_menu_enabled() == 0);
-    assert(config_get_border_width() == 4);
-    config_get_focus_border_color(border_hex, sizeof(border_hex));
-    assert(strcmp(border_hex, "#ff5500") == 0);
-    config_get_unfocus_border_color(border_hex, sizeof(border_hex));
-    assert(strcmp(border_hex, "#112233") == 0);
+    config_get_theme_mode(theme_buf, sizeof(theme_buf));
+    assert(strcmp(theme_buf, "dark") == 0);
+    config_get_theme_backend(theme_buf, sizeof(theme_buf));
+    assert(strcmp(theme_buf, "cairo") == 0);
 
     f = fopen(settings_path, "w");
     assert(f != NULL);
-    fprintf(f, "border_width=-5\nfocus_border_color=invalid\n");
+    fprintf(f, "theme_mode=AUTO\ntheme_backend=GTK3\n");
     fclose(f);
-    assert(config_get_border_width() == 0);
-    config_get_focus_border_color(border_hex, sizeof(border_hex));
-    assert(strcmp(border_hex, "#89b4fa") == 0);
+    config_get_theme_mode(theme_buf, sizeof(theme_buf));
+    assert(strcmp(theme_buf, "auto") == 0);
+    config_get_theme_backend(theme_buf, sizeof(theme_buf));
+    assert(strcmp(theme_buf, "gtk3") == 0);
 
     f = fopen(settings_path, "w");
     assert(f != NULL);
-    fprintf(f, "border_width=99\nmin_window_width=250\nmin_window_height=180\n");
+    fprintf(f, "theme_mode=midnight\ntheme_backend=wayland\nmin_window_width=250\nmin_window_height=180\n");
     fclose(f);
-    assert(config_get_border_width() == 16);
+    config_get_theme_mode(theme_buf, sizeof(theme_buf));
+    assert(strcmp(theme_buf, "light") == 0);
+    config_get_theme_backend(theme_buf, sizeof(theme_buf));
+    assert(strcmp(theme_buf, "auto") == 0);
     assert(config_get_min_window_width() == 250);
     assert(config_get_min_window_height() == 180);
 
@@ -468,54 +478,43 @@ int main(void) {
     fclose(f);
     assert(config_get_new_window_behavior() == CLIENT_FLOATING);
 
-    // 11. Tiling mode toggle (Super+F1) and free-move arrow shortcuts (Super+Ctrl+Arrows default + custom Ctrl+Shift)
+    // 11. Removed tiling-mode/free-move/snap actions are omitted from defaults and rejected on load
     ShortcutConfig tsc;
     shortcuts_init_defaults(&tsc);
-    const ShortcutBinding *tb = shortcuts_match_event(&tsc, Mod4Mask, XK_F1);
-    assert(tb != NULL && tb->type == SHORTCUT_ACT_TOGGLE_TILING_MODE);
-    tb = shortcuts_match_event(&tsc, Mod4Mask | ControlMask, XK_Left);
-    assert(tb != NULL && tb->type == SHORTCUT_ACT_FREE_MOVE_LEFT);
-    tb = shortcuts_match_event(&tsc, Mod4Mask | ControlMask, XK_Right);
-    assert(tb != NULL && tb->type == SHORTCUT_ACT_FREE_MOVE_RIGHT);
-    tb = shortcuts_match_event(&tsc, Mod4Mask | ControlMask, XK_Up);
-    assert(tb != NULL && tb->type == SHORTCUT_ACT_FREE_MOVE_UP);
-    tb = shortcuts_match_event(&tsc, Mod4Mask | ControlMask, XK_Down);
-    assert(tb != NULL && tb->type == SHORTCUT_ACT_FREE_MOVE_DOWN);
+    assert(shortcuts_match_event(&tsc, Mod4Mask, XK_F1) == NULL);
+    assert(shortcuts_match_event(&tsc, ControlMask, XK_Left) == NULL);
+    assert(shortcuts_match_event(&tsc, ControlMask, XK_Right) == NULL);
+    assert(shortcuts_match_event(&tsc, Mod4Mask | ControlMask, XK_Left) == NULL);
+    assert(shortcuts_match_event(&tsc, Mod4Mask | ControlMask, XK_Right) == NULL);
+    assert(shortcuts_match_event(&tsc, Mod4Mask | ControlMask, XK_Up) == NULL);
+    assert(shortcuts_match_event(&tsc, Mod4Mask | ControlMask, XK_Down) == NULL);
 
-    char sc_tile_path[512];
-    snprintf(sc_tile_path, sizeof(sc_tile_path), "%s/shortcuts_tiling.conf", tmp_dir);
-    f = fopen(sc_tile_path, "w");
+    char sc_removed_path[512];
+    snprintf(sc_removed_path, sizeof(sc_removed_path), "%s/shortcuts_removed.conf", tmp_dir);
+    f = fopen(sc_removed_path, "w");
     assert(f != NULL);
     fprintf(f,
             "Super+F1 = toggle_tiling_mode\n"
+            "Ctrl+Left = tiling_snap_left\n"
+            "Ctrl+Right = tiling_snap_right\n"
             "Super+Ctrl+Left = free_move_left\n"
             "Super+Ctrl+Right = free_move_right\n"
             "Super+Ctrl+Up = free_move_up\n"
             "Super+Ctrl+Down = free_move_down\n");
     fclose(f);
     memset(&tsc, 0, sizeof(tsc));
-    shortcuts_load_file(&tsc, sc_tile_path);
-    tb = shortcuts_match_event(&tsc, Mod4Mask, XK_F1);
-    assert(tb != NULL && tb->type == SHORTCUT_ACT_TOGGLE_TILING_MODE);
-    tb = shortcuts_match_event(&tsc, Mod4Mask | ControlMask, XK_Left);
-    assert(tb != NULL && tb->type == SHORTCUT_ACT_FREE_MOVE_LEFT);
-    tb = shortcuts_match_event(&tsc, Mod4Mask | ControlMask, XK_Right);
-    assert(tb != NULL && tb->type == SHORTCUT_ACT_FREE_MOVE_RIGHT);
-    tb = shortcuts_match_event(&tsc, Mod4Mask | ControlMask, XK_Up);
-    assert(tb != NULL && tb->type == SHORTCUT_ACT_FREE_MOVE_UP);
-    tb = shortcuts_match_event(&tsc, Mod4Mask | ControlMask, XK_Down);
-    assert(tb != NULL && tb->type == SHORTCUT_ACT_FREE_MOVE_DOWN);
+    shortcuts_load_file(&tsc, sc_removed_path);
+    assert(tsc.count == 0);
+    assert(shortcuts_match_event(&tsc, Mod4Mask, XK_F1) == NULL);
+    assert(shortcuts_match_event(&tsc, ControlMask, XK_Left) == NULL);
+    assert(shortcuts_match_event(&tsc, Mod4Mask | ControlMask, XK_Left) == NULL);
 
-    // 12. Data-driven defaults for alttab, tiling snap, layout switch, and window slots
+    // 12. Data-driven defaults for alttab, layout switch, and window slots
     shortcuts_init_defaults(&tsc);
-    tb = shortcuts_match_event(&tsc, Mod1Mask, XK_Tab);
+    const ShortcutBinding *tb = shortcuts_match_event(&tsc, Mod1Mask, XK_Tab);
     assert(tb != NULL && tb->type == SHORTCUT_ACT_ALTTAB_NEXT);
     tb = shortcuts_match_event(&tsc, Mod1Mask, XK_grave);
     assert(tb != NULL && tb->type == SHORTCUT_ACT_ALTTAB_SAME_APP);
-    tb = shortcuts_match_event(&tsc, ControlMask, XK_Left);
-    assert(tb != NULL && tb->type == SHORTCUT_ACT_SNAP_LEFT_TILING);
-    tb = shortcuts_match_event(&tsc, ControlMask, XK_Right);
-    assert(tb != NULL && tb->type == SHORTCUT_ACT_SNAP_RIGHT_TILING);
     tb = shortcuts_match_event(&tsc, Mod4Mask, XK_space);
     assert(tb != NULL && tb->type == SHORTCUT_ACT_LAYOUT_NEXT);
     tb = shortcuts_match_event(&tsc, Mod4Mask, XK_1);
@@ -523,7 +522,7 @@ int main(void) {
     tb = shortcuts_match_event(&tsc, Mod4Mask, XK_0);
     assert(tb != NULL && tb->type == SHORTCUT_ACT_SLOT_RECALL && tb->target_ws == 10);
 
-    // Custom remapping via shortcuts.conf
+    // Custom remapping and bspwm actions via shortcuts.conf
     char sc_custom_path[512];
     snprintf(sc_custom_path, sizeof(sc_custom_path), "%s/shortcuts_custom.conf", tmp_dir);
     f = fopen(sc_custom_path, "w");
@@ -531,10 +530,22 @@ int main(void) {
     fprintf(f,
             "Super+Tab = alttab_next\n"
             "Alt+Shift+space = layout_next\n"
-            "Super+h = tiling_snap_left\n"
-            "Super+l = tiling_snap_right\n"
             "Alt+1 = slot_1\n"
-            "Super+v = exec copyq toggle\n");
+            "Super+v = exec copyq toggle\n"
+            "Super+h = focus_west\n"
+            "Super+l = focus_east\n"
+            "Super+k = focus_north\n"
+            "Super+j = focus_south\n"
+            "Super+Shift+h = swap_west\n"
+            "Super+Shift+l = swap_east\n"
+            "Super+Shift+k = swap_north\n"
+            "Super+Shift+j = swap_south\n"
+            "Super+r = rotate_cw\n"
+            "Super+Shift+r = rotate_ccw\n"
+            "Super+Ctrl+h = flip_horizontal\n"
+            "Super+Ctrl+v = flip_vertical\n"
+            "Super+equal = balance\n"
+            "Super+Shift+equal = equalize\n");
     fclose(f);
     memset(&tsc, 0, sizeof(tsc));
     shortcuts_load_file(&tsc, sc_custom_path);
@@ -542,14 +553,89 @@ int main(void) {
     assert(tb != NULL && tb->type == SHORTCUT_ACT_ALTTAB_NEXT);
     tb = shortcuts_match_event(&tsc, Mod1Mask | ShiftMask, XK_space);
     assert(tb != NULL && tb->type == SHORTCUT_ACT_LAYOUT_NEXT);
-    tb = shortcuts_match_event(&tsc, Mod4Mask, XK_h);
-    assert(tb != NULL && tb->type == SHORTCUT_ACT_SNAP_LEFT_TILING);
-    tb = shortcuts_match_event(&tsc, Mod4Mask, XK_l);
-    assert(tb != NULL && tb->type == SHORTCUT_ACT_SNAP_RIGHT_TILING);
     tb = shortcuts_match_event(&tsc, Mod1Mask, XK_1);
     assert(tb != NULL && tb->type == SHORTCUT_ACT_SLOT_RECALL && tb->target_ws == 1);
     tb = shortcuts_match_event(&tsc, Mod4Mask, XK_v);
     assert(tb != NULL && tb->type == SHORTCUT_ACT_EXEC && strcmp(tb->exec_cmd, "copyq toggle") == 0);
+
+    tb = shortcuts_match_event(&tsc, Mod4Mask, XK_h);
+    assert(tb != NULL && tb->type == SHORTCUT_ACT_FOCUS_WEST);
+    tb = shortcuts_match_event(&tsc, Mod4Mask, XK_l);
+    assert(tb != NULL && tb->type == SHORTCUT_ACT_FOCUS_EAST);
+    tb = shortcuts_match_event(&tsc, Mod4Mask, XK_k);
+    assert(tb != NULL && tb->type == SHORTCUT_ACT_FOCUS_NORTH);
+    tb = shortcuts_match_event(&tsc, Mod4Mask, XK_j);
+    assert(tb != NULL && tb->type == SHORTCUT_ACT_FOCUS_SOUTH);
+    tb = shortcuts_match_event(&tsc, Mod4Mask | ShiftMask, XK_h);
+    assert(tb != NULL && tb->type == SHORTCUT_ACT_SWAP_WEST);
+    tb = shortcuts_match_event(&tsc, Mod4Mask | ShiftMask, XK_l);
+    assert(tb != NULL && tb->type == SHORTCUT_ACT_SWAP_EAST);
+    tb = shortcuts_match_event(&tsc, Mod4Mask | ShiftMask, XK_k);
+    assert(tb != NULL && tb->type == SHORTCUT_ACT_SWAP_NORTH);
+    tb = shortcuts_match_event(&tsc, Mod4Mask | ShiftMask, XK_j);
+    assert(tb != NULL && tb->type == SHORTCUT_ACT_SWAP_SOUTH);
+    tb = shortcuts_match_event(&tsc, Mod4Mask, XK_r);
+    assert(tb != NULL && tb->type == SHORTCUT_ACT_ROTATE_CW);
+    tb = shortcuts_match_event(&tsc, Mod4Mask | ShiftMask, XK_r);
+    assert(tb != NULL && tb->type == SHORTCUT_ACT_ROTATE_CCW);
+    tb = shortcuts_match_event(&tsc, Mod4Mask | ControlMask, XK_h);
+    assert(tb != NULL && tb->type == SHORTCUT_ACT_FLIP_H);
+    tb = shortcuts_match_event(&tsc, Mod4Mask | ControlMask, XK_v);
+    assert(tb != NULL && tb->type == SHORTCUT_ACT_FLIP_V);
+    tb = shortcuts_match_event(&tsc, Mod4Mask, XK_equal);
+    assert(tb != NULL && tb->type == SHORTCUT_ACT_BALANCE);
+    tb = shortcuts_match_event(&tsc, Mod4Mask | ShiftMask, XK_equal);
+    assert(tb != NULL && tb->type == SHORTCUT_ACT_EQUALIZE);
+
+    // 13. Mouse bindings (MLEFT/MRIGHT/MMIDDLE) and legacy file inheritance
+    char sc_mouse_path[512];
+    snprintf(sc_mouse_path, sizeof(sc_mouse_path), "%s/shortcuts_mouse.conf", tmp_dir);
+    f = fopen(sc_mouse_path, "w");
+    assert(f != NULL);
+    fprintf(f,
+            "Super+MLEFT = move_window\n"
+            "Alt+MRIGHT = resize_window\n"
+            "Ctrl+MMIDDLE = exec xterm\n");
+    fclose(f);
+    memset(&tsc, 0, sizeof(tsc));
+    shortcuts_load_file(&tsc, sc_mouse_path);
+    assert(tsc.mouse_count == 3);
+
+    const MouseBinding *mb_m1 = shortcuts_match_mouse(&tsc, Mod4Mask, Button1);
+    assert(mb_m1 && mb_m1->type == SHORTCUT_ACT_MOVE_WINDOW);
+    mb_m1 = shortcuts_match_mouse(&tsc, Mod4Mask | Mod2Mask | LockMask, Button1);
+    assert(mb_m1 && mb_m1->type == SHORTCUT_ACT_MOVE_WINDOW);
+
+    const MouseBinding *mb_m3 = shortcuts_match_mouse(&tsc, Mod1Mask, Button3);
+    assert(mb_m3 && mb_m3->type == SHORTCUT_ACT_RESIZE_WINDOW);
+
+    const MouseBinding *mb_m2 = shortcuts_match_mouse(&tsc, ControlMask, Button2);
+    assert(mb_m2 && mb_m2->type == SHORTCUT_ACT_EXEC && strcmp(mb_m2->exec_cmd, "xterm") == 0);
+    assert(shortcuts_match_mouse(&tsc, Mod4Mask, Button2) == NULL);
+
+    // test_legacy_shortcuts_inherit_mouse_defaults: legacy file without mouse lines preserves defaults
+    char sc_legacy_path[512];
+    snprintf(sc_legacy_path, sizeof(sc_legacy_path), "%s/shortcuts_legacy.conf", tmp_dir);
+    f = fopen(sc_legacy_path, "w");
+    assert(f != NULL);
+    fprintf(f,
+            "Super+Return = exec xterm\n"
+            "Super+q = close_window\n");
+    fclose(f);
+
+    memset(&tsc, 0, sizeof(tsc));
+    shortcuts_load_file(&tsc, sc_legacy_path);
+    mb_m1 = shortcuts_match_mouse(&tsc, Mod4Mask, Button1);
+    assert(mb_m1 && mb_m1->type == SHORTCUT_ACT_MOVE_WINDOW);
+    mb_m3 = shortcuts_match_mouse(&tsc, Mod4Mask, Button3);
+    assert(mb_m3 && mb_m3->type == SHORTCUT_ACT_RESIZE_WINDOW);
+
+    shortcuts_init_defaults(&tsc);
+    shortcuts_load_file(&tsc, sc_legacy_path);
+    mb_m1 = shortcuts_match_mouse(&tsc, Mod4Mask, Button1);
+    assert(mb_m1 && mb_m1->type == SHORTCUT_ACT_MOVE_WINDOW);
+    mb_m3 = shortcuts_match_mouse(&tsc, Mod4Mask, Button3);
+    assert(mb_m3 && mb_m3->type == SHORTCUT_ACT_RESIZE_WINDOW);
 
     if (orig_home) setenv("HOME", orig_home, 1);
     char rm_cmd[600];

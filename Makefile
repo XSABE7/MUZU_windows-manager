@@ -58,7 +58,7 @@ test_monitors: tests/test_monitors.c src/monitors.c src/struts.c
 test_workspace: tests/test_workspace.c src/workspace.c src/wm.c
 	$(CC) $(CFLAGS) $^ -o $@ $(LIBS)
 
-test_config_rules: tests/test_config_rules.c src/config_rules.c
+test_config_rules: tests/test_config_rules.c src/config_rules.c src/config_gen.c
 	$(CC) $(CFLAGS) $^ -o $@ $(LIBS)
 
 test_config_gen: tests/test_config_gen.c src/config_gen.c
