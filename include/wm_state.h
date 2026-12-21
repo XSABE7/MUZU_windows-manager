@@ -15,6 +15,7 @@
 #include "alttab.h"
 #include "bsp.h"
 #include "workspace.h"
+#include "beb4u.h"
 
 #define ROOT_EVENT_MASK (SubstructureRedirectMask | SubstructureNotifyMask | \
                          StructureNotifyMask | ButtonPressMask | KeyPressMask | PropertyChangeMask)
@@ -41,26 +42,24 @@ typedef struct WmState {
     int num_workspaces;
     StrutList *strut_list;
 
-    int tiling_mode_enabled;
     ClientMode new_window_behavior;
-    BspTree bsp_trees[MAX_WORKSPACE_COUNT];
+    BspTree bsp_trees[MAX_MONITORS][MAX_WORKSPACE_COUNT];
 
     Client *clients;
     DragState drag;
     SnapPreview snap_preview;
     Menu desktop_menu;
     AltTab alttab;
+    GtkTheme theme;
+    Beb4uConfig beb4u;
     ShortcutConfig sc;
     WindowRuleList rules;
     int alttab_enabled;
 
     int focus_follows_mouse_enabled;
     int desktop_menu_enabled;
-    int current_border_width;
     int min_window_w;
     int min_window_h;
-    unsigned long focus_border_pixel;
-    unsigned long unfocus_border_pixel;
 
     char applied_xkb_layouts[128];
     char applied_xkb_option[128];

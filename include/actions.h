@@ -15,19 +15,21 @@ void wm_spawn_terminal(void);
 void wm_desktop_menu_callback(int action_id, void *userdata);
 void wm_dismiss_desktop_menu(WmState *st);
 
-void wm_grab_client_mod_buttons(Display *d, Window w);
+void wm_grab_client_mod_buttons(WmState *st, Window w);
 void wm_update_client_focus_button_grabs(Display *d, const Client *c);
 void wm_cancel_active_drag(WmState *st);
 void wm_start_client_drag(WmState *st, Client *c, int is_resize, int resize_dir,
                           int start_x, int start_y);
 void wm_grab_alttab_keys(WmState *st, int enable);
-void wm_grab_tiling_mode_keys(WmState *st, int enable);
 void wm_start_alttab_switcher(WmState *st, int same_app_only, int reverse);
 
 int wm_get_pointer_monitor(WmState *st, int *out_px, int *out_py);
+int wm_client_monitor_idx(const WmState *st, const Client *c);
 void wm_monitor_layout_for_client(WmState *st, const Client *c, LayoutConfig *out_cfg);
 void wm_refresh_struts_and_workarea(WmState *st);
 void wm_reflow_all(WmState *st);
+void wm_sync_client_deco_frame(WmState *st, Client *c, int map_now);
+void wm_apply_new_window_behavior_change(WmState *st, ClientMode next_mode);
 
 void wm_set_focused_client(WmState *st, Client *c);
 void wm_raise_client_with_transients(WmState *st, Client *target_c);
@@ -45,8 +47,13 @@ void wm_toggle_maximize_client(WmState *st, Client *c);
 void wm_apply_fullscreen_client(WmState *st, Client *c, int want);
 void wm_bsp_remove_client(WmState *st, Client *c);
 void wm_bsp_place_client_snap(WmState *st, Client *c, SnapState snap);
-void wm_toggle_tiling_mode(WmState *st);
-void wm_free_move_client(WmState *st, Client *c, int dx, int dy);
+void wm_place_client_half_snap(WmState *st, Client *c, SnapState snap);
+void wm_bsp_focus_dir(WmState *st, Client *focused, BspDir dir);
+void wm_bsp_swap_dir(WmState *st, Client *focused, BspDir dir);
+void wm_bsp_rotate(WmState *st, Client *focused, int degrees);
+void wm_bsp_flip(WmState *st, Client *focused, BspFlipAxis axis);
+void wm_bsp_balance(WmState *st, Client *focused);
+void wm_bsp_equalize(WmState *st, Client *focused);
 
 void wm_client_manage(WmState *st, Window w);
 void wm_client_teardown(WmState *st, Window w);

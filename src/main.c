@@ -23,6 +23,7 @@
 #include "workspace.h"
 #include "wm_sync.h"
 #include "config_gen.h"
+#include "theme.h"
 
 #ifndef MUZUWM_VERSION
 #define MUZUWM_VERSION "unknown"
@@ -111,7 +112,7 @@ static void discover_existing_windows(WmState *st) {
 
 static void shutdown_wm(WmState *st) {
     wm_cancel_active_drag(st);
-    if (st->desktop_menu.is_visible) {
+    if (st->desktop_menu.is_visible && !st->desktop_menu.gtk_menu) {
         XUngrabPointer(st->dpy, CurrentTime);
     }
     if (st->alttab.is_visible) {
@@ -135,8 +136,10 @@ static void shutdown_wm(WmState *st) {
     while (st->clients) {
         wm_client_teardown(st, st->clients->win);
     }
-    for (int i = 0; i < MAX_WORKSPACE_COUNT; i++) {
-        bsp_tree_free(&st->bsp_trees[i]);
+    for (int m = 0; m < MAX_MONITORS; m++) {
+        for (int i = 0; i < MAX_WORKSPACE_COUNT; i++) {
+            bsp_tree_free(&st->bsp_trees[m][i]);
+        }
     }
     while (st->strut_list) {
         strut_list_remove(&st->strut_list, st->strut_list->win);
@@ -256,10 +259,11 @@ int main(int argc, char **argv) {
     st->num_workspaces = DEFAULT_WORKSPACE_COUNT;
     st->focus_follows_mouse_enabled = 1;
     st->desktop_menu_enabled = 1;
-    st->current_border_width = 2;
     st->new_window_behavior = CLIENT_FLOATING;
-    for (int i = 0; i < MAX_WORKSPACE_COUNT; i++) {
-        bsp_tree_init(&st->bsp_trees[i], BSP_SCHEME_LONGEST_SIDE);
+    for (int m = 0; m < MAX_MONITORS; m++) {
+        for (int i = 0; i < MAX_WORKSPACE_COUNT; i++) {
+            bsp_tree_init(&st->bsp_trees[m][i], BSP_SCHEME_LONGEST_SIDE);
+        }
     }
     st->last_x_time = CurrentTime;
 
@@ -316,20 +320,32 @@ int main(int argc, char **argv) {
     st->cfg.master_count = 1;
     st->cfg.current_workspace = 0;
 
+    config_rules_ensure_files();
+    char theme_mode[32];
+    char theme_backend[32];
+    config_get_theme_mode(theme_mode, sizeof(theme_mode));
+    config_get_theme_backend(theme_backend, sizeof(theme_backend));
+    theme_load(&st->theme, theme_mode, theme_backend);
+    beb4u_load(st->dpy, &st->beb4u);
+    st->focus_follows_mouse_enabled = config_is_focus_follows_mouse_enabled();
+    st->desktop_menu_enabled = config_is_desktop_menu_enabled();
+    st->min_window_w = config_get_min_window_width();
+    st->min_window_h = config_get_min_window_height();
+    st->cfg.border_width = beb4u_effective_border_width(&st->beb4u, NULL);
+
     snap_preview_init(st->dpy, st->root, &st->snap_preview);
-    menu_init(st->dpy, &st->desktop_menu, NULL, wm_desktop_menu_callback, st);
+    snap_preview_apply_theme(st->dpy, &st->snap_preview, &st->theme);
+    menu_init(st->dpy, &st->desktop_menu, &st->theme, wm_desktop_menu_callback, st);
     menu_add_item(&st->desktop_menu, "Terminal", DESKTOP_ACTION_TERMINAL);
     menu_add_item(&st->desktop_menu, "Internet", DESKTOP_ACTION_INTERNET);
     menu_add_separator(&st->desktop_menu);
     menu_add_item(&st->desktop_menu, "Settings", DESKTOP_ACTION_SETTINGS);
     menu_add_separator(&st->desktop_menu);
     menu_add_item(&st->desktop_menu, "Log Out", DESKTOP_ACTION_LOGOUT);
-    alttab_init(st->dpy, &st->alttab, NULL);
+    alttab_init(st->dpy, &st->alttab, &st->theme);
 
-    config_rules_ensure_files();
     st->cfg.master_count = config_get_master_count();
     st->new_window_behavior = config_get_new_window_behavior();
-    wm_load_appearance_settings(st);
     wm_apply_global_keyboard_layout(st, 1);
     st->num_workspaces = config_get_workspace_count();
     workspace_publish_ewmh(st->dpy, st->root, st->num_workspaces, st->cfg.current_workspace);

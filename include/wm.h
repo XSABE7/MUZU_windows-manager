@@ -111,10 +111,17 @@ typedef struct {
     int resize_dir;
     int start_x;
     int start_y;
+    int last_x;
+    int last_y;
     int orig_x;
     int orig_y;
     int orig_w;
     int orig_h;
+    int orig_mon_idx;
+    int fence_h_dir;
+    int fence_v_dir;
+    Window drop_target_win;
+    int drop_presel;
 } DragState;
 
 /* EWMH _NET_WM_MOVERESIZE direction constants */
@@ -129,8 +136,9 @@ typedef struct {
 #define WM_MOVERESIZE_MOVE             8
 #define WM_MOVERESIZE_CANCEL           11
 
-void layout_calculate_clients(const LayoutConfig *cfg, Client **tiled, int tiled_count);
-void layout_calculate(const LayoutConfig *cfg, Client *head, int count);
+int wm_clamp_monitor_index(int mon_idx, int max_monitors);
+void wm_layout_workarea_bounds(const LayoutConfig *cfg,
+                               int *out_x, int *out_y, int *out_w, int *out_h);
 void client_add(Client **head, Window win, ClientMode mode);
 void client_remove(Client **head, Window win);
 Client *client_find(Client *head, Window win);
