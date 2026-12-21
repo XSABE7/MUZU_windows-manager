@@ -25,6 +25,18 @@ typedef enum {
     BSP_PRESEL_SOUTH
 } BspPreselDir;
 
+typedef enum {
+    BSP_DIR_NORTH = 0,
+    BSP_DIR_SOUTH,
+    BSP_DIR_WEST,
+    BSP_DIR_EAST
+} BspDir;
+
+typedef enum {
+    BSP_FLIP_HORIZONTAL = 0,
+    BSP_FLIP_VERTICAL
+} BspFlipAxis;
+
 typedef struct {
     int x, y, width, height;
 } BspRect;
@@ -80,5 +92,75 @@ int bsp_tree_compute_rects(const BspTree *tree, BspRect bounds,
 int bsp_tree_preview_next_rect(const BspTree *tree, BspRect bounds,
                                Window insertion_win, BspPreselDir presel,
                                double ratio, BspRect *out_rect);
+
+/*
+ * Find the nearest leaf rectangle on the `dir` side of `win` within `bounds`
+ * using strict (bspwm TIGHTNESS_HIGH) directional filtering and boundary
+ * distance (preferring adjacent neighbors on ties). Returns None if unavailable
+ * or if `bounds` is degenerate.
+ */
+Window bsp_tree_find_neighbor(const BspTree *tree, BspRect bounds, Window win, BspDir dir);
+
+/*
+ * Swap the window IDs of leaves `a` and `b`, preserving tree structure, parent
+ * pointers, and split ratios. Returns 1 on success, 0 on invalid/missing input
+ * or when `a == b`.
+ */
+int bsp_tree_swap_nodes(BspTree *tree, Window a, Window b);
+
+/*
+ * Walk up from leaf `win` to find the nearest ancestor internal node forming
+ * its fence in direction `dir`. Returns NULL if not found.
+ */
+BspNode *bsp_tree_find_fence(const BspTree *tree, Window win, BspDir dir);
+
+/*
+ * Adjust the split ratio of leaf `win`'s fence in direction `dir` so that
+ * positive `delta_ratio` expands `win` outward in `dir`. Strictly clamped to
+ * [0.05, 0.95]. Returns 1 on success, 0 if invalid, NaN delta, or no fence.
+ */
+int bsp_tree_resize_fence(BspTree *tree, Window win, BspDir dir, double delta_ratio);
+
+/*
+ * Rotate the subtree rooted at `win`'s parent (or `tree->root` when `win` is
+ * None) by `degrees` (multiples of 90). Returns 1 on success, 0 if invalid or
+ * target is absent/leaf.
+ */
+int bsp_tree_rotate(BspTree *tree, Window win, int degrees);
+
+/*
+ * Flip the subtree rooted at `win`'s parent (or `tree->root` when `win` is
+ * None). BSP_FLIP_HORIZONTAL swaps left/right (vertical splits);
+ * BSP_FLIP_VERTICAL swaps top/bottom (horizontal splits).
+ * Returns 1 on success, 0 if invalid or target is absent/leaf.
+ */
+int bsp_tree_flip(BspTree *tree, Window win, BspFlipAxis axis);
+
+/*
+ * Adjust all internal split ratios proportionally to the leaf counts of their
+ * left and right subtrees. Returns 1 on success, 0 for empty/1-node trees.
+ */
+int bsp_tree_balance(BspTree *tree);
+
+/*
+ * Reset all internal split ratios to 0.5. Returns 1 on success, 0 for
+ * empty/1-node trees.
+ */
+int bsp_tree_equalize(BspTree *tree);
+
+/*
+ * Return the leaf window containing point (x, y) within `bounds`, or None if
+ * outside `bounds` or if `bounds` is degenerate.
+ */
+Window bsp_tree_leaf_at_point(const BspTree *tree, BspRect bounds, int x, int y);
+
+/*
+ * Partition `bounds` across all leaves in DFS order while enforcing per-leaf
+ * minimum dimensions (`min_w`, `min_h`) whenever the subtree minimums fit
+ * inside the available span. Never overlaps or overflows `bounds`; returns 0
+ * for empty or 0-sized bounds.
+ */
+int bsp_tree_compute_rects_min(const BspTree *tree, BspRect bounds, int min_w, int min_h,
+                               Window *out_wins, BspRect *out_rects, int max_out);
 
 #endif /* MUZU_BSP_H */
