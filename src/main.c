@@ -22,6 +22,10 @@
 #include "workspace.h"
 #include "wm_sync.h"
 
+#ifndef MUZUWM_VERSION
+#define MUZUWM_VERSION "unknown"
+#endif
+
 static volatile sig_atomic_t running = 1;
 static volatile sig_atomic_t wm_conflict_detected = 0;
 static int sig_pipe[2] = { -1, -1 };
@@ -144,7 +148,14 @@ static void shutdown_wm(WmState *st) {
     cairo_debug_reset_static_data();
 }
 
-int main(void) {
+int main(int argc, char **argv) {
+    for (int i = 1; i < argc; i++) {
+        if (strcmp(argv[i], "-v") == 0 || strcmp(argv[i], "--version") == 0) {
+            printf("MUZUwm %s\n", MUZUWM_VERSION);
+            return 0;
+        }
+    }
+
     if (pipe2(sig_pipe, O_NONBLOCK | O_CLOEXEC) != 0) {
         sig_pipe[0] = sig_pipe[1] = -1;
     }

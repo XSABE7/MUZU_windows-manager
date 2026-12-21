@@ -7,8 +7,9 @@ DATADIR ?= /usr/share
 XSESSIONSDIR ?= $(DATADIR)/xsessions
 
 CC ?= gcc
+MUZUWM_VERSION := $(shell tr -d '\r\n' < VERSION)
 CFLAGS ?= -Wall -Wextra -pedantic -std=c11 -O2
-CFLAGS += -Iinclude $(shell pkg-config --cflags cairo x11 xrandr xext)
+CFLAGS += -Iinclude -DMUZUWM_VERSION='"$(MUZUWM_VERSION)"' $(shell pkg-config --cflags cairo x11 xrandr xext)
 LIBS = $(shell pkg-config --libs cairo x11 xrandr xext)
 
 SRCS = src/wm.c src/atoms.c src/client_props.c src/ewmh.c src/monitors.c src/workspace.c src/config_rules.c src/struts.c src/snap_preview.c src/menu.c src/alttab.c src/bsp.c src/wm_sync.c src/frame.c src/actions.c src/events.c src/main.c
@@ -62,6 +63,8 @@ test_wm_sync: tests/test_wm_sync.c src/wm_sync.c
 
 -include $(OBJS:.o=.d)
 
+src/main.o: VERSION
+
 muzuwm: $(OBJS)
 	$(CC) $(CFLAGS) $^ -o $@ $(LIBS)
 
@@ -86,6 +89,7 @@ install: muzuwm
 	install -d "$(DESTDIR)$(PREFIX)/share/xdg-desktop-portal"
 	install -m 644 config/muzuwm-portals.conf "$(DESTDIR)$(PREFIX)/share/xdg-desktop-portal/muzuwm-portals.conf"
 	install -d "$(DESTDIR)/etc/muzuwm"
+	install -m 644 VERSION "$(DESTDIR)/etc/muzuwm/VERSION"
 	install -m 644 config/muzuwm.conf "$(DESTDIR)/etc/muzuwm/muzuwm.conf"
 	install -m 644 config/shortcuts.conf "$(DESTDIR)/etc/muzuwm/shortcuts.conf"
 	install -m 644 config/picom.conf "$(DESTDIR)/etc/muzuwm/picom.conf"

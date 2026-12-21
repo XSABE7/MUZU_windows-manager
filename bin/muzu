@@ -13,7 +13,6 @@ import shutil
 import subprocess
 import sys
 
-BASE_VERSION = "0.5.12(12-20-2026)"
 CONFIG_DIR = os.path.expanduser("~/.config/muzuwm")
 CACHE_DIR = os.path.expanduser("~/.cache/muzuwm")
 STATE_FILE = os.path.join(CONFIG_DIR, "update_state.json")
@@ -96,6 +95,34 @@ def _detect_prefix(explicit_prefix=None):
     return "/usr/local"
 
 
+def read_version_file():
+    """Return the version string from VERSION file, or 'unknown' if absent."""
+    real_root = os.path.dirname(os.path.dirname(os.path.realpath(__file__)))
+    candidates = [os.path.join(real_root, "VERSION")]
+    if os.path.basename(real_root) == "usr":
+        candidates.append(os.path.join(os.path.dirname(real_root), "etc", "muzuwm", "VERSION"))
+    elif os.path.basename(real_root) == "local" and os.path.basename(os.path.dirname(real_root)) == "usr":
+        candidates.append(os.path.join(os.path.dirname(os.path.dirname(real_root)), "etc", "muzuwm", "VERSION"))
+    candidates.append("/etc/muzuwm/VERSION")
+    prefix = _detect_prefix()
+    if prefix:
+        candidates.append(os.path.join(prefix, "etc", "muzuwm", "VERSION"))
+
+    seen = set()
+    for path in candidates:
+        if path in seen:
+            continue
+        seen.add(path)
+        try:
+            with open(path, "r", encoding="utf-8") as f:
+                text = f.read().strip()
+            if text:
+                return text
+        except OSError:
+            pass
+    return "unknown"
+
+
 def cmd_version():
     state = {}
     if os.path.exists(STATE_FILE):
@@ -127,13 +154,15 @@ def cmd_version():
         except Exception:
             pass
 
-    ver = git_desc or BASE_VERSION
+    ver = read_version_file()
     wm_bin = shutil.which("muzuwm") or os.path.join(_detect_prefix(), "bin", "muzuwm")
     channel = state.get("channel") or git_branch or "local"
     sha = state.get("short_sha") or ""
 
     print(f"MUZUwm {ver}")
     details = [f"channel={channel}"]
+    if git_desc:
+        details.append(f"git={git_desc}")
     if sha:
         details.append(f"commit={sha}")
     if state.get("updated_at"):

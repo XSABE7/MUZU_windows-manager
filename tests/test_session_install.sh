@@ -46,14 +46,18 @@ test -x "$DEST/usr/bin/muzuwm-updater"
 test -f "$DEST/usr/share/xsessions/muzuwm.desktop"
 test -f "$DEST/usr/share/xdg-desktop-portal/muzuwm-portals.conf"
 test -d "$DEST/etc/muzuwm"
+test -f "$DEST/etc/muzuwm/VERSION"
+cmp -s VERSION "$DEST/etc/muzuwm/VERSION"
 test -f "$DEST/etc/muzuwm/picom.conf"
 test ! -e "$DEST/etc/muzuwm/tint2rc"
 test ! -e "$DEST/etc/muzuwm/rofi"
 
 "$DEST/usr/bin/muzu" --help >/dev/null
 ! grep -q "5\.2\.445720" bin/muzu
+EXPECTED_VERSION=$(tr -d '\r\n' < VERSION)
 VER_OUT=$("$DEST/usr/bin/muzu" -v)
-echo "$VER_OUT" | grep -qF "MUZUwm 0.5.12(12-20-2026)"
+echo "$VER_OUT" | grep -qF "MUZUwm $EXPECTED_VERSION"
+! echo "$VER_OUT" | grep -qF "0.5.12(12-20-2026)"
 printf '#!/bin/sh\n' > "$DEST/usr/bin/mzml"
 chmod +x "$DEST/usr/bin/mzml"
 "$DEST/usr/bin/muzu" --uninstall --yes --prefix "$DEST/usr" >/dev/null
@@ -191,4 +195,21 @@ rm -rf "$STUB_DIR"
 trap - EXIT
 
 rm -rf "$DEST"
+
+echo "Testing VERSION single source of truth..."
+EXPECTED_VERSION=$(tr -d '\r\n' < VERSION)
+test -n "$EXPECTED_VERSION"
+test "$(./muzuwm --version)" = "MUZUwm $EXPECTED_VERSION"
+test "$(./muzuwm -v)" = "MUZUwm $EXPECTED_VERSION"
+MUZU_VER_OUT=$(python3 bin/muzu -v)
+echo "$MUZU_VER_OUT" | grep -qF "$EXPECTED_VERSION"
+! echo "$MUZU_VER_OUT" | grep -qF "0.5.12(12-20-2026)"
+TMP=$(mktemp -d)
+trap 'rm -rf "$TMP"' EXIT
+make install DESTDIR="$TMP" >/dev/null
+test -f "$TMP/etc/muzuwm/VERSION"
+cmp -s VERSION "$TMP/etc/muzuwm/VERSION"
+rm -rf "$TMP"
+trap - EXIT
+
 echo "test_session_install passed!"
