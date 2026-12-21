@@ -4,6 +4,7 @@
 #include <assert.h>
 #include <stdio.h>
 #include "wm.h"
+#include "theme.h"
 #include "snap_preview.h"
 
 int main(void) {
@@ -96,6 +97,22 @@ int main(void) {
                                 left_inset, right_inset, top_inset, bottom_inset,
                                 &x, &y, &w, &h);
     assert(x == 960 && y == 30 + 495 && w == 960 && h == 495);
+
+    // Test 9: Theme storage via snap_preview_apply_theme with NULL dpy
+    GtkTheme light_theme = {0};
+    GtkTheme dark_theme = {0};
+    theme_load_with_ini(&light_theme, "light", "cairo", NULL);
+    theme_load_with_ini(&dark_theme, "dark", "cairo", NULL);
+
+    SnapPreview themed_sp;
+    snap_preview_init(NULL, None, &themed_sp);
+    assert(themed_sp.theme == NULL);
+    snap_preview_apply_theme(NULL, &themed_sp, &light_theme);
+    assert(themed_sp.theme == &light_theme);
+    snap_preview_apply_theme(NULL, &themed_sp, &dark_theme);
+    assert(themed_sp.theme == &dark_theme);
+    snap_preview_apply_theme(NULL, &themed_sp, NULL);
+    assert(themed_sp.theme == NULL);
 
     printf("test_snap_preview passed!\n");
     return 0;

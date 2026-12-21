@@ -5,17 +5,156 @@
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
-#include <math.h>
 #include <X11/Xlib.h>
 #include <X11/Xatom.h>
 #include <cairo/cairo.h>
 #include <cairo/cairo-xlib.h>
 
 #include "menu.h"
+#include "theme.h"
 
-#ifndef M_PI
-#define M_PI 3.14159265358979323846
+#ifdef HAVE_GTK3
+/*
+ * GTK3 GtkMenu popup path adapted from xfwm4/src/menu.c
+ *
+ * This program is free software; you can redistribute it and/or modify
+ * it under the terms of the GNU General Public License as published by
+ * the Free Software Foundation; either version 2, or (at your option)
+ * any later version.
+ *
+ * This program is distributed in the hope that it will be useful,
+ * but WITHOUT ANY WARRANTY; without even the implied warranty of
+ * MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
+ * GNU General Public License for more details.
+ *
+ * xfwm4 - (c) 2002-2011 Olivier Fourdan
+ */
+#include <gdk/gdk.h>
+#include <gtk/gtk.h>
+
+typedef struct {
+    Menu *menu;
+    int action_id;
+} GtkMenuItemData;
+
+static void gtk_menu_data_free(gpointer data, GClosure *closure) {
+    (void)closure;
+    free(data);
+}
+
+static void gtk_menu_item_activate_cb(GtkWidget *menuitem, gpointer data) {
+    (void)menuitem;
+    GtkMenuItemData *item_data = (GtkMenuItemData *)data;
+    if (!item_data || !item_data->menu) return;
+    Menu *menu = item_data->menu;
+    menu->is_visible = 0;
+    if (menu->callback) {
+        menu->callback(item_data->action_id, menu->userdata);
+    }
+}
+
+static void gtk_menu_deactivate_cb(GtkMenu *gmenu, gpointer data) {
+    (void)gmenu;
+    Menu *menu = (Menu *)data;
+    if (!menu) return;
+    menu->is_visible = 0;
+}
+
+static void menu_destroy_gtk(Menu *menu) {
+    if (!menu || !menu->gtk_menu) return;
+    gtk_widget_destroy(GTK_WIDGET(menu->gtk_menu));
+    menu->gtk_menu = NULL;
+}
+
+static int menu_show_gtk(Menu *menu, int cursor_x, int cursor_y) {
+    if (!menu || !gtk_init_check(NULL, NULL)) return 0;
+
+    menu_destroy_gtk(menu);
+
+    GtkWidget *gmenu = gtk_menu_new();
+    if (!gmenu) return 0;
+
+    GtkCssProvider *prov = gtk_css_provider_new();
+    if (prov) {
+        gtk_css_provider_load_from_data(prov,
+            "menu, menuitem { border-radius: 0px; }", -1, NULL);
+        gtk_style_context_add_provider(gtk_widget_get_style_context(gmenu),
+                                       GTK_STYLE_PROVIDER(prov),
+                                       GTK_STYLE_PROVIDER_PRIORITY_APPLICATION);
+        g_object_unref(prov);
+    }
+
+    for (int i = 0; i < menu->item_count; i++) {
+        if (menu->items[i].is_separator) {
+            GtkWidget *sep = gtk_separator_menu_item_new();
+            gtk_menu_shell_append(GTK_MENU_SHELL(gmenu), sep);
+        } else {
+            GtkWidget *mi = gtk_menu_item_new_with_label(menu->items[i].label);
+            GtkMenuItemData *item_data = malloc(sizeof(GtkMenuItemData));
+            if (item_data) {
+                item_data->menu = menu;
+                item_data->action_id = menu->items[i].action_id;
+                g_signal_connect_data(G_OBJECT(mi), "activate",
+                                      G_CALLBACK(gtk_menu_item_activate_cb),
+                                      item_data, gtk_menu_data_free, 0);
+            }
+            gtk_menu_shell_append(GTK_MENU_SHELL(gmenu), mi);
+        }
+    }
+
+    g_signal_connect(G_OBJECT(gmenu), "deactivate",
+                     G_CALLBACK(gtk_menu_deactivate_cb), menu);
+    gtk_widget_show_all(gmenu);
+
+    GdkScreen *gscreen = gdk_screen_get_default();
+    GdkWindow *root_win = gscreen ? gdk_screen_get_root_window(gscreen) : NULL;
+    if (!root_win) {
+        gtk_widget_destroy(gmenu);
+        return 0;
+    }
+
+    GdkEvent *event = gtk_get_current_event();
+    if (event != NULL) {
+        event = gdk_event_copy(event);
+    } else {
+        GdkSeat *seat = gdk_display_get_default_seat(gdk_window_get_display(root_win));
+        GdkDevice *device = seat ? gdk_seat_get_pointer(seat) : NULL;
+        event = gdk_event_new(GDK_BUTTON_PRESS);
+        event->button.window = g_object_ref(root_win);
+        event->button.time = GDK_CURRENT_TIME;
+        event->button.x = event->button.x_root = (gdouble)cursor_x;
+        event->button.y = event->button.y_root = (gdouble)cursor_y;
+        event->button.button = 3;
+        event->button.device = device;
+        if (device) {
+            gdk_event_set_device(event, device);
+        }
+    }
+
+    GdkRectangle rect = { cursor_x, cursor_y, 1, 1 };
+    gtk_menu_popup_at_rect(GTK_MENU(gmenu), root_win, &rect,
+                           GDK_GRAVITY_NORTH_WEST, GDK_GRAVITY_NORTH_WEST, event);
+    gdk_event_free(event);
+
+    if (g_object_get_data(G_OBJECT(gmenu), "gtk-menu-transfer-window") == NULL) {
+        gtk_menu_popdown(GTK_MENU(gmenu));
+        gtk_widget_destroy(gmenu);
+        return 0;
+    }
+
+    menu->gtk_menu = gmenu;
+    menu->is_visible = 1;
+    return 1;
+}
 #endif
+
+static const GtkTheme *menu_effective_theme(const Menu *menu, GtkTheme *fallback_buf) {
+    if (menu && menu->theme) {
+        return menu->theme;
+    }
+    theme_load(fallback_buf, "light", "cairo");
+    return fallback_buf;
+}
 
 static void safe_copy(char *dst, const char *src, size_t dst_size) {
     if (!dst || dst_size == 0) return;
@@ -28,27 +167,23 @@ static void safe_copy(char *dst, const char *src, size_t dst_size) {
     dst[i] = '\0';
 }
 
-static void draw_rounded_rect(cairo_t *cr, double x, double y, double w, double h, double r) {
-    if (r * 2.0 > w) r = w / 2.0;
-    if (r * 2.0 > h) r = h / 2.0;
-    cairo_new_sub_path(cr);
-    cairo_arc(cr, x + w - r, y + r, r, -M_PI / 2.0, 0);
-    cairo_arc(cr, x + w - r, y + h - r, r, 0, M_PI / 2.0);
-    cairo_arc(cr, x + r, y + h - r, r, M_PI / 2.0, M_PI);
-    cairo_arc(cr, x + r, y + r, r, M_PI, 3.0 * M_PI / 2.0);
-    cairo_close_path(cr);
-}
-
 static int menu_ensure_window(Display *dpy, Menu *menu) {
     if (!dpy || !menu) return 0;
-    if (menu->win != None) return 1;
+    GtkTheme fallback;
+    const GtkTheme *theme = menu_effective_theme(menu, &fallback);
+    unsigned long bg_pixel = theme_color_to_xpixel(dpy, theme->bg_surface, 0xf5f5f5UL);
+
+    if (menu->win != None) {
+        XSetWindowBackground(dpy, menu->win, bg_pixel);
+        return 1;
+    }
     int screen = DefaultScreen(dpy);
     Window root = RootWindow(dpy, screen);
 
     XSetWindowAttributes attrs;
     memset(&attrs, 0, sizeof(attrs));
     attrs.override_redirect = True;
-    attrs.background_pixel = 0x16161a;
+    attrs.background_pixel = bg_pixel;
     attrs.event_mask = ExposureMask | ButtonPressMask | ButtonReleaseMask |
                        PointerMotionMask | StructureNotifyMask | KeyPressMask;
 
@@ -76,8 +211,16 @@ void menu_init(Display *dpy, Menu *menu, const GtkTheme *theme, MenuCallback cb,
     menu->height = MENU_PADDING_Y * 2;
 }
 
+void menu_set_theme(Menu *menu, const GtkTheme *theme) {
+    if (!menu) return;
+    menu->theme = theme;
+}
+
 void menu_cleanup(Menu *menu) {
     if (!menu) return;
+#ifdef HAVE_GTK3
+    menu_destroy_gtk(menu);
+#endif
     if (menu->surface) {
         cairo_surface_finish(menu->surface);
         cairo_surface_destroy(menu->surface);
@@ -182,6 +325,12 @@ void menu_show(Display *dpy, Menu *menu, int cursor_x, int cursor_y, int screen_
     menu->is_visible = 1;
     menu->hover_idx = -1;
 
+#ifdef HAVE_GTK3
+    if (dpy && menu->theme && menu->theme->use_gtk3 && menu_show_gtk(menu, cursor_x, cursor_y)) {
+        return;
+    }
+#endif
+
     if (dpy && menu_ensure_window(dpy, menu)) {
         int screen = DefaultScreen(dpy);
         XMoveResizeWindow(dpy, menu->win, menu->x, menu->y, (unsigned int)menu->width, (unsigned int)menu->height);
@@ -207,6 +356,9 @@ void menu_hide(Display *dpy, Menu *menu) {
     if (!menu) return;
     menu->is_visible = 0;
     menu->hover_idx = -1;
+#ifdef HAVE_GTK3
+    menu_destroy_gtk(menu);
+#endif
     if (menu->surface) {
         cairo_surface_finish(menu->surface);
         cairo_surface_destroy(menu->surface);
@@ -219,48 +371,52 @@ void menu_hide(Display *dpy, Menu *menu) {
 }
 
 void menu_render(Display *dpy, Menu *menu) {
-    (void)dpy;
     if (!menu || !menu->surface) return;
 
     cairo_t *cr = cairo_create(menu->surface);
     if (!cr) return;
 
-    // Background: Deep dark #16161a with 1px border #323238
-    cairo_set_source_rgb(cr, 0.086, 0.086, 0.102);
+    GtkTheme fallback;
+    const GtkTheme *theme = menu_effective_theme(menu, &fallback);
+    const char *font_family = (theme->font_family[0] != '\0') ? theme->font_family : "Sans";
+
+    /* Flat solid background with 0px square corners */
+    cairo_set_source_rgba(cr, theme->bg_surface.r, theme->bg_surface.g,
+                          theme->bg_surface.b, 1.0);
     cairo_paint(cr);
 
-    // Border
-    cairo_set_source_rgba(cr, 0.22, 0.22, 0.25, 0.95);
+    /* 1px hairline border */
+    cairo_set_source_rgba(cr, theme->border_color.r, theme->border_color.g,
+                          theme->border_color.b, theme->border_color.a);
     cairo_set_line_width(cr, 1.0);
-    draw_rounded_rect(cr, 0.5, 0.5, menu->width - 1.0, menu->height - 1.0, 8.0);
+    cairo_rectangle(cr, 0.5, 0.5, menu->width - 1.0, menu->height - 1.0);
     cairo_stroke(cr);
 
     double cur_y = MENU_PADDING_Y;
     for (int i = 0; i < menu->item_count; i++) {
         if (menu->items[i].is_separator) {
-            cairo_set_source_rgba(cr, 0.25, 0.25, 0.28, 0.7);
+            cairo_set_source_rgba(cr, theme->separator_color.r, theme->separator_color.g,
+                                  theme->separator_color.b, theme->separator_color.a);
             cairo_set_line_width(cr, 1.0);
-            cairo_move_to(cr, 12.0, cur_y + MENU_SEP_HEIGHT / 2.0);
-            cairo_line_to(cr, menu->width - 12.0, cur_y + MENU_SEP_HEIGHT / 2.0);
+            cairo_move_to(cr, 8.0, cur_y + MENU_SEP_HEIGHT / 2.0);
+            cairo_line_to(cr, menu->width - 8.0, cur_y + MENU_SEP_HEIGHT / 2.0);
             cairo_stroke(cr);
             cur_y += MENU_SEP_HEIGHT;
         } else {
             int is_hovered = (i == menu->hover_idx);
             if (is_hovered) {
-                cairo_set_source_rgba(cr, 0.20, 0.38, 0.68, 0.55);
-                draw_rounded_rect(cr, 6.0, cur_y + 1.0, menu->width - 12.0, MENU_ROW_HEIGHT - 2.0, 6.0);
+                cairo_set_source_rgba(cr, theme->hover_bg.r, theme->hover_bg.g,
+                                      theme->hover_bg.b, theme->hover_bg.a);
+                cairo_rectangle(cr, 1.0, cur_y, menu->width - 2.0, MENU_ROW_HEIGHT);
                 cairo_fill(cr);
             }
 
-            cairo_select_font_face(cr, "Sans", CAIRO_FONT_SLANT_NORMAL,
-                                   is_hovered ? CAIRO_FONT_WEIGHT_BOLD : CAIRO_FONT_WEIGHT_NORMAL);
+            cairo_select_font_face(cr, font_family, CAIRO_FONT_SLANT_NORMAL,
+                                   CAIRO_FONT_WEIGHT_NORMAL);
             cairo_set_font_size(cr, 12.5);
 
-            if (is_hovered) {
-                cairo_set_source_rgb(cr, 1.0, 1.0, 1.0);
-            } else {
-                cairo_set_source_rgb(cr, 0.88, 0.88, 0.90);
-            }
+            ColorRGBA fg = is_hovered ? theme->hover_fg : theme->fg_color;
+            cairo_set_source_rgba(cr, fg.r, fg.g, fg.b, fg.a);
             cairo_move_to(cr, 16.0, cur_y + 19.0);
             cairo_show_text(cr, menu->items[i].label);
 

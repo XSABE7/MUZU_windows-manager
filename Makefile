@@ -40,7 +40,7 @@ test_atoms: tests/test_atoms.c src/atoms.c
 test_struts: tests/test_struts.c src/struts.c
 	$(CC) $(CFLAGS) $^ -o $@ $(LIBS)
 
-test_snap_preview: tests/test_snap_preview.c src/snap_preview.c
+test_snap_preview: tests/test_snap_preview.c src/snap_preview.c src/theme.c
 	$(CC) $(CFLAGS) $^ -o $@ $(LIBS)
 
 test_layout: tests/test_layout.c src/wm.c
@@ -67,10 +67,10 @@ test_config_gen: tests/test_config_gen.c src/config_gen.c
 test_theme: tests/test_theme.c src/theme.c
 	$(CC) $(CFLAGS) $^ -o $@ $(LIBS)
 
-test_menu: tests/test_menu.c src/menu.c
+test_menu: tests/test_menu.c src/menu.c src/theme.c
 	$(CC) $(CFLAGS) $^ -o $@ $(LIBS)
 
-test_alttab: tests/test_alttab.c src/alttab.c
+test_alttab: tests/test_alttab.c src/alttab.c src/theme.c
 	$(CC) $(CFLAGS) $^ -o $@ $(LIBS)
 
 test_bsp: tests/test_bsp.c src/bsp.c

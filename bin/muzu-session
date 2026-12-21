@@ -52,7 +52,16 @@ if [ -f "$WP_PATH" ] && command -v feh >/dev/null 2>&1; then
 elif [ -f "$WP_PATH" ] && command -v xwallpaper >/dev/null 2>&1; then
     xwallpaper --zoom "$WP_PATH" &
 elif command -v xsetroot >/dev/null 2>&1; then
-    xsetroot -solid "#1e1e2e"
+    THEME_MODE=$(read_cfg_opt "theme_mode" "light" "${MUZU_THEME_MODE:-}" "str")
+    case "$THEME_MODE" in
+        dark|Dark|DARK)
+            BG_HEX="#222222"
+            ;;
+        *)
+            BG_HEX="#f5f5f5"
+            ;;
+    esac
+    xsetroot -solid "$BG_HEX"
 fi
 
 # 3. Optional GPU Compositor (picom v12.5+ / v13)

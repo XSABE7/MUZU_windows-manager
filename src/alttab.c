@@ -10,12 +10,25 @@
 #include <X11/Xatom.h>
 #include <cairo/cairo-xlib.h>
 #include "alttab.h"
+#include "theme.h"
 
 #ifndef M_PI
 #define M_PI 3.14159265358979323846
 #endif
 
+static const GtkTheme *alttab_effective_theme(const AltTab *at, GtkTheme *fallback_buf) {
+    if (at && at->theme) {
+        return at->theme;
+    }
+    theme_load(fallback_buf, "light", "cairo");
+    return fallback_buf;
+}
+
 static void draw_rounded_rect(cairo_t *cr, double x, double y, double w, double h, double r) {
+    if (r <= 0.0) {
+        cairo_rectangle(cr, x, y, w, h);
+        return;
+    }
     if (r * 2.0 > w) r = w / 2.0;
     if (r * 2.0 > h) r = h / 2.0;
     cairo_new_sub_path(cr);
@@ -30,6 +43,11 @@ void alttab_init(Display *dpy, AltTab *at, const GtkTheme *theme) {
     (void)dpy;
     if (!at) return;
     memset(at, 0, sizeof(AltTab));
+    at->theme = theme;
+}
+
+void alttab_set_theme(AltTab *at, const GtkTheme *theme) {
+    if (!at) return;
     at->theme = theme;
 }
 
@@ -326,16 +344,23 @@ void alttab_render(Display *dpy, AltTab *at) {
     cairo_t *cr = cairo_create(at->surface);
     if (!cr) return;
 
+    GtkTheme fallback;
+    const GtkTheme *theme = alttab_effective_theme(at, &fallback);
+    const char *font_family = (theme->font_family[0] != '\0') ? theme->font_family : "Sans";
+    double card_r = (theme->corner_radius > 0.0) ? theme->corner_radius : 0.0;
+
     cairo_set_operator(cr, CAIRO_OPERATOR_CLEAR);
     cairo_paint(cr);
     cairo_set_operator(cr, CAIRO_OPERATOR_OVER);
 
-    /* xfwm4-style tabwin container: dark theme card with rounded corners and crisp 1px accent border */
-    cairo_set_source_rgba(cr, 0.11, 0.13, 0.18, 0.96);
-    draw_rounded_rect(cr, 0.5, 0.5, at->width - 1.0, at->height - 1.0, 10.0);
+    /* Theme-driven tabwin container */
+    cairo_set_source_rgba(cr, theme->bg_surface.r, theme->bg_surface.g,
+                          theme->bg_surface.b, theme->bg_surface.a);
+    draw_rounded_rect(cr, 0.5, 0.5, at->width - 1.0, at->height - 1.0, card_r);
     cairo_fill_preserve(cr);
 
-    cairo_set_source_rgba(cr, 0.537, 0.706, 0.980, 0.85); /* #89b4fa focus accent */
+    cairo_set_source_rgba(cr, theme->border_color.r, theme->border_color.g,
+                          theme->border_color.b, theme->border_color.a);
     cairo_set_line_width(cr, 1.0);
     cairo_stroke(cr);
 
@@ -363,11 +388,13 @@ void alttab_render(Display *dpy, AltTab *at) {
 
         int is_selected = (i == at->selected_idx);
         if (is_selected) {
-            cairo_set_source_rgba(cr, 0.537, 0.706, 0.980, 0.22);
-            draw_rounded_rect(cr, ix + 5.0, iy + 3.0, iw - 10.0, ih - 6.0, 8.0);
+            cairo_set_source_rgba(cr, theme->hover_bg.r, theme->hover_bg.g,
+                                  theme->hover_bg.b, theme->hover_bg.a);
+            draw_rounded_rect(cr, ix + 5.0, iy + 3.0, iw - 10.0, ih - 6.0, card_r);
             cairo_fill_preserve(cr);
 
-            cairo_set_source_rgba(cr, 0.537, 0.706, 0.980, 0.95);
+            cairo_set_source_rgba(cr, theme->accent_color.r, theme->accent_color.g,
+                                  theme->accent_color.b, theme->accent_color.a);
             cairo_set_line_width(cr, 1.5);
             cairo_stroke(cr);
         }
@@ -390,13 +417,19 @@ void alttab_render(Display *dpy, AltTab *at) {
             }
             cairo_restore(cr);
         } else {
-            cairo_set_source_rgba(cr, 0.22, 0.30, 0.44, is_selected ? 1.0 : 0.80);
-            draw_rounded_rect(cr, icon_x, icon_y, icon_size, icon_size, 10.0);
-            cairo_fill(cr);
+            cairo_set_source_rgba(cr, theme->panel_bg.r, theme->panel_bg.g,
+                                  theme->panel_bg.b, is_selected ? 1.0 : 0.85);
+            draw_rounded_rect(cr, icon_x, icon_y, icon_size, icon_size, card_r);
+            cairo_fill_preserve(cr);
+            cairo_set_source_rgba(cr, theme->border_color.r, theme->border_color.g,
+                                  theme->border_color.b, theme->border_color.a);
+            cairo_set_line_width(cr, 1.0);
+            cairo_stroke(cr);
 
             char initial[2] = {app->app_name[0] ? app->app_name[0] : 'A', '\0'};
-            cairo_set_source_rgba(cr, 0.95, 0.97, 1.0, is_selected ? 1.0 : 0.85);
-            cairo_select_font_face(cr, "Sans", CAIRO_FONT_SLANT_NORMAL, CAIRO_FONT_WEIGHT_BOLD);
+            cairo_set_source_rgba(cr, theme->fg_color.r, theme->fg_color.g,
+                                  theme->fg_color.b, is_selected ? 1.0 : 0.85);
+            cairo_select_font_face(cr, font_family, CAIRO_FONT_SLANT_NORMAL, CAIRO_FONT_WEIGHT_BOLD);
             cairo_set_font_size(cr, 22.0);
             cairo_text_extents_t te;
             cairo_text_extents(cr, initial, &te);
@@ -420,10 +453,12 @@ void alttab_render(Display *dpy, AltTab *at) {
             for (int d = 0; d < dots; d++) {
                 double r = dot_r;
                 if (is_selected && d == active_dot) {
-                    cairo_set_source_rgba(cr, 0.537, 0.706, 0.980, 1.0);
+                    cairo_set_source_rgba(cr, theme->accent_color.r, theme->accent_color.g,
+                                          theme->accent_color.b, 1.0);
                     r = dot_r + 0.8;
                 } else {
-                    cairo_set_source_rgba(cr, 0.72, 0.78, 0.88, is_selected ? 0.55 : 0.35);
+                    cairo_set_source_rgba(cr, theme->fg_color.r, theme->fg_color.g,
+                                          theme->fg_color.b, is_selected ? 0.55 : 0.35);
                 }
                 cairo_arc(cr, dot_x + d * (dot_r * 2.0 + dot_gap), dot_y, r, 0, 2.0 * M_PI);
                 cairo_fill(cr);
@@ -438,7 +473,8 @@ void alttab_render(Display *dpy, AltTab *at) {
         const char *win_title = (sel->win_titles[sel_w][0] != '\0') ? sel->win_titles[sel_w] : sel->app_name;
 
         double bar_y = (double)at->height - ALTTAB_PADDING_Y - ALTTAB_LABEL_HEIGHT;
-        cairo_set_source_rgba(cr, 1.0, 1.0, 1.0, 0.12);
+        cairo_set_source_rgba(cr, theme->separator_color.r, theme->separator_color.g,
+                              theme->separator_color.b, theme->separator_color.a);
         cairo_set_line_width(cr, 1.0);
         cairo_move_to(cr, ALTTAB_PADDING_X, bar_y + 4.0);
         cairo_line_to(cr, at->width - ALTTAB_PADDING_X, bar_y + 4.0);
@@ -451,7 +487,7 @@ void alttab_render(Display *dpy, AltTab *at) {
             snprintf(full_label, sizeof(full_label), "%s", win_title);
         }
 
-        cairo_select_font_face(cr, "Sans", CAIRO_FONT_SLANT_NORMAL, CAIRO_FONT_WEIGHT_BOLD);
+        cairo_select_font_face(cr, font_family, CAIRO_FONT_SLANT_NORMAL, CAIRO_FONT_WEIGHT_BOLD);
         cairo_set_font_size(cr, 13.0);
         cairo_text_extents_t te;
         double max_label_w = (double)at->width - ALTTAB_PADDING_X * 2.0 - 8.0;
@@ -470,7 +506,8 @@ void alttab_render(Display *dpy, AltTab *at) {
             cairo_text_extents(cr, shown, &te);
         }
 
-        cairo_set_source_rgba(cr, 0.93, 0.95, 0.99, 1.0);
+        cairo_set_source_rgba(cr, theme->fg_color.r, theme->fg_color.g,
+                              theme->fg_color.b, 1.0);
         double tx = ((double)at->width - te.width) / 2.0 - te.x_bearing;
         double ty = bar_y + 4.0 + (ALTTAB_LABEL_HEIGHT - 4.0 + te.height) / 2.0 - 2.0;
         cairo_move_to(cr, tx, ty);
@@ -485,18 +522,24 @@ void alttab_show(Display *dpy, AltTab *at, int screen_w, int screen_h) {
 
     alttab_calculate_geometry(at, screen_w, screen_h);
 
+    GtkTheme fallback;
+    const GtkTheme *theme = alttab_effective_theme(at, &fallback);
+    unsigned long bg_pixel = theme_color_to_xpixel(dpy, theme->bg_surface, 0xf5f5f5UL);
+
     if (!at->win) {
         XSetWindowAttributes wa;
         memset(&wa, 0, sizeof(wa));
         wa.override_redirect = True;
+        wa.background_pixel = bg_pixel;
         wa.event_mask = ExposureMask | KeyPressMask | KeyReleaseMask;
 
         at->win = XCreateWindow(dpy, DefaultRootWindow(dpy),
                                 at->x, at->y, (unsigned int)at->width, (unsigned int)at->height, 0,
                                 CopyFromParent, InputOutput, CopyFromParent,
-                                CWOverrideRedirect | CWEventMask, &wa);
+                                CWOverrideRedirect | CWBackPixel | CWEventMask, &wa);
         if (at->win == None) return;
     } else {
+        XSetWindowBackground(dpy, at->win, bg_pixel);
         XMoveResizeWindow(dpy, at->win, at->x, at->y, (unsigned int)at->width, (unsigned int)at->height);
     }
 

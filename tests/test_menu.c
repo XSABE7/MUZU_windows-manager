@@ -5,6 +5,7 @@
 #include <stdio.h>
 #include <string.h>
 #include "menu.h"
+#include "theme.h"
 
 static int last_action = -1;
 static void test_callback(int action_id, void *userdata) {
@@ -87,6 +88,56 @@ int main(void) {
     assert(last_action == DESKTOP_ACTION_INTERNET);
     menu_select_item(&menu, 2);
     assert(last_action == DESKTOP_ACTION_APPLICATIONS);
+
+    // Test 9: Theme wiring, NULL fallback (neutral light), and flat rendering
+    GtkTheme light_theme = {0};
+    GtkTheme dark_theme = {0};
+    theme_load_with_ini(&light_theme, "light", "cairo", NULL);
+    theme_load_with_ini(&dark_theme, "dark", "cairo", NULL);
+
+    menu_init(NULL, &menu, &light_theme, test_callback, NULL);
+    assert(menu.theme == &light_theme);
+    menu_set_theme(&menu, &dark_theme);
+    assert(menu.theme == &dark_theme);
+    menu_set_theme(&menu, NULL);
+    assert(menu.theme == NULL);
+
+    menu_add_item(&menu, "Flat Item", 201);
+    menu_add_separator(&menu);
+    menu_add_item(&menu, "Second Item", 202);
+    menu_calculate_geometry(&menu, 10, 10, 1920, 1080);
+
+    menu.surface = cairo_image_surface_create(CAIRO_FORMAT_ARGB32, menu.width, menu.height);
+    assert(menu.surface != NULL);
+    menu.hover_idx = 0;
+    menu_render(NULL, &menu);
+    cairo_surface_flush(menu.surface);
+
+    /* Square corners: pixel (0,0) should be opaque border (#d0d0d0), not transparent */
+    unsigned char *data = cairo_image_surface_get_data(menu.surface);
+    int stride = cairo_image_surface_get_stride(menu.surface);
+    unsigned int corner_px = ((unsigned int *)data)[0];
+    unsigned int border_r = (corner_px >> 16) & 0xFFu;
+    unsigned int border_g = (corner_px >> 8) & 0xFFu;
+    unsigned int border_b = corner_px & 0xFFu;
+    assert((corner_px >> 24) == 0xFFu);
+    assert(border_r == 0xd0 && border_g == 0xd0 && border_b == 0xd0);
+
+    /* Interior padding pixel (2,2) should be neutral light bg (#f5f5f5) */
+    unsigned int bg_px = ((unsigned int *)(data + 2 * stride))[2];
+    assert(((bg_px >> 16) & 0xFFu) == 0xf5);
+    assert(((bg_px >> 8) & 0xFFu) == 0xf5);
+    assert((bg_px & 0xFFu) == 0xf5);
+
+    /* Switch to dark theme and re-render */
+    menu_set_theme(&menu, &dark_theme);
+    assert(menu.theme == &dark_theme);
+    menu_render(NULL, &menu);
+    cairo_surface_flush(menu.surface);
+    bg_px = ((unsigned int *)(data + 2 * stride))[2];
+    assert(((bg_px >> 16) & 0xFFu) == 0x22);
+    assert(((bg_px >> 8) & 0xFFu) == 0x22);
+    assert((bg_px & 0xFFu) == 0x22);
 
     menu_cleanup(&menu);
     printf("test_menu passed!\n");

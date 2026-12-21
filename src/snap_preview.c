@@ -6,6 +6,7 @@
 #include <X11/Xlib.h>
 #include <X11/Xatom.h>
 #include "snap_preview.h"
+#include "theme.h"
 
 SnapState snap_preview_detect_zone_in_monitor(int root_x, int root_y,
                                             int mon_x, int mon_y, int mon_w, int mon_h,
@@ -176,17 +177,36 @@ void snap_preview_calculate_rect(SnapState snap, int screen_w, int screen_h,
                                            out_x, out_y, out_w, out_h);
 }
 
+static const GtkTheme *snap_preview_effective_theme(const SnapPreview *preview, GtkTheme *fallback_buf) {
+    if (preview && preview->theme) {
+        return preview->theme;
+    }
+    theme_load(fallback_buf, "light", "cairo");
+    return fallback_buf;
+}
+
+static void snap_preview_resolve_pixels(Display *dpy, const SnapPreview *preview,
+                                      unsigned long *bg_out, unsigned long *border_out) {
+    GtkTheme fallback;
+    const GtkTheme *theme = snap_preview_effective_theme(preview, &fallback);
+    *bg_out = theme_color_to_xpixel(dpy, theme->accent_color, 0x4a4a4aUL);
+    *border_out = theme_color_to_xpixel(dpy, theme->border_color, 0xd0d0d0UL);
+}
+
 static int snap_preview_ensure_window(Display *dpy, SnapPreview *preview) {
     if (!dpy || !preview) return 0;
     if (preview->win != None) return 1;
 
     int screen = DefaultScreen(dpy);
     Window root = RootWindow(dpy, screen);
+    unsigned long bg_px = 0, border_px = 0;
+    snap_preview_resolve_pixels(dpy, preview, &bg_px, &border_px);
+
     XSetWindowAttributes attrs;
     memset(&attrs, 0, sizeof(attrs));
     attrs.override_redirect = True;
-    attrs.background_pixel = BlackPixel(dpy, screen);
-    attrs.border_pixel = WhitePixel(dpy, screen);
+    attrs.background_pixel = bg_px;
+    attrs.border_pixel = border_px;
 
     preview->win = XCreateWindow(dpy, root, 0, 0, 100, 100, 2,
                                  CopyFromParent, InputOutput, CopyFromParent,
@@ -212,6 +232,19 @@ void snap_preview_init(Display *dpy, Window root, SnapPreview *preview) {
     preview->y = 0;
     preview->width = 100;
     preview->height = 100;
+    preview->theme = NULL;
+}
+
+void snap_preview_apply_theme(Display *dpy, SnapPreview *preview, const GtkTheme *theme) {
+    if (!preview) return;
+    preview->theme = theme;
+    if (dpy && preview->win != None) {
+        unsigned long bg_px = 0, border_px = 0;
+        snap_preview_resolve_pixels(dpy, preview, &bg_px, &border_px);
+        XSetWindowBackground(dpy, preview->win, bg_px);
+        XSetWindowBorder(dpy, preview->win, border_px);
+        XClearWindow(dpy, preview->win);
+    }
 }
 
 void snap_preview_update_in_monitor(Display *dpy, SnapPreview *preview, SnapState snap,

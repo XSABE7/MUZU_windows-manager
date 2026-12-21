@@ -66,9 +66,11 @@ typedef struct Menu {
     MenuCallback callback;
     void *userdata;
     const GtkTheme *theme;
+    void *gtk_menu;
 } Menu;
 
 void menu_init(Display *dpy, Menu *menu, const GtkTheme *theme, MenuCallback cb, void *userdata);
+void menu_set_theme(Menu *menu, const GtkTheme *theme);
 void menu_cleanup(Menu *menu);
 void menu_clear(Menu *menu);
 void menu_add_item(Menu *menu, const char *label, int action_id);
