@@ -5,6 +5,7 @@
 #define MUZU_FRAME_H
 
 #include "wm_state.h"
+#include "beb4u.h"
 
 void wm_apply_client_border(WmState *st, const Client *c, int bw);
 void wm_client_sync_geometry(WmState *st, Client *c);

@@ -4,22 +4,21 @@
 #include <string.h>
 #include "frame.h"
 
+static void frame_sync_inner_window(Display *d, const Client *c) {
+    if (!d || !c || c->frame == None || c->win == None) return;
+    Beb4uConfig bcfg;
+    beb4u_load(d, &bcfg);
+    int th = beb4u_effective_titlebar_height(&bcfg, c);
+    int inner_h = (c->height > th) ? (c->height - th) : 1;
+    XMoveResizeWindow(d, c->win, 0, th, (unsigned int)c->width, (unsigned int)inner_h);
+}
+
 void wm_apply_client_border(WmState *st, const Client *c, int bw) {
     if (!st || !st->dpy || !c || c->win == None) return;
-    Display *d = st->dpy;
-    Window outer = client_outer_win(c);
-    if (c->frame != None) {
-        XSetWindowBorderWidth(d, c->win, 0);
-    }
-    if (c->is_fullscreen || c->is_borderless) {
-        XSetWindowBorderWidth(d, outer, 0);
-        return;
-    }
-    int clamped = (bw > 0) ? bw : 0;
-    XSetWindowBorderWidth(d, outer, (unsigned int)clamped);
-    if (clamped > 0) {
-        XSetWindowBorder(d, outer, c->is_focused ? st->focus_border_pixel : st->unfocus_border_pixel);
-    }
+    (void)bw;
+    Beb4uConfig bcfg;
+    beb4u_load(st->dpy, &bcfg);
+    beb4u_apply_border(st->dpy, &bcfg, c);
 }
 
 void wm_client_sync_geometry(WmState *st, Client *c) {
@@ -27,9 +26,7 @@ void wm_client_sync_geometry(WmState *st, Client *c) {
     Display *d = st->dpy;
     Window outer = client_outer_win(c);
     XMoveResizeWindow(d, outer, c->x, c->y, (unsigned int)c->width, (unsigned int)c->height);
-    if (c->frame != None) {
-        XMoveResizeWindow(d, c->win, 0, 0, (unsigned int)c->width, (unsigned int)c->height);
-    }
+    frame_sync_inner_window(d, c);
 }
 
 void wm_send_synthetic_configure_notify(WmState *st, const Client *c) {
@@ -78,9 +75,7 @@ void client_toggle_maximize(Display *dpy, Client *c, LayoutConfig *cfg) {
         if (dpy) {
             Window target = client_outer_win(c);
             XMoveResizeWindow(dpy, target, c->x, c->y, c->width, c->height);
-            if (c->frame != None) {
-                XMoveResizeWindow(dpy, c->win, 0, 0, c->width, c->height);
-            }
+            frame_sync_inner_window(dpy, c);
         }
     } else {
         int bad_saved = (c->saved_width <= 0 || c->saved_width >= max_w ||
@@ -103,9 +98,7 @@ void client_toggle_maximize(Display *dpy, Client *c, LayoutConfig *cfg) {
         if (dpy) {
             Window target = client_outer_win(c);
             XMoveResizeWindow(dpy, target, c->x, c->y, c->width, c->height);
-            if (c->frame != None) {
-                XMoveResizeWindow(dpy, c->win, 0, 0, c->width, c->height);
-            }
+            frame_sync_inner_window(dpy, c);
         }
     }
 }

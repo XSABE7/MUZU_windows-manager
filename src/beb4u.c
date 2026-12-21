@@ -1,0 +1,471 @@
+// this for MUZU made in 2026-12-21 by peachyx86SABE7, Fix and verify by Gemini and peachyX86SABE7
+// MODIFINE AND PR ARE OPEN WITH APPOVE BY peachyX86SABE7 ONLY
+
+#define _POSIX_C_SOURCE 200809L
+#include <ctype.h>
+#include <pwd.h>
+#include <stdio.h>
+#include <stdlib.h>
+#include <string.h>
+#include <unistd.h>
+#include <cairo/cairo.h>
+#include <cairo/cairo-xlib.h>
+#include "beb4u.h"
+#include "theme.h"
+
+#define BEB4U_SYS_CONF_PATH "/etc/muzuwm/b4u.conf"
+
+static int ascii_tolower(int ch) {
+    if (ch >= 'A' && ch <= 'Z') {
+        return ch + ('a' - 'A');
+    }
+    return ch;
+}
+
+static int ascii_strcasecmp(const char *a, const char *b) {
+    if (!a || !b) {
+        return (a == b) ? 0 : (a ? 1 : -1);
+    }
+    while (*a && *b) {
+        int ca = ascii_tolower((unsigned char)*a);
+        int cb = ascii_tolower((unsigned char)*b);
+        if (ca != cb) return ca - cb;
+        a++;
+        b++;
+    }
+    return ascii_tolower((unsigned char)*a) - ascii_tolower((unsigned char)*b);
+}
+
+static char *trim_inplace(char *s) {
+    if (!s) return NULL;
+    while (*s && isspace((unsigned char)*s)) s++;
+    size_t len = strlen(s);
+    while (len > 0 && isspace((unsigned char)s[len - 1])) {
+        s[--len] = '\0';
+    }
+    return s;
+}
+
+static void discard_rest_of_line(FILE *f, const char *buf) {
+    if (!f || !buf || strchr(buf, '\n') != NULL) return;
+    int ch;
+    while ((ch = fgetc(f)) != EOF && ch != '\n') {}
+}
+
+/* Strip trailing `# ...` inline comment while preserving a leading `#RRGGBB` value. */
+static char *strip_inline_comment_and_quotes(char *val) {
+    if (!val || val[0] == '\0') return val;
+
+    if (val[0] == '"' || val[0] == '\'') {
+        char quote = val[0];
+        char *end = strchr(val + 1, quote);
+        if (end) {
+            *end = '\0';
+            return trim_inplace(val + 1);
+        }
+    }
+
+    for (size_t i = 0; val[i] != '\0'; i++) {
+        if (val[i] == '#' && i > 0) {
+            val[i] = '\0';
+            break;
+        }
+    }
+    return trim_inplace(val);
+}
+
+static int is_valid_hex_color(const char *s) {
+    if (!s || s[0] != '#' || strlen(s) != 7) return 0;
+    for (int i = 1; i < 7; i++) {
+        if (!isxdigit((unsigned char)s[i])) return 0;
+    }
+    return 1;
+}
+
+static unsigned long parse_hex_rgb24(const char *s, unsigned long fallback) {
+    if (!is_valid_hex_color(s)) return fallback;
+    char *endptr = NULL;
+    unsigned long rgb = strtoul(s + 1, &endptr, 16);
+    if (!endptr || *endptr != '\0') return fallback;
+    return rgb & 0xffffffUL;
+}
+
+static int parse_bool_int(const char *val, int *out) {
+    if (!val || val[0] == '\0') return 0;
+    if (ascii_strcasecmp(val, "1") == 0 ||
+        ascii_strcasecmp(val, "true") == 0 ||
+        ascii_strcasecmp(val, "yes") == 0 ||
+        ascii_strcasecmp(val, "on") == 0) {
+        *out = 1;
+        return 1;
+    }
+    if (ascii_strcasecmp(val, "0") == 0 ||
+        ascii_strcasecmp(val, "false") == 0 ||
+        ascii_strcasecmp(val, "no") == 0 ||
+        ascii_strcasecmp(val, "off") == 0) {
+        *out = 0;
+        return 1;
+    }
+    char *endptr = NULL;
+    long v = strtol(val, &endptr, 10);
+    if (endptr != val && *endptr == '\0') {
+        *out = (v != 0) ? 1 : 0;
+        return 1;
+    }
+    return 0;
+}
+
+static const char *resolve_home_dir(void) {
+    const char *home = getenv("HOME");
+    if (home && home[0] == '/') return home;
+    struct passwd *pw = getpwuid(getuid());
+    if (pw && pw->pw_dir && pw->pw_dir[0] == '/') return pw->pw_dir;
+    return NULL;
+}
+
+void beb4u_init_defaults(Beb4uConfig *cfg) {
+    if (!cfg) return;
+    memset(cfg, 0, sizeof(*cfg));
+    cfg->enabled_border = 0;
+    cfg->width = 1;
+    snprintf(cfg->focus_color, sizeof(cfg->focus_color), "#4a4a4a");
+    snprintf(cfg->unfocus_color, sizeof(cfg->unfocus_color), "#b8b8b8");
+    cfg->windowdeco = BEB4U_DECO_NONE;
+    cfg->focus_pixel = 0x4a4a4aUL;
+    cfg->unfocus_pixel = 0xb8b8b8UL;
+}
+
+int beb4u_load_file(Beb4uConfig *cfg, const char *path) {
+    if (!cfg) return 0;
+    beb4u_init_defaults(cfg);
+    if (!path || path[0] == '\0') return 0;
+
+    FILE *f = fopen(path, "r");
+    if (!f) return 0;
+
+    char line[512];
+    while (fgets(line, sizeof(line), f) != NULL) {
+        discard_rest_of_line(f, line);
+        char *p = trim_inplace(line);
+        if (!p || p[0] == '\0' || p[0] == '#' || p[0] == ';') {
+            continue;
+        }
+        char *eq = strchr(p, '=');
+        if (!eq) continue;
+
+        *eq = '\0';
+        char *key = trim_inplace(p);
+        char *val = trim_inplace(eq + 1);
+        val = strip_inline_comment_and_quotes(val);
+        if (!key || key[0] == '\0' || !val || val[0] == '\0') {
+            continue;
+        }
+
+        if (ascii_strcasecmp(key, "enabled_border") == 0) {
+            int b = 0;
+            if (parse_bool_int(val, &b)) {
+                cfg->enabled_border = b;
+            }
+        } else if (ascii_strcasecmp(key, "width") == 0) {
+            char *endptr = NULL;
+            long w = strtol(val, &endptr, 10);
+            if (endptr != val && *endptr == '\0') {
+                if (w < 0) w = 0;
+                if (w > 16) w = 16;
+                cfg->width = (int)w;
+            }
+        } else if (ascii_strcasecmp(key, "focus_color") == 0) {
+            if (is_valid_hex_color(val)) {
+                snprintf(cfg->focus_color, sizeof(cfg->focus_color), "%s", val);
+            }
+        } else if (ascii_strcasecmp(key, "unfocus_color") == 0) {
+            if (is_valid_hex_color(val)) {
+                snprintf(cfg->unfocus_color, sizeof(cfg->unfocus_color), "%s", val);
+            }
+        } else if (ascii_strcasecmp(key, "windowdeco") == 0) {
+            if (ascii_strcasecmp(val, "none") == 0) {
+                cfg->windowdeco = BEB4U_DECO_NONE;
+            } else if (ascii_strcasecmp(val, "windows") == 0) {
+                cfg->windowdeco = BEB4U_DECO_WINDOWS;
+            } else if (ascii_strcasecmp(val, "mac") == 0) {
+                cfg->windowdeco = BEB4U_DECO_MAC;
+            } else {
+                char *endptr = NULL;
+                long d = strtol(val, &endptr, 10);
+                if (endptr != val && *endptr == '\0' && d >= 0 && d <= 2) {
+                    cfg->windowdeco = (Beb4uDecoStyle)d;
+                }
+            }
+        }
+    }
+
+    fclose(f);
+    return 1;
+}
+
+void beb4u_alloc_pixels(Display *dpy, Beb4uConfig *cfg) {
+    if (!cfg) return;
+    unsigned long focus_fb = parse_hex_rgb24(cfg->focus_color, 0x4a4a4aUL);
+    unsigned long unfocus_fb = parse_hex_rgb24(cfg->unfocus_color, 0xb8b8b8UL);
+
+    if (!dpy) {
+        cfg->focus_pixel = focus_fb;
+        cfg->unfocus_pixel = unfocus_fb;
+        return;
+    }
+
+    int scr = DefaultScreen(dpy);
+    Colormap cmap = DefaultColormap(dpy, scr);
+    XColor xc;
+
+    if (XParseColor(dpy, cmap, cfg->focus_color, &xc) && XAllocColor(dpy, cmap, &xc)) {
+        cfg->focus_pixel = xc.pixel;
+    } else {
+        cfg->focus_pixel = BlackPixel(dpy, scr);
+    }
+
+    if (XParseColor(dpy, cmap, cfg->unfocus_color, &xc) && XAllocColor(dpy, cmap, &xc)) {
+        cfg->unfocus_pixel = xc.pixel;
+    } else {
+        cfg->unfocus_pixel = WhitePixel(dpy, scr);
+    }
+}
+
+void beb4u_load(Display *dpy, Beb4uConfig *cfg) {
+    if (!cfg) return;
+    beb4u_init_defaults(cfg);
+
+    const char *home = resolve_home_dir();
+    char user_path[1024];
+    int loaded = 0;
+
+    if (home) {
+        int n = snprintf(user_path, sizeof(user_path), "%s/.config/muzuwm/b4u.conf", home);
+        if (n > 0 && (size_t)n < sizeof(user_path)) {
+            loaded = beb4u_load_file(cfg, user_path);
+        }
+    }
+    if (!loaded) {
+        beb4u_load_file(cfg, BEB4U_SYS_CONF_PATH);
+    }
+    beb4u_alloc_pixels(dpy, cfg);
+}
+
+int beb4u_effective_border_width(const Beb4uConfig *cfg, const Client *c) {
+    if (!cfg || !cfg->enabled_border) return 0;
+    if (c && (c->is_fullscreen || c->is_borderless)) return 0;
+    int w = cfg->width;
+    if (w < 0) w = 0;
+    if (w > 16) w = 16;
+    return w;
+}
+
+int beb4u_effective_titlebar_height(const Beb4uConfig *cfg, const Client *c) {
+    if (!cfg || cfg->windowdeco == BEB4U_DECO_NONE) return 0;
+    if (c && (c->is_fullscreen || c->is_borderless || c->is_csd || c->is_splash)) {
+        return 0;
+    }
+    return BEB4U_TITLEBAR_HEIGHT;
+}
+
+void beb4u_apply_border(Display *dpy, const Beb4uConfig *cfg, const Client *c) {
+    if (!dpy || !cfg || !c || c->win == None) return;
+    Window outer = client_outer_win(c);
+    if (c->frame != None) {
+        XSetWindowBorderWidth(dpy, c->win, 0);
+    }
+    int bw = beb4u_effective_border_width(cfg, c);
+    XSetWindowBorderWidth(dpy, outer, (unsigned int)bw);
+    if (bw > 0) {
+        XSetWindowBorder(dpy, outer, c->is_focused ? cfg->focus_pixel : cfg->unfocus_pixel);
+    }
+}
+
+int beb4u_compute_buttons(const Beb4uConfig *cfg, int frame_w, Beb4uButtonRect out[3]) {
+    if (!out) return 0;
+    memset(out, 0, sizeof(Beb4uButtonRect) * 3);
+    if (!cfg || cfg->windowdeco == BEB4U_DECO_NONE || frame_w < 12) {
+        return 0;
+    }
+
+    int btn_w = 20;
+    int btn_h = 20;
+    int gap = 4;
+    int margin = 6;
+    if (frame_w < 80) {
+        margin = 2;
+        gap = 2;
+        btn_w = (frame_w - 2 * margin - 2 * gap) / 3;
+        if (btn_w < 2) btn_w = 2;
+        btn_h = (btn_w < 20) ? btn_w : 20;
+    }
+    int y = (BEB4U_TITLEBAR_HEIGHT - btn_h) / 2;
+
+    Beb4uButton order[3];
+    int start_x = margin;
+
+    if (cfg->windowdeco == BEB4U_DECO_WINDOWS) {
+        order[0] = BEB4U_BTN_MINIMIZE;
+        order[1] = BEB4U_BTN_MAXIMIZE;
+        order[2] = BEB4U_BTN_CLOSE;
+        start_x = frame_w - margin - (3 * btn_w + 2 * gap);
+        if (start_x < 0) start_x = 0;
+    } else if (cfg->windowdeco == BEB4U_DECO_MAC) {
+        order[0] = BEB4U_BTN_CLOSE;
+        order[1] = BEB4U_BTN_MINIMIZE;
+        order[2] = BEB4U_BTN_MAXIMIZE;
+        start_x = margin;
+    } else {
+        return 0;
+    }
+
+    for (int i = 0; i < 3; i++) {
+        out[i].x = start_x + i * (btn_w + gap);
+        out[i].y = y;
+        out[i].w = btn_w;
+        out[i].h = btn_h;
+        out[i].button = order[i];
+    }
+    return 3;
+}
+
+Beb4uButton beb4u_hit_test_button(const Beb4uConfig *cfg, int frame_w, int x, int y) {
+    if (!cfg || cfg->windowdeco == BEB4U_DECO_NONE || frame_w <= 0) {
+        return BEB4U_BTN_NONE;
+    }
+    if (y < 0 || y >= BEB4U_TITLEBAR_HEIGHT) {
+        return BEB4U_BTN_NONE;
+    }
+
+    Beb4uButtonRect rects[3];
+    int count = beb4u_compute_buttons(cfg, frame_w, rects);
+    for (int i = 0; i < count; i++) {
+        if (x >= rects[i].x && x < rects[i].x + rects[i].w &&
+            y >= rects[i].y && y < rects[i].y + rects[i].h) {
+            return rects[i].button;
+        }
+    }
+    return BEB4U_BTN_NONE;
+}
+
+static void draw_button_glyph(cairo_t *cr, Beb4uDecoStyle style, const Beb4uButtonRect *r,
+                              const GtkTheme *theme, int is_focused) {
+    double cx = r->x + r->w * 0.5;
+    double cy = r->y + r->h * 0.5;
+    double alpha = is_focused ? 0.85 : 0.45;
+    ColorRGBA fg = theme->fg_color;
+
+    if (style == BEB4U_DECO_MAC) {
+        double dot_alpha = is_focused ? (r->button == BEB4U_BTN_CLOSE ? 0.85 : 0.55) : 0.35;
+        cairo_set_source_rgba(cr, fg.r, fg.g, fg.b, dot_alpha);
+        cairo_arc(cr, cx, cy, 4.5, 0.0, 2.0 * 3.14159265358979323846);
+        cairo_fill(cr);
+        return;
+    }
+
+    cairo_set_source_rgba(cr, fg.r, fg.g, fg.b, alpha);
+    cairo_set_line_width(cr, 1.25);
+
+    if (r->button == BEB4U_BTN_MINIMIZE) {
+        cairo_move_to(cr, cx - 4.0, cy + 2.5);
+        cairo_line_to(cr, cx + 4.0, cy + 2.5);
+        cairo_stroke(cr);
+    } else if (r->button == BEB4U_BTN_MAXIMIZE) {
+        cairo_rectangle(cr, cx - 4.0, cy - 4.0, 8.0, 8.0);
+        cairo_stroke(cr);
+    } else if (r->button == BEB4U_BTN_CLOSE) {
+        cairo_move_to(cr, cx - 4.0, cy - 4.0);
+        cairo_line_to(cr, cx + 4.0, cy + 4.0);
+        cairo_move_to(cr, cx + 4.0, cy - 4.0);
+        cairo_line_to(cr, cx - 4.0, cy + 4.0);
+        cairo_stroke(cr);
+    }
+}
+
+void beb4u_render_titlebar(Display *dpy, const Beb4uConfig *cfg, const GtkTheme *theme,
+                           const Client *c, Window frame, int frame_w) {
+    if (!dpy || !cfg || !c || frame == None || frame_w <= 0) return;
+
+    int th = beb4u_effective_titlebar_height(cfg, c);
+    if (th <= 0) return;
+
+    GtkTheme fallback;
+    if (!theme) {
+        theme_load(&fallback, "light", "cairo");
+        theme = &fallback;
+    }
+
+    int screen = DefaultScreen(dpy);
+    cairo_surface_t *surface = cairo_xlib_surface_create(dpy, frame,
+                                                         DefaultVisual(dpy, screen),
+                                                         frame_w, th);
+    if (!surface || cairo_surface_status(surface) != CAIRO_STATUS_SUCCESS) {
+        if (surface) cairo_surface_destroy(surface);
+        return;
+    }
+
+    cairo_t *cr = cairo_create(surface);
+    if (!cr) {
+        cairo_surface_destroy(surface);
+        return;
+    }
+
+    ColorRGBA bg = c->is_focused ? theme->panel_bg : theme->bg_surface;
+    cairo_set_source_rgba(cr, bg.r, bg.g, bg.b, 1.0);
+    cairo_rectangle(cr, 0.0, 0.0, (double)frame_w, (double)th);
+    cairo_fill(cr);
+
+    cairo_set_source_rgba(cr, theme->separator_color.r, theme->separator_color.g,
+                          theme->separator_color.b, theme->separator_color.a);
+    cairo_set_line_width(cr, 1.0);
+    cairo_move_to(cr, 0.0, (double)th - 0.5);
+    cairo_line_to(cr, (double)frame_w, (double)th - 0.5);
+    cairo_stroke(cr);
+
+    Beb4uButtonRect btns[3];
+    int btn_count = beb4u_compute_buttons(cfg, frame_w, btns);
+
+    if (c->title[0] != '\0') {
+        int left_pad = (cfg->windowdeco == BEB4U_DECO_MAC && btn_count > 0)
+            ? (btns[btn_count - 1].x + btns[btn_count - 1].w + 10) : 10;
+        int right_pad = (cfg->windowdeco == BEB4U_DECO_WINDOWS && btn_count > 0)
+            ? (frame_w - btns[0].x + 10) : 10;
+        int avail_w = frame_w - left_pad - right_pad;
+
+        if (avail_w > 12) {
+            const char *font_family = (theme->font_family[0] != '\0') ? theme->font_family : "Sans";
+            cairo_save(cr);
+            cairo_rectangle(cr, (double)left_pad, 0.0, (double)avail_w, (double)th);
+            cairo_clip(cr);
+
+            cairo_select_font_face(cr, font_family, CAIRO_FONT_SLANT_NORMAL,
+                                   CAIRO_FONT_WEIGHT_NORMAL);
+            cairo_set_font_size(cr, 11.5);
+            ColorRGBA fg = theme->fg_color;
+            cairo_set_source_rgba(cr, fg.r, fg.g, fg.b, c->is_focused ? fg.a : 0.6);
+
+            cairo_text_extents_t ext;
+            cairo_text_extents(cr, c->title, &ext);
+            double tx = (double)left_pad;
+            if (ext.width < (double)avail_w) {
+                double centered = ((double)frame_w - ext.width) * 0.5;
+                if (centered >= (double)left_pad && centered + ext.width <= (double)(frame_w - right_pad)) {
+                    tx = centered;
+                }
+            }
+            double ty = ((double)th + ext.height) * 0.5 - 1.0;
+            cairo_move_to(cr, tx, ty);
+            cairo_show_text(cr, c->title);
+            cairo_restore(cr);
+        }
+    }
+
+    for (int i = 0; i < btn_count; i++) {
+        draw_button_glyph(cr, cfg->windowdeco, &btns[i], theme, c->is_focused);
+    }
+
+    cairo_destroy(cr);
+    cairo_surface_flush(surface);
+    cairo_surface_finish(surface);
+    cairo_surface_destroy(surface);
+}

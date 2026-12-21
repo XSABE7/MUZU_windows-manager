@@ -24,12 +24,12 @@ else ifeq ($(USE_GTK3),auto)
     endif
 endif
 
-SRCS = src/wm.c src/atoms.c src/client_props.c src/ewmh.c src/monitors.c src/workspace.c src/config_rules.c src/config_gen.c src/theme.c src/struts.c src/snap_preview.c src/menu.c src/alttab.c src/bsp.c src/wm_sync.c src/frame.c src/actions.c src/events.c src/main.c
+SRCS = src/wm.c src/atoms.c src/client_props.c src/ewmh.c src/monitors.c src/workspace.c src/config_rules.c src/config_gen.c src/theme.c src/beb4u.c src/struts.c src/snap_preview.c src/menu.c src/alttab.c src/bsp.c src/wm_sync.c src/frame.c src/actions.c src/events.c src/main.c
 OBJS = $(SRCS:.c=.o)
 
 all: muzuwm
 
-tests: test_atoms test_struts test_snap_preview test_layout test_client_props test_ewmh test_monitors test_workspace test_config_rules test_config_gen test_theme test_menu test_alttab test_bsp test_wm_sync
+tests: test_atoms test_struts test_snap_preview test_layout test_client_props test_ewmh test_monitors test_workspace test_config_rules test_config_gen test_theme test_beb4u test_menu test_alttab test_bsp test_wm_sync
 
 %.o: %.c
 	$(CC) $(CFLAGS) -MMD -MP -c $< -o $@
@@ -67,6 +67,9 @@ test_config_gen: tests/test_config_gen.c src/config_gen.c
 test_theme: tests/test_theme.c src/theme.c
 	$(CC) $(CFLAGS) $^ -o $@ $(LIBS)
 
+test_beb4u: tests/test_beb4u.c src/beb4u.c src/theme.c
+	$(CC) $(CFLAGS) $^ -o $@ $(LIBS)
+
 test_menu: tests/test_menu.c src/menu.c src/theme.c
 	$(CC) $(CFLAGS) $^ -o $@ $(LIBS)
 
@@ -91,7 +94,7 @@ asan: LIBS += -fsanitize=address
 asan: clean all
 
 clean:
-	rm -f src/*.o src/*.d test_atoms test_struts test_snap_preview test_layout test_client_props test_ewmh test_monitors test_workspace test_config_rules test_config_gen test_theme test_menu test_alttab test_bsp test_wm_sync muzuwm
+	rm -f src/*.o src/*.d test_atoms test_struts test_snap_preview test_layout test_client_props test_ewmh test_monitors test_workspace test_config_rules test_config_gen test_theme test_beb4u test_menu test_alttab test_bsp test_wm_sync muzuwm
 
 install: muzuwm
 	install -d "$(DESTDIR)$(BINDIR)"
