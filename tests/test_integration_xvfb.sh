@@ -33,7 +33,7 @@ if pkg-config --exists gtk+-3.0; then
     CFLAGS="$CFLAGS -DHAVE_GTK3=1 $(pkg-config --cflags gtk+-3.0)"
     LIBS="$LIBS $(pkg-config --libs gtk+-3.0)"
 fi
-SRCS="src/wm.c src/atoms.c src/client_props.c src/ewmh.c src/monitors.c src/workspace.c src/config_rules.c src/config_gen.c src/theme.c src/beb4u.c src/struts.c src/snap_preview.c src/menu.c src/alttab.c src/bsp.c src/wm_sync.c src/frame.c src/actions.c src/events.c src/main.c"
+SRCS="src/wm.c src/atoms.c src/client_props.c src/ewmh.c src/monitors.c src/workspace.c src/config_rules.c src/config_gen.c src/theme.c src/beb4u.c src/struts.c src/snap_preview.c src/menu.c src/alttab.c src/bsp.c src/wm_sync.c src/frame.c src/moveresize.c src/actions.c src/events.c src/main.c"
 
 echo "Building ASan+UBSan muzuwm in $TMP_DIR..."
 gcc -Wall -Wextra -pedantic -std=c11 -O1 -g -fsanitize=address,undefined -Iinclude \
@@ -1502,10 +1502,11 @@ int main(void) {
     usleep(40000);
     send_cm(dpy, root, f1, a_mr, 300, 200, 8 /* _NET_WM_MOVERESIZE_MOVE */);
     usleep(60000);
-    /* Dragging in float mode MUST show snap preview */
+    /* Dragging in float mode MUST NOT show snap preview (xfwm4 floating no-snap) */
     XWarpPointer(dpy, None, root, 0, 0, 0, 0, 5, 360);
     XSync(dpy, False);
-    WAIT_UNTIL(has_snap_preview_visible(dpy, root) == 1);
+    usleep(80000);
+    assert(has_snap_preview_visible(dpy, root) == 0);
     send_cm(dpy, root, f1, a_mr, 0, 0, 11 /* _NET_WM_MOVERESIZE_CANCEL */);
     WAIT_UNTIL(has_snap_preview_visible(dpy, root) == 0);
 

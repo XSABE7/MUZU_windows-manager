@@ -14,6 +14,7 @@
 #include <X11/Xutil.h>
 #include "actions.h"
 #include "frame.h"
+#include "moveresize.h"
 #include "client_props.h"
 #include "ewmh.h"
 #include "workspace.h"
@@ -264,7 +265,11 @@ static BspDir pick_resize_fence_dir(const BspTree *tree, Window win,
 void wm_start_client_drag(WmState *st, Client *c, int is_resize, int resize_dir,
                           int start_x, int start_y) {
     if (!st || !st->dpy || !c || !ewmh_can_drag_client(c)) return;
-    if (is_resize && !c->can_fullscreen) return;
+    if (!is_resize) {
+        muzu_client_move(st, c, NULL);
+        return;
+    }
+    if (!c->can_fullscreen) return;
     int gs = XGrabPointer(st->dpy, st->root, False,
                           ButtonReleaseMask | PointerMotionMask,
                           GrabModeAsync, GrabModeAsync,

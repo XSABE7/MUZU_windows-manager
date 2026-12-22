@@ -14,6 +14,7 @@
 #include "events.h"
 #include "actions.h"
 #include "frame.h"
+#include "moveresize.h"
 #include "client_props.h"
 #include "ewmh.h"
 #include "workspace.h"
@@ -664,8 +665,7 @@ static void handle_button_press(WmState *st, XEvent *ev) {
     if (mb && mb->type != SHORTCUT_ACT_NONE) {
         if (mb->type == SHORTCUT_ACT_MOVE_WINDOW) {
             if (ewmh_can_drag_client(c)) {
-                wm_start_client_drag(st, c, 0, WM_MOVERESIZE_MOVE,
-                                     ev->xbutton.x_root, ev->xbutton.y_root);
+                muzu_client_move(st, c, ev);
             }
         } else if (mb->type == SHORTCUT_ACT_RESIZE_WINDOW) {
             if (ewmh_can_drag_client(c) && c->can_fullscreen) {
@@ -691,8 +691,7 @@ static void handle_button_press(WmState *st, XEvent *ev) {
                 } else if (btn == BEB4U_BTN_MINIMIZE) {
                     wm_minimize_client(st, c);
                 } else if (ewmh_can_drag_client(c)) {
-                    wm_start_client_drag(st, c, 0, WM_MOVERESIZE_MOVE,
-                                         ev->xbutton.x_root, ev->xbutton.y_root);
+                    muzu_client_move(st, c, ev);
                 }
             }
         }
@@ -1300,7 +1299,7 @@ static void handle_client_message(WmState *st, XEvent *ev) {
             if (dir == WM_MOVERESIZE_MOVE) {
                 wm_set_focused_client(st, c);
                 wm_raise_client_with_transients(st, c);
-                wm_start_client_drag(st, c, 0, WM_MOVERESIZE_MOVE, sx, sy);
+                muzu_client_move(st, c, ev);
             } else if (dir >= WM_MOVERESIZE_SIZE_TOPLEFT &&
                        dir <= WM_MOVERESIZE_SIZE_LEFT && c->can_fullscreen) {
                 wm_set_focused_client(st, c);

@@ -396,6 +396,14 @@ static void run_move_loop(MoveResizeData *passdata, int *out_release_x, int *out
             moving = 0;
             passdata->client_gone = 1;
             snap_preview_hide(dpy, &st->snap_preview);
+        } else if (ev.type == ClientMessage &&
+                   ev.xclient.message_type == st->atoms.net_wm_moveresize &&
+                   (int)ev.xclient.data.l[2] == WM_MOVERESIZE_CANCEL &&
+                   (ev.xclient.window == c->win || ev.xclient.window == c->frame)) {
+            moving = 0;
+            passdata->cancelled = 1;
+            passdata->released = 1;
+            snap_preview_hide(dpy, &st->snap_preview);
         } else if (ev.type == EnterNotify) {
             /* Ignore enter events while moving (exact xfwm4 behavior) */
         } else if (ev.type == Expose || ev.type == ConfigureNotify || ev.type == PropertyNotify) {
