@@ -82,8 +82,8 @@ test_bsp: tests/test_bsp.c src/bsp.c
 test_wm_sync: tests/test_wm_sync.c src/wm_sync.c
 	$(CC) $(CFLAGS) $^ -o $@ $(LIBS)
 
-test_moveresize: tests/test_moveresize.c
-	$(CC) $(CFLAGS) $^ -o $@ $(LIBS)
+test_moveresize: tests/test_moveresize.c include/moveresize.h
+	$(CC) $(CFLAGS) tests/test_moveresize.c -o $@ $(LIBS)
 
 -include $(OBJS:.o=.d)
 

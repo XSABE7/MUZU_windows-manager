@@ -9,7 +9,6 @@
 
 static inline int muzu_move_should_snap(const Client *c) {
     if (!c) return 0;
-    if (c->mode == CLIENT_FLOATING) return 0;
     return c->can_fullscreen ? 1 : 0;
 }
 

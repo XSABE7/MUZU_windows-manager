@@ -1502,11 +1502,10 @@ int main(void) {
     usleep(40000);
     send_cm(dpy, root, f1, a_mr, 300, 200, 8 /* _NET_WM_MOVERESIZE_MOVE */);
     usleep(60000);
-    /* Dragging in float mode MUST NOT show snap preview (xfwm4 floating no-snap) */
+    /* Dragging in float mode MUST show snap preview (opens floating, manual edge snap still works) */
     XWarpPointer(dpy, None, root, 0, 0, 0, 0, 5, 360);
     XSync(dpy, False);
-    usleep(80000);
-    assert(has_snap_preview_visible(dpy, root) == 0);
+    WAIT_UNTIL(has_snap_preview_visible(dpy, root) == 1);
     send_cm(dpy, root, f1, a_mr, 0, 0, 11 /* _NET_WM_MOVERESIZE_CANCEL */);
     WAIT_UNTIL(has_snap_preview_visible(dpy, root) == 0);
 
