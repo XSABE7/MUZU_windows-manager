@@ -39,4 +39,4 @@ If it compiles cleanly with `-Wall -Wextra -pedantic -std=c11`, celebrate respon
 
 ---
 
-ไก่ทอด
+KFC
