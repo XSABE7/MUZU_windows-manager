@@ -32,7 +32,7 @@ static void write_temp_ini(char *tmpl, const char *content) {
 static void test_theme_default_light(void) {
     GtkTheme t;
     memset(&t, 0xAA, sizeof(t));
-    theme_load_with_ini(&t, NULL, "auto", "/nonexistent/gtk-3.0/settings.ini");
+    theme_load_with_ini(&t, NULL, "cairo", "/nonexistent/gtk-3.0/settings.ini");
 
     assert(t.is_dark == 0);
     assert(fabs(t.corner_radius - 0.0) < 1e-9);

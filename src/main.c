@@ -16,6 +16,9 @@
 #include <X11/keysym.h>
 #include <X11/Xatom.h>
 #include <X11/extensions/Xrandr.h>
+#ifdef HAVE_GTK3
+#include <gtk/gtk.h>
+#endif
 #include "wm_state.h"
 #include "atoms.h"
 #include "actions.h"
@@ -366,10 +369,22 @@ int main(int argc, char **argv) {
             XNextEvent(st->dpy, &ev);
             wm_handle_event(st, &ev);
         }
+#ifdef HAVE_GTK3
+        if (st->theme.use_gtk3) {
+            while (gtk_events_pending()) {
+                gtk_main_iteration_do(FALSE);
+            }
+        }
+#endif
         if (!running || st->should_quit) break;
         wm_flush_pending_reloads(st);
         XFlush(st->dpy);
         int timeout_ms = wm_next_reload_timeout_ms(st);
+#ifdef HAVE_GTK3
+        if (st->desktop_menu.gtk_menu != NULL && (timeout_ms < 0 || timeout_ms > 16)) {
+            timeout_ms = 16;
+        }
+#endif
         int wr = 0;
         if (timeout_ms < 0) {
             wr = wm_wait_x11_or_signal(x11_fd, sig_pipe[0]);

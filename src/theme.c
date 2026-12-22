@@ -249,7 +249,8 @@ static int gtk3_lookup_or_fallback(GtkStyleContext *ctx, const char *named_color
                                    const char *property, GtkStateFlags flags,
                                    ColorRGBA *out) {
     GdkRGBA rgba;
-    if (named_color && gtk_style_context_lookup_color(ctx, named_color, &rgba)) {
+    if (named_color && gtk_style_context_lookup_color(ctx, named_color, &rgba) &&
+        rgba.alpha > 0.0) {
         *out = gdk_rgba_to_color(&rgba);
         return 1;
     }
@@ -257,12 +258,16 @@ static int gtk3_lookup_or_fallback(GtkStyleContext *ctx, const char *named_color
         GdkRGBA *result = NULL;
         gtk_style_context_save(ctx);
         gtk_style_context_add_class(ctx, "gtkstyle-fallback");
+        gtk_style_context_set_state(ctx, flags);
         gtk_style_context_get(ctx, flags, property, &result, NULL);
         gtk_style_context_restore(ctx);
         if (result) {
-            *out = gdk_rgba_to_color(result);
+            int ok = (result->alpha > 0.0);
+            if (ok) {
+                *out = gdk_rgba_to_color(result);
+            }
             gdk_rgba_free(result);
-            return 1;
+            if (ok) return 1;
         }
     }
     return 0;
