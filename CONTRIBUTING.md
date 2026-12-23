@@ -4,16 +4,17 @@ Thank you for your interest in contributing to **MUZUwm** (Mouse UserZ Window Ma
 
 ## Rules & Guidelines
 
-Before opening an Issue or submitting a Pull Request (PR), please read and follow:
+Before opening an Issue or submitting a Pull Request (PR), please read and follow the maintainer rules and guidelines:
 
-* **[`rules-and-guidelines-for-muzuwm-maintainers.md`](rules-and-guidelines-for-muzuwm-maintainers.md)** — Maintainer requirements, file headers, communication channels, eligibility, and conduct rules.
+* English: **[`doc-for-dev/rules-and-guidelines-for-muzuwm-maintainers-en.md`](doc-for-dev/rules-and-guidelines-for-muzuwm-maintainers-en.md)**
+* ภาษาไทย: **[`doc-for-dev/rules-and-guidelines-for-muzuwm-maintainers-th.md`](doc-for-dev/rules-and-guidelines-for-muzuwm-maintainers-th.md)**
 
 ## Pull Request Acceptance
 
 Your code can be merged into MUZUwm if:
 
 1. It passes review by the reviewers and the project lead (`peachyX86SABE7`).
-2. It complies with all rules in `rules-and-guidelines-for-muzuwm-maintainers.md`.
+2. It complies with all rules in the documents linked above.
 
 ## AI Agents & Code Quality
 
