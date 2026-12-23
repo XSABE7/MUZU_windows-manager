@@ -1,0 +1,57 @@
+name: Feature Request
+description: Propose a new feature or enhancement for MUZUwm
+title: "[Feature]: "
+labels: ["enhancement"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Thanks for suggesting an improvement to **MUZUwm**!
+        Keep in mind that MUZUwm focuses strictly on **core X11 window management**, EWMH/ICCCM compliance, multi-monitor/workspace support, and external shell interoperability. Desktop panels, docks, app launchers, and compositors are intentionally kept out of the WM core (or planned separately in **Fluid LDE**).
+
+  - type: textarea
+    id: problem
+    attributes:
+      label: Problem or Use Case
+      description: What problem does this solve, or what workflow would it improve?
+      placeholder: Describe the limitation or scenario you ran into.
+    validations:
+      required: true
+
+  - type: textarea
+    id: proposal
+    attributes:
+      label: Proposed Solution
+      description: How should this feature work (e.g., config option, EWMH/X11 property, shortcut action, or CLI flag)?
+      placeholder: Outline the behavior you envision.
+    validations:
+      required: true
+
+  - type: dropdown
+    id: scope
+    attributes:
+      label: Area
+      options:
+        - Core WM / Layout / Snapping
+        - EWMH / ICCCM / External Protocol
+        - Configuration / Shortcuts / Rules
+        - CLI (`muzu`) / Updater / Settings TUI
+        - Documentation / Maintainer Tooling
+        - Fluid LDE Interoperability
+        - Other
+    validations:
+      required: true
+
+  - type: textarea
+    id: alternatives
+    attributes:
+      label: Alternatives Considered
+      description: Any workarounds, existing tools, or alternative designs you considered?
+
+  - type: checkboxes
+    id: pr_willingness
+    attributes:
+      label: Contribution
+      options:
+        - label: I am willing to help test this feature.
+        - label: I plan to submit a Pull Request (after reviewing CONTRIBUTING.md and doc-for-dev/).

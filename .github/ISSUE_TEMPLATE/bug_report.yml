@@ -1,0 +1,99 @@
+name: Bug Report
+description: Report a bug, crash, or unexpected behavior in MUZUwm
+title: "[Bug]: "
+labels: ["bug"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Thanks for reporting a bug in **MUZUwm**!
+        - **Security vulnerabilities:** Please do **not** open a public issue. Follow [SECURITY.md](../../SECURITY.md) instead.
+        - **Questions / quick help:** Ask on [Discord](https://discord.gg/jc3QngErz8).
+
+  - type: checkboxes
+    id: checklist
+    attributes:
+      label: Pre-flight Checklist
+      options:
+        - label: I searched existing issues to make sure this is not a duplicate.
+          required: true
+        - label: This issue is not a security vulnerability (otherwise reported privately via SECURITY.md).
+          required: true
+
+  - type: input
+    id: version
+    attributes:
+      label: MUZUwm Version
+      description: Run `muzu -v` and paste the output.
+      placeholder: "0.5.11(12-20-2026)"
+    validations:
+      required: true
+
+  - type: dropdown
+    id: branch
+    attributes:
+      label: Branch
+      options:
+        - Stable
+        - unstable
+        - Daily-mess
+    validations:
+      required: true
+
+  - type: dropdown
+    id: component
+    attributes:
+      label: Affected Component
+      options:
+        - Core WM (`src/main.c`, `src/wm.c`, `src/events.c`, `src/actions.c`)
+        - Frame / Titlebar Protocol (`src/frame.c`, `src/titlebar.c`, `_MUZU_TITLEBAR_CONFIG`)
+        - EWMH / ICCCM / Workspaces (`src/ewmh.c`, `src/client_props.c`, `src/workspace.c`, `src/struts.c`)
+        - Multi-Monitor / XRandR (`src/monitors.c`)
+        - Snap Preview / Alt+Tab / Desktop Menu (`src/snap_preview.c`, `src/alttab.c`, `src/menu.c`)
+        - Config / Shortcuts / Allowlists (`src/config_rules.c`, `config/`)
+        - Compositor Integration (`config/picom.conf`, `bin/muzu-session`)
+        - CLI / Updater / Settings TUI (`bin/muzu`, `Python/muzuwm_updater.py`, `Python/muzuwm_settings.py`)
+        - Build / Tests (`Makefile`, `tests/`, `run-xephyr.sh`)
+        - Other
+    validations:
+      required: true
+
+  - type: textarea
+    id: environment
+    attributes:
+      label: Environment
+      description: Provide your OS/distro, display server, and optional compositor version.
+      value: |
+        - Distro:
+        - Display server: (Xorg / Xephyr / Xvfb)
+        - Compositor: (none / picom version)
+        - Hardware / GPU (if relevant):
+    validations:
+      required: true
+
+  - type: textarea
+    id: steps
+    attributes:
+      label: Steps to Reproduce
+      placeholder: |
+        1. Start MUZUwm with ...
+        2. Open ...
+        3. Press ...
+        4. Observe ...
+    validations:
+      required: true
+
+  - type: textarea
+    id: behavior
+    attributes:
+      label: Expected vs. Actual Behavior
+      placeholder: Describe what you expected to happen and what actually happened.
+    validations:
+      required: true
+
+  - type: textarea
+    id: logs
+    attributes:
+      label: Logs / Config / ASan Trace
+      description: Paste any relevant logs (e.g., `/tmp/muzu-xephyr-picom.log`, `bash tests/test_runner.sh`, or ASan/UBSan output).
+      render: shell

@@ -1,0 +1,11 @@
+blank_issues_enabled: false
+contact_links:
+  - name: Report a Security Vulnerability
+    url: https://github.com/XSABE7/MUZU_windows-manager/blob/Stable/SECURITY.md
+    about: Please report security issues privately — do not open a public issue.
+  - name: Community Support & Discussion (Discord)
+    url: https://discord.gg/jc3QngErz8
+    about: Ask questions, get setup help, or discuss ideas with the community.
+  - name: Maintainer Rules & Guidelines
+    url: https://github.com/XSABE7/MUZU_windows-manager/tree/Stable/doc-for-dev
+    about: Read contributor and maintainer rules (TH / EN) before submitting a PR.
