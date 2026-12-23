@@ -1,42 +1,53 @@
-# MUZUwm — Daily-mess Edition
+# MUZUwm — *Daily-mess* Edition, Volume 0.5.15 *(The Cheetah Project)*
 
-> **Disclaimer:** The lead dev is extremely sleepy right now and literally told Gemini to write this README. If anything sounds weird, broken, or suspiciously confident, blame sleep deprivation and AI. Mostly sleep deprivation.
+> **A Most Humbling Disclaimer from the Estate:**
+> Pray pardon any eccentricity within these pages. The Chief Proprietor & Lead Engineer of this esteemed Window Manager finds himself presently overcome by the most dreadful drowsiness, and has therefore commanded his tireless automaton scribe, **Gemini**, to compose this manifesto whilst he retires for a spot of tea and a proper slumber.
 
-Welcome to **Daily-mess**, the glorious branch where we fight X11 grabs at night, steal battle-tested window dragging logic straight from `xfwm4`, accidentally nuke snapping for 5 minutes because someone couldn't stay awake while typing requirements, and then proudly bring snapping back like nothing ever happened.
-
-## What Even Works Right Now?
-
-- **Window Dragging (`src/moveresize.c`):** Ported straight from `xfwm4/src/moveresize.c` into pure Xlib so dragging `beb4u` titlebars stops sticking, lagging, or spiritually abandoning your mouse cursor.
-- **Floating Mode:** Windows actually open **floating** (no surprise auto-tiling!). You can drag them around freely **and** still snap them to screen edges when you feel like being organized.
-- **Motion Event Coalescing:** Because X11 loves throwing 500 `MotionNotify` events at you like confetti and pretending it's helping.
-- **Escape to Cancel:** Dragged a window somewhere terrible? Smash `Esc` and pretend it never happened.
-- **Snap Preview:** Left, right, top, bottom, corners — it's back, baby. Do not panic.
-- **BSP Tiling Mode:** Still there for people who enjoy turning their screen into a spreadsheet of terminals.
-- **Keyboard Arrows While Moving:** Yes, you can nudge windows 16 pixels at a time if your mouse has betrayed you.
-
-## What Might Be Weird?
-
-- If LeakSanitizer cries about `libGLX_mesa.so.0` when you hit `SIGTERM`, that's Mesa/GTK3 having an existential crisis — all 12 Xvfb integration tests passed.
-- The active XFCE theme on the dev machine is `Agata-Gruvbox-Dark`. GTK frame extents (`_GTK_FRAME_EXTENTS`) are still sitting on the "maybe after a nap" list.
-- This is the `Daily-mess` branch. You were warned by the branch name.
-
-## Quick Build & Test
-
-```bash
-make -s tests muzuwm
-./test_moveresize
-./tests/test_runner.sh
-```
-
-If it compiles cleanly with `-Wall -Wextra -pedantic -std=c11`, celebrate responsibly.
-
-## Credits
-
-- **Lead Dev:** Currently running on 2% battery and pure willpower.
-- **README Author:** Gemini (drafted under direct sleepy orders from the lead dev).
-- **Window Move Logic:** Respectfully borrowed from `xfwm4` (`src/moveresize.c`).
-- **Moral Support:** Whatever snack survives midnight debugging.
+Good day, esteemed Lady or Gentleman, and welcome to **MUZUwm (Daily-mess, Release 0.5.15)** — a rather brisk, floating-by-default X11 Window Manager fashioned in the finest **C11** (`Xlib`, `Xext`, `Xcursor`, `Xrandr`, `Cairo`, and, when fortune permits, **GTK+ 3**).
 
 ---
 
-KFC
+## I. Chronicles of the Latest Refinements (v0.5.15)
+
+Should Your Grace inquire as to what noble labours have transpired since the preceding edition:
+
+- **Default GTK3 Backend:** `theme_backend` now defaults most decisively to **`gtk3`** across the realm (`config/muzuwm.conf`, `src/config_rules.c`, `src/config_gen.c`, and `Python/muzuwm_settings.py`). Should an austere gentleman compile with `USE_GTK3=0`, the ever-polite Cairo fallback remains at his service.
+- **Nocturnal Attire Restored (GTK3 Dark Mode & Menu Fix):** Heretofore, when one requested `theme_mode = dark`, both the theme sampler (`src/theme.c`) and the desktop right-click menu (`src/menu.c`) exhibited the regrettable manners of appearing clad in dazzling white. We now dutifully instruct `GtkSettings` via `gtk-application-prefer-dark-theme`, guard against blinding backgrounds with luminance verification, and bestow tailored CSS upon `menu`, `menuitem`, and `separator` alike.
+- **The Great Move-Loop Transplantation (`src/moveresize.c`):** Window dragging has been respectfully procured from the venerable house of `xfwm4` and adapted to pure Xlib. Clicking and dragging `beb4u` titlebars no longer clings like an overstaying dinner guest; queued `MotionNotify` events are neatly coalesced, `Esc` gracefully revokes a misguided voyage, and arrow keys nudge a window sixteen pixels at a time should the rodent device prove obstinate.
+- **Proper Floating Etiquette:** Windows in floating mode now open *floating*, refusing to arrange themselves into unsolicited tiles — whilst still obliging Your Grace with manual edge snapping whenever you drag one against the borders of the display.
+
+---
+
+## II. Concerning the Art of Compilation & Verification
+
+```sh
+make -s tests muzuwm
+./test_moveresize
+./test_theme
+./test_menu
+./tests/test_runner.sh
+```
+
+Should the compiler (`-Wall -Wextra -pedantic -std=c11`) utter neither complaint nor sigh, you may raise a modest teacup in quiet triumph.
+
+---
+
+## III. Known Trifles & Evening Musings
+
+- Should LeakSanitizer weep politely over `libGLX_mesa.so.0` upon receipt of `SIGTERM`, kindly assure the fellow that the misbehaviour originates within Mesa/GTK3 itself, and not our spotless C11 chambers.
+- This remains the **`Daily-mess`** branch; proceed with monocle firmly affixed and expectations tempered by good humour.
+- When `theme_mode = dark` is summoned upon a machine with an empty `gtk-theme-name=`, MUZUwm now dons proper Adwaita Dark attire (`#353535` surface, `#eeeeec` ink).
+
+---
+
+## IV. Acknowledgements
+
+- **Chief Proprietor / Lead Dev:** Currently enduring terminal fatigue with admirable British composure.
+- **Royal Scribe:** Gemini, ever faithful to late-night dictation.
+- **Borrowed Carriage Mechanics:** Courtesy of the splendid `xfwm4` (`src/moveresize.c`).
+- **Provisions:** Tea, biscuits, and — naturally — *fried chicken*.
+
+---
+
+*I remain, Your Most Humble and Obedient Servant,*
+**MUZUwm v0.5.15** — ไก่ทอด

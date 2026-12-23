@@ -149,7 +149,7 @@ static void test_config_gen_templates_clean(void) {
     assert(strstr(settings, "min_window_width = 100") != NULL);
     assert(strstr(settings, "min_window_height = 100") != NULL);
     assert(strstr(settings, "theme_mode = light") != NULL);
-    assert(strstr(settings, "theme_backend = auto") != NULL);
+    assert(strstr(settings, "theme_backend = gtk3") != NULL);
     assert(strstr(settings, "border_width") == NULL);
     assert(strstr(settings, "focus_border_color") == NULL);
     assert(strstr(settings, "unfocus_border_color") == NULL);

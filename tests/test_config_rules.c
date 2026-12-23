@@ -231,7 +231,7 @@ int main(void) {
     config_get_theme_mode(theme_buf, sizeof(theme_buf));
     assert(strcmp(theme_buf, "light") == 0);
     config_get_theme_backend(theme_buf, sizeof(theme_buf));
-    assert(strcmp(theme_buf, "auto") == 0);
+    assert(strcmp(theme_buf, "gtk3") == 0);
 
     unsigned short r16 = 0, g16 = 0, b16 = 0;
     assert(config_parse_hex_color("#4a4a4a", &r16, &g16, &b16) == 1);
@@ -270,7 +270,7 @@ int main(void) {
     config_get_theme_mode(theme_buf, sizeof(theme_buf));
     assert(strcmp(theme_buf, "light") == 0);
     config_get_theme_backend(theme_buf, sizeof(theme_buf));
-    assert(strcmp(theme_buf, "auto") == 0);
+    assert(strcmp(theme_buf, "gtk3") == 0);
     assert(config_get_min_window_width() == 250);
     assert(config_get_min_window_height() == 180);
 

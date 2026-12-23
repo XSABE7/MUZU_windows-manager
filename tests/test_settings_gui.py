@@ -38,7 +38,7 @@ class TestMuzuwmSettings(unittest.TestCase):
 
     def test_default_settings_schema(self):
         self.assertEqual(mod.DEFAULT_SETTINGS["theme_mode"], "light")
-        self.assertEqual(mod.DEFAULT_SETTINGS["theme_backend"], "auto")
+        self.assertEqual(mod.DEFAULT_SETTINGS["theme_backend"], "gtk3")
         self.assertEqual(mod.DEFAULT_SETTINGS["new_window_behavior"], "float")
         self.assertNotIn("focus_border_color", mod.DEFAULT_SETTINGS)
         self.assertNotIn("unfocus_border_color", mod.DEFAULT_SETTINGS)

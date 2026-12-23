@@ -273,9 +273,26 @@ static int gtk3_lookup_or_fallback(GtkStyleContext *ctx, const char *named_color
     return 0;
 }
 
+static double color_luminance(ColorRGBA c) {
+    return 0.2126 * clamp01(c.r) + 0.7152 * clamp01(c.g) + 0.0722 * clamp01(c.b);
+}
+
 static int sample_gtk3_style(GtkTheme *t) {
     if (!gtk_init_check(NULL, NULL)) {
         return 0;
+    }
+
+    GtkSettings *settings = gtk_settings_get_default();
+    if (settings) {
+        g_object_set(settings,
+                     "gtk-application-prefer-dark-theme",
+                     (gboolean)(t->is_dark ? TRUE : FALSE),
+                     NULL);
+        if (t->theme_name[0] != '\0' &&
+            strcmp(t->theme_name, "muzuwm-dark") != 0 &&
+            strcmp(t->theme_name, "muzuwm-light") != 0) {
+            g_object_set(settings, "gtk-theme-name", t->theme_name, NULL);
+        }
     }
 
     GtkWidget *win = gtk_window_new(GTK_WINDOW_TOPLEVEL);
@@ -294,14 +311,22 @@ static int sample_gtk3_style(GtkTheme *t) {
         if (gtk3_lookup_or_fallback(ctx, "theme_bg_color",
                                     GTK_STYLE_PROPERTY_BACKGROUND_COLOR,
                                     GTK_STATE_FLAG_NORMAL, &sampled)) {
-            t->bg_surface = sampled;
-            t->panel_bg = sampled;
+            int lum_ok = t->is_dark ? (color_luminance(sampled) < 0.5)
+                                    : (color_luminance(sampled) >= 0.5);
+            if (lum_ok) {
+                t->bg_surface = sampled;
+                t->panel_bg = sampled;
+            }
         }
         if (gtk3_lookup_or_fallback(ctx, "theme_fg_color",
                                     GTK_STYLE_PROPERTY_COLOR,
                                     GTK_STATE_FLAG_NORMAL, &sampled)) {
-            t->fg_color = sampled;
-            t->hover_fg = sampled;
+            int fg_ok = t->is_dark ? (color_luminance(sampled) > 0.35)
+                                   : (color_luminance(sampled) <= 0.65);
+            if (fg_ok) {
+                t->fg_color = sampled;
+                t->hover_fg = sampled;
+            }
         }
         if (gtk3_lookup_or_fallback(ctx, NULL,
                                     GTK_STYLE_PROPERTY_BACKGROUND_COLOR,

@@ -71,25 +71,68 @@ static int menu_show_gtk(Menu *menu, int cursor_x, int cursor_y) {
 
     menu_destroy_gtk(menu);
 
+    const GtkTheme *theme = menu->theme;
+    if (theme) {
+        GtkSettings *settings = gtk_settings_get_default();
+        if (settings) {
+            g_object_set(settings,
+                         "gtk-application-prefer-dark-theme",
+                         (gboolean)(theme->is_dark ? TRUE : FALSE),
+                         NULL);
+            if (theme->theme_name[0] != '\0' &&
+                strcmp(theme->theme_name, "muzuwm-dark") != 0 &&
+                strcmp(theme->theme_name, "muzuwm-light") != 0) {
+                g_object_set(settings, "gtk-theme-name", theme->theme_name, NULL);
+            }
+        }
+    }
+
     GtkWidget *gmenu = gtk_menu_new();
     if (!gmenu) return 0;
 
     GtkCssProvider *prov = gtk_css_provider_new();
     if (prov) {
-        gtk_css_provider_load_from_data(prov,
-            "menu, menuitem { border-radius: 0px; }", -1, NULL);
+        if (theme) {
+            char bg[16], fg[16], hbg[16], hfg[16], bd[16], sep[16];
+            theme_color_to_hex(theme->bg_surface, bg, sizeof(bg));
+            theme_color_to_hex(theme->fg_color, fg, sizeof(fg));
+            theme_color_to_hex(theme->hover_bg, hbg, sizeof(hbg));
+            theme_color_to_hex(theme->hover_fg, hfg, sizeof(hfg));
+            theme_color_to_hex(theme->border_color, bd, sizeof(bd));
+            theme_color_to_hex(theme->separator_color, sep, sizeof(sep));
+            char css[512];
+            snprintf(css, sizeof(css),
+                     "menu { border-radius: 0px; background-color: %s; color: %s; border: 1px solid %s; }\n"
+                     "menuitem { border-radius: 0px; color: %s; }\n"
+                     "menuitem:hover { background-color: %s; color: %s; }\n"
+                     "separator { background-color: %s; }\n",
+                     bg, fg, bd, fg, hbg, hfg, sep);
+            gtk_css_provider_load_from_data(prov, css, -1, NULL);
+        } else {
+            gtk_css_provider_load_from_data(prov,
+                "menu, menuitem { border-radius: 0px; }", -1, NULL);
+        }
         gtk_style_context_add_provider(gtk_widget_get_style_context(gmenu),
                                        GTK_STYLE_PROVIDER(prov),
                                        GTK_STYLE_PROVIDER_PRIORITY_APPLICATION);
-        g_object_unref(prov);
     }
 
     for (int i = 0; i < menu->item_count; i++) {
         if (menu->items[i].is_separator) {
             GtkWidget *sep = gtk_separator_menu_item_new();
+            if (prov) {
+                gtk_style_context_add_provider(gtk_widget_get_style_context(sep),
+                                               GTK_STYLE_PROVIDER(prov),
+                                               GTK_STYLE_PROVIDER_PRIORITY_APPLICATION);
+            }
             gtk_menu_shell_append(GTK_MENU_SHELL(gmenu), sep);
         } else {
             GtkWidget *mi = gtk_menu_item_new_with_label(menu->items[i].label);
+            if (prov) {
+                gtk_style_context_add_provider(gtk_widget_get_style_context(mi),
+                                               GTK_STYLE_PROVIDER(prov),
+                                               GTK_STYLE_PROVIDER_PRIORITY_APPLICATION);
+            }
             GtkMenuItemData *item_data = malloc(sizeof(GtkMenuItemData));
             if (item_data) {
                 item_data->menu = menu;
@@ -100,6 +143,10 @@ static int menu_show_gtk(Menu *menu, int cursor_x, int cursor_y) {
             }
             gtk_menu_shell_append(GTK_MENU_SHELL(gmenu), mi);
         }
+    }
+
+    if (prov) {
+        g_object_unref(prov);
     }
 
     g_signal_connect(G_OBJECT(gmenu), "deactivate",

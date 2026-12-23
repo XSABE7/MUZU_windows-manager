@@ -222,7 +222,7 @@ void config_get_theme_mode(char *out, size_t out_len) {
 
 void config_get_theme_backend(char *out, size_t out_len) {
     static const char * const backends[] = { "auto", "cairo", "gtk3" };
-    read_enum_setting("theme_backend", backends, 3, "auto", out, out_len);
+    read_enum_setting("theme_backend", backends, 3, "gtk3", out, out_len);
 }
 
 static int is_safe_xkb_chars(const char *s, int allow_colon) {

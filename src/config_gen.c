@@ -35,7 +35,7 @@ static const char TEMPLATE_SETTINGS[] =
     "\n"
     "# Theme Settings (borders & window decorations live in b4u.conf)\n"
     "theme_mode = light\n"
-    "theme_backend = auto\n";
+    "theme_backend = gtk3\n";
 
 static const char TEMPLATE_SHORTCUTS[] =
     "# MUZUwm Keyboard Shortcuts (~/.config/muzuwm/shortcuts.conf)\n"

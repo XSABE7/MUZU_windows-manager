@@ -55,7 +55,7 @@ DEFAULT_SETTINGS = {
     "min_window_width": "100",
     "min_window_height": "100",
     "theme_mode": "light",
-    "theme_backend": "auto",
+    "theme_backend": "gtk3",
 }
 
 DEFAULT_B4U = {
