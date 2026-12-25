@@ -24,8 +24,9 @@ test ! -e config/panel/tint2rc
 ! grep -q "mzshell" bin/muzu-session
 test -f config/muzuwm-portals.conf
 grep -q "org.freedesktop.impl.portal.FileChooser=gtk" config/muzuwm-portals.conf
-python3 -B -c "import py_compile; py_compile.compile('Python/muzuwm_settings.py', '/tmp/muzuwm_settings_check.pyc', doraise=True); py_compile.compile('Python/muzuwm_updater.py', '/tmp/muzuwm_updater_check.pyc', doraise=True); py_compile.compile('bin/muzu', '/tmp/muzu_cli_check.pyc', doraise=True)"
-rm -f /tmp/muzuwm_settings_check.pyc /tmp/muzuwm_updater_check.pyc /tmp/muzu_cli_check.pyc
+python3 -B -c "import py_compile; py_compile.compile('Python/muzuwm_settings.py', '/tmp/muzuwm_settings_check.pyc', doraise=True); py_compile.compile('bin/muzu', '/tmp/muzu_cli_check.pyc', doraise=True)"
+rm -f /tmp/muzuwm_settings_check.pyc /tmp/muzu_cli_check.pyc
+test ! -e Python/muzuwm_updater.py
 test -f desktop/muzuwm.desktop
 
 echo "Testing DESTDIR install (including stale legacy mzml cleanup)..."
@@ -42,7 +43,7 @@ test -x "$DEST/usr/bin/muzu-session"
 test -x "$DEST/usr/bin/muzu"
 test -x "$DEST/usr/bin/muzu-s"
 test -x "$DEST/usr/bin/muzuwm-settings"
-test -x "$DEST/usr/bin/muzuwm-updater"
+test ! -e "$DEST/usr/bin/muzuwm-updater"
 test -f "$DEST/usr/share/xsessions/muzuwm.desktop"
 test -f "$DEST/usr/share/xdg-desktop-portal/muzuwm-portals.conf"
 test -d "$DEST/etc/muzuwm"
@@ -55,6 +56,9 @@ test ! -e "$DEST/etc/muzuwm/tint2rc"
 test ! -e "$DEST/etc/muzuwm/rofi"
 
 "$DEST/usr/bin/muzu" --help >/dev/null
+! "$DEST/usr/bin/muzu" -u >/dev/null 2>&1
+! "$DEST/usr/bin/muzu" --update >/dev/null 2>&1
+! "$DEST/usr/bin/muzu" -c >/dev/null 2>&1
 ! grep -q "5\.2\.445720" bin/muzu
 EXPECTED_VERSION=$(tr -d '\r\n' < VERSION)
 VER_OUT=$("$DEST/usr/bin/muzu" -v)
@@ -69,6 +73,7 @@ test ! -e "$DEST/usr/bin/muzu"
 test ! -e "$DEST/usr/bin/muzu-s"
 test ! -e "$DEST/usr/bin/muzuwm-updater"
 test ! -e "$DEST/usr/share/xsessions/muzuwm.desktop"
+test ! -e "$DEST/usr/share/xdg-desktop-portal/muzuwm-portals.conf"
 test ! -e "$DEST/etc/muzuwm"
 
 mkdir -p "$DEST/usr/bin"

@@ -41,6 +41,8 @@ typedef struct {
     int x, y, width, height;
 } BspRect;
 
+#define BSP_MAX_LEAVES 256
+
 typedef struct BspNode {
     BspSplitType split_type;
     double split_ratio;
@@ -48,11 +50,14 @@ typedef struct BspNode {
     struct BspNode *first_child;
     struct BspNode *second_child;
     Window win; /* None for internal nodes, client Window for leaves */
+    int w_units;
+    int h_units;
 } BspNode;
 
 typedef struct {
     BspNode *root;
     BspScheme scheme;
+    int leaf_count;
 } BspTree;
 
 /* Initialize an empty BSP tree with the given automatic split scheme. */

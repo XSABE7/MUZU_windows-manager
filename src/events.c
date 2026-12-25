@@ -325,6 +325,12 @@ static void compute_client_size_limits_and_workarea(WmState *st, const Client *c
     if (out_wh) *out_wh = work_h;
 }
 
+static int clamp_int_range(long v, int lo, int hi) {
+    if (v < (long)lo) return lo;
+    if (v > (long)hi) return hi;
+    return (int)v;
+}
+
 static void handle_configure_request(WmState *st, XEvent *ev) {
     XConfigureRequestEvent *cre = &ev->xconfigurerequest;
     Client *c = client_find(st->clients, cre->window);
@@ -335,32 +341,37 @@ static void handle_configure_request(WmState *st, XEvent *ev) {
         int th = (c->frame != None)
             ? ((c->frame_th > 0) ? c->frame_th : beb4u_effective_titlebar_height(&st->beb4u, c))
             : 0;
-        if (cre->value_mask & CWX) c->x = cre->x;
-        if (cre->value_mask & CWY) c->y = cre->y;
+        if (th < 0) th = 0;
+        if (th > 256) th = 256;
+        if (cre->value_mask & CWX) c->x = clamp_int_range(cre->x, -32768, 32768);
+        if (cre->value_mask & CWY) c->y = clamp_int_range(cre->y, -32768, 32768);
         if (cre->value_mask & CWWidth) {
-            int req_w = cre->width;
-            int max_w = lim.max_w;
-            if (work_w > 0 && c->x + max_w > work_x + work_w) {
-                int edge_w = (work_x + work_w) - c->x;
-                if (edge_w < lim.min_w) edge_w = lim.min_w;
+            long req_w = clamp_int_range(cre->width, 1, 16384);
+            long min_w = (lim.min_w > 0) ? (long)lim.min_w : 1L;
+            long max_w = (lim.max_w > 0 && lim.max_w <= 16384) ? (long)lim.max_w : 16384L;
+            if (max_w < min_w) max_w = min_w;
+            if (work_w > 0 && (long)c->x + max_w > (long)work_x + (long)work_w) {
+                long edge_w = ((long)work_x + (long)work_w) - (long)c->x;
+                if (edge_w < min_w) edge_w = min_w;
                 if (edge_w < max_w) max_w = edge_w;
             }
-            if (req_w < lim.min_w) req_w = lim.min_w;
+            if (req_w < min_w) req_w = min_w;
             if (req_w > max_w) req_w = max_w;
-            c->width = req_w;
+            c->width = clamp_int_range(req_w, 1, 16384);
         }
         if (cre->value_mask & CWHeight) {
-            int req_h = cre->height + th;
-            int min_h = lim.min_h + th;
-            int max_h = (lim.max_h > 0 && lim.max_h < 1000000) ? (lim.max_h + th) : lim.max_h;
-            if (work_h > 0 && c->y + max_h > work_y + work_h) {
-                int edge_h = (work_y + work_h) - c->y;
+            long req_h = (long)clamp_int_range(cre->height, 1, 16384) + (long)th;
+            long min_h = (long)((lim.min_h > 0) ? lim.min_h : 1) + (long)th;
+            long max_h = (lim.max_h > 0 && lim.max_h < 16384) ? ((long)lim.max_h + (long)th) : 16384L;
+            if (max_h < min_h) max_h = min_h;
+            if (work_h > 0 && (long)c->y + max_h > (long)work_y + (long)work_h) {
+                long edge_h = ((long)work_y + (long)work_h) - (long)c->y;
                 if (edge_h < min_h) edge_h = min_h;
                 if (edge_h < max_h) max_h = edge_h;
             }
             if (req_h < min_h) req_h = min_h;
             if (req_h > max_h) req_h = max_h;
-            c->height = req_h;
+            c->height = clamp_int_range(req_h, 1, 16384);
         }
         wm_client_sync_geometry(st, c);
         if (c->frame != None) {
@@ -370,12 +381,14 @@ static void handle_configure_request(WmState *st, XEvent *ev) {
         wm_send_synthetic_configure_notify(st, c);
     } else {
         XWindowChanges wc;
-        wc.x = cre->x; wc.y = cre->y;
-        wc.width = cre->width; wc.height = cre->height;
-        wc.border_width = cre->border_width;
+        wc.x = clamp_int_range(cre->x, -32768, 32768);
+        wc.y = clamp_int_range(cre->y, -32768, 32768);
+        wc.width = (cre->value_mask & CWWidth) ? clamp_int_range(cre->width, 1, 16384) : cre->width;
+        wc.height = (cre->value_mask & CWHeight) ? clamp_int_range(cre->height, 1, 16384) : cre->height;
+        wc.border_width = (cre->value_mask & CWBorderWidth) ? clamp_int_range(cre->border_width, 0, 64) : cre->border_width;
         wc.sibling = cre->above;
         wc.stack_mode = cre->detail;
-        XConfigureWindow(st->dpy, cre->window, cre->value_mask, &wc);
+        XConfigureWindow(st->dpy, cre->window, (unsigned int)cre->value_mask, &wc);
     }
 }
 
@@ -560,6 +573,10 @@ static void handle_property_notify(WmState *st, XEvent *ev) {
     Window w = ev->xproperty.window;
 
     if (w == st->root && atom == st->atoms.muzu_reload_settings) {
+        if (st->drag.client != NULL) {
+            st->pending_settings_reload = 1;
+            return;
+        }
         unsigned long long now_ms = monotonic_ms();
         if (st->last_settings_reload_ms != 0 && now_ms >= st->last_settings_reload_ms &&
             (now_ms - st->last_settings_reload_ms) < 100ULL) {
@@ -874,9 +891,9 @@ static void handle_motion_notify(WmState *st, XEvent *ev) {
             int th = (rc->frame != None)
                 ? ((rc->frame_th > 0) ? rc->frame_th : beb4u_effective_titlebar_height(&st->beb4u, rc))
                 : 0;
-            lim.min_h += th;
+            if (lim.min_h < 1000000) lim.min_h += th;
             if (lim.max_h > 0 && lim.max_h < 1000000) lim.max_h += th;
-            if (lim.base_h > 0) lim.base_h += th;
+            if (lim.base_h > 0 && lim.base_h < 1000000) lim.base_h += th;
             int nx = rc->x, ny = rc->y;
             int nw = rc->width, nh = rc->height;
             wm_compute_resize_rect_in_bounds(st->drag.orig_x, st->drag.orig_y,
@@ -1287,7 +1304,9 @@ static void handle_client_message(WmState *st, XEvent *ev) {
             if (wm_drag_should_cancel(&st->drag, c)) {
                 wm_cancel_active_drag(st);
             }
-        } else if (ewmh_can_drag_client(c)) {
+        } else if (st->drag.client == NULL && ewmh_can_drag_client(c) &&
+                   !c->is_minimized && !c->ws_hidden &&
+                   (c->is_sticky || c->workspace == st->cfg.current_workspace)) {
             int sx = (int)cm->data.l[0];
             int sy = (int)cm->data.l[1];
             if (sx == 0 && sy == 0) {

@@ -140,6 +140,12 @@ static void parse_font_name(const char *font_str, char *family_out, size_t famil
     }
 }
 
+static void discard_rest_of_line(FILE *f, const char *buf) {
+    if (!f || !buf || strchr(buf, '\n') != NULL) return;
+    int ch;
+    while ((ch = fgetc(f)) != EOF && ch != '\n') {}
+}
+
 static void parse_gtk_settings_ini(const char *path, GtkIniInfo *info) {
     memset(info, 0, sizeof(*info));
     if (!path || path[0] == '\0') return;
@@ -150,6 +156,7 @@ static void parse_gtk_settings_ini(const char *path, GtkIniInfo *info) {
     char line[512];
     int in_settings = 1;
     while (fgets(line, sizeof(line), f) != NULL) {
+        discard_rest_of_line(f, line);
         char *p = trim_inplace(line);
         if (!p || p[0] == '\0' || p[0] == '#' || p[0] == ';') {
             continue;
@@ -278,7 +285,13 @@ static double color_luminance(ColorRGBA c) {
 }
 
 static int sample_gtk3_style(GtkTheme *t) {
-    if (!gtk_init_check(NULL, NULL)) {
+    XErrorHandler prev_xerr = XSetErrorHandler(NULL);
+    XSetErrorHandler(prev_xerr);
+    int gtk_ok = gtk_init_check(NULL, NULL);
+    if (prev_xerr != NULL) {
+        XSetErrorHandler(prev_xerr);
+    }
+    if (!gtk_ok) {
         return 0;
     }
 

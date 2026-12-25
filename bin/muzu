@@ -6,7 +6,6 @@
 MUZUwm Unified CLI (`muzu` / `muzu-s`)
 """
 
-import json
 import os
 import re
 import shutil
@@ -15,7 +14,6 @@ import sys
 
 CONFIG_DIR = os.path.expanduser("~/.config/muzuwm")
 CACHE_DIR = os.path.expanduser("~/.cache/muzuwm")
-STATE_FILE = os.path.join(CONFIG_DIR, "update_state.json")
 
 _SAFE_PREFIX_RE = re.compile(r"^/[A-Za-z0-9._/+@-]+$")
 _FORBIDDEN_PREFIXES = frozenset({
@@ -124,16 +122,6 @@ def read_version_file():
 
 
 def cmd_version():
-    state = {}
-    if os.path.exists(STATE_FILE):
-        try:
-            with open(STATE_FILE, "r", encoding="utf-8") as f:
-                data = json.load(f)
-            if isinstance(data, dict):
-                state = data
-        except Exception:
-            pass
-
     real_root = os.path.dirname(os.path.dirname(os.path.realpath(__file__)))
     git_desc = ""
     git_branch = ""
@@ -156,17 +144,12 @@ def cmd_version():
 
     ver = read_version_file()
     wm_bin = shutil.which("muzuwm") or os.path.join(_detect_prefix(), "bin", "muzuwm")
-    channel = state.get("channel") or git_branch or "local"
-    sha = state.get("short_sha") or ""
+    channel = git_branch or "local"
 
     print(f"MUZUwm {ver}")
     details = [f"channel={channel}"]
     if git_desc:
         details.append(f"git={git_desc}")
-    if sha:
-        details.append(f"commit={sha}")
-    if state.get("updated_at"):
-        details.append(f"updated={state['updated_at']}")
     print(f"Status : {', '.join(details)}")
     print(f"Binary : {wm_bin}")
 
@@ -180,9 +163,7 @@ Usage:
   muzu-s [settings options]
 
 Options:
-  -s, --settings          Open MUZUwm Settings
-  -u, --update [CHANNEL]  Open Updater or update from GitHub (Stable | unstable)
-  -c, --check             Check GitHub Stable and unstable versions
+  -s, --settings               Open MUZUwm Settings
   -v, --version                Show MUZUwm version and channel info
   -h, --help                   Show this help message
       --reset-config [TARGET]  Reset config files to defaults (all|settings|shortcuts|rules|b4u)
@@ -254,6 +235,7 @@ def cmd_uninstall(args):
         os.path.join(bindir, "muzu"),
         os.path.join(bindir, "muzu-s"),
         os.path.join(prefix, "share", "xsessions", "muzuwm.desktop"),
+        os.path.join(prefix, "share", "xdg-desktop-portal", "muzuwm-portals.conf"),
     ]
     if prefix in ("/usr", "/usr/local"):
         system_targets.append("/usr/share/xsessions/muzuwm.desktop")
@@ -391,14 +373,6 @@ def main():
         cmd_version()
     elif first in ("-s", "--settings"):
         _exec_helper("muzuwm-settings", "Python/muzuwm_settings.py", rest)
-    elif first in ("-c", "--check"):
-        _exec_helper("muzuwm-updater", "Python/muzuwm_updater.py", ["--check"] + rest)
-    elif first in ("-u", "--update"):
-        if rest and not rest[0].startswith("-"):
-            channel = rest[0]
-            _exec_helper("muzuwm-updater", "Python/muzuwm_updater.py", ["--update", channel] + rest[1:])
-        else:
-            _exec_helper("muzuwm-updater", "Python/muzuwm_updater.py", rest)
     elif first == "--reset-config":
         cmd_reset_config(rest)
     elif first == "--uninstall":

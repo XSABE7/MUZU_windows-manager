@@ -12,8 +12,9 @@
 static void frame_sync_inner_window(Display *d, const Beb4uConfig *beb4u, const Client *c) {
     if (!d || !beb4u || !c || c->frame == None || c->win == None) return;
     int th = (c->frame_th > 0) ? c->frame_th : beb4u_effective_titlebar_height(beb4u, c);
+    int inner_w = (c->width > 0) ? c->width : 1;
     int inner_h = (c->height > th) ? (c->height - th) : 1;
-    XMoveResizeWindow(d, c->win, 0, th, (unsigned int)c->width, (unsigned int)inner_h);
+    XMoveResizeWindow(d, c->win, 0, th, (unsigned int)inner_w, (unsigned int)inner_h);
 }
 
 void wm_client_render_titlebar(WmState *st, const Client *c) {
@@ -33,7 +34,9 @@ void wm_client_sync_geometry(WmState *st, Client *c) {
     if (!st || !st->dpy || !c || c->win == None) return;
     Display *d = st->dpy;
     Window outer = client_outer_win(c);
-    XMoveResizeWindow(d, outer, c->x, c->y, (unsigned int)c->width, (unsigned int)c->height);
+    unsigned int w = (unsigned int)((c->width > 0) ? c->width : 1);
+    unsigned int h = (unsigned int)((c->height > 0) ? c->height : 1);
+    XMoveResizeWindow(d, outer, c->x, c->y, w, h);
     if (c->frame != None) {
         frame_sync_inner_window(d, &st->beb4u, c);
         wm_client_render_titlebar(st, c);
@@ -188,7 +191,9 @@ void client_toggle_maximize(Display *dpy, Client *c, LayoutConfig *cfg,
 
         if (dpy) {
             Window target = client_outer_win(c);
-            XMoveResizeWindow(dpy, target, c->x, c->y, c->width, c->height);
+            unsigned int mw = (unsigned int)((c->width > 0) ? c->width : 1);
+            unsigned int mh = (unsigned int)((c->height > 0) ? c->height : 1);
+            XMoveResizeWindow(dpy, target, c->x, c->y, mw, mh);
             frame_sync_inner_window(dpy, beb4u, c);
         }
     } else {
@@ -211,7 +216,9 @@ void client_toggle_maximize(Display *dpy, Client *c, LayoutConfig *cfg,
 
         if (dpy) {
             Window target = client_outer_win(c);
-            XMoveResizeWindow(dpy, target, c->x, c->y, c->width, c->height);
+            unsigned int mw = (unsigned int)((c->width > 0) ? c->width : 1);
+            unsigned int mh = (unsigned int)((c->height > 0) ? c->height : 1);
+            XMoveResizeWindow(dpy, target, c->x, c->y, mw, mh);
             frame_sync_inner_window(dpy, beb4u, c);
         }
     }

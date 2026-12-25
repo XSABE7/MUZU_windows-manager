@@ -385,9 +385,11 @@ static void draw_button_glyph(cairo_t *cr, Beb4uDecoStyle style, const Beb4uButt
 void beb4u_render_titlebar(Display *dpy, const Beb4uConfig *cfg, const GtkTheme *theme,
                            const Client *c, Window frame, int frame_w) {
     if (!dpy || !cfg || !c || frame == None || frame_w <= 0) return;
+    if (frame_w > 16384) frame_w = 16384;
 
     int th = beb4u_effective_titlebar_height(cfg, c);
     if (th <= 0) return;
+    if (th > 256) th = 256;
 
     GtkTheme fallback;
     if (!theme) {

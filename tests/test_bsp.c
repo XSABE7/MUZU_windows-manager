@@ -633,6 +633,28 @@ static void test_bsp_degenerate_ops(void) {
     bsp_tree_free(&tree);
 }
 
+static void test_bsp_max_leaves_cap(void) {
+    BspTree tree;
+    bsp_tree_init(&tree, BSP_SCHEME_LONGEST_SIDE);
+    for (int i = 1; i <= BSP_MAX_LEAVES; i++) {
+        assert(bsp_tree_insert(&tree, (Window)i, None, BSP_PRESEL_NONE, 0.5) == 1);
+    }
+    assert(tree.leaf_count == BSP_MAX_LEAVES);
+    /* Inserting past BSP_MAX_LEAVES must fail cleanly instead of growing unboundedly */
+    assert(bsp_tree_insert(&tree, (Window)(BSP_MAX_LEAVES + 1), None, BSP_PRESEL_NONE, 0.5) == 0);
+
+    Window wins[BSP_MAX_LEAVES];
+    BspRect rects[BSP_MAX_LEAVES];
+    BspRect bounds = { 0, 0, 1920, 1080 };
+    assert(bsp_tree_compute_rects_min(&tree, bounds, 32, 32, wins, rects, BSP_MAX_LEAVES) == BSP_MAX_LEAVES);
+
+    assert(bsp_tree_remove(&tree, (Window)1) == 1);
+    assert(tree.leaf_count == BSP_MAX_LEAVES - 1);
+    assert(bsp_tree_insert(&tree, (Window)(BSP_MAX_LEAVES + 1), None, BSP_PRESEL_NONE, 0.5) == 1);
+    bsp_tree_free(&tree);
+    assert(tree.leaf_count == 0);
+}
+
 int main(void) {
     test_empty_tree();
     test_longest_side_and_preview();
@@ -649,6 +671,7 @@ int main(void) {
     test_bsp_leaf_at_point();
     test_bsp_compute_rects_min();
     test_bsp_degenerate_ops();
+    test_bsp_max_leaves_cap();
     printf("test_bsp passed!\n");
     return 0;
 }

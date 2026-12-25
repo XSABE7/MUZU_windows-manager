@@ -446,7 +446,7 @@ static int parse_action(char *action, ShortcutActionType *type, int *target_ws, 
         *target_ws = (int)(n - 1);
     } else if (strncmp(action, "exec", 4) == 0 && isspace((unsigned char)action[4])) {
         char *c = trim(action + 4);
-        if (c[0] == '\0') return 0;
+        if (c[0] == '\0' || strlen(c) >= cmd_len) return 0;
         snprintf(cmd, cmd_len, "%s", c);
         *type = SHORTCUT_ACT_EXEC;
     } else {
@@ -572,7 +572,7 @@ void shortcuts_load_file(ShortcutConfig *sc, const char *path) {
         if (!parse_combo_target(combo, &mods, &is_mouse, &sym, &button)) continue;
         ShortcutActionType type;
         int target_ws = 0;
-        char cmd[256];
+        char cmd[sizeof(sc->bindings[0].exec_cmd)];
         if (!parse_action(action, &type, &target_ws, cmd, sizeof(cmd))) continue;
         if (is_mouse) {
             shortcuts_set_mouse(sc, mods, button, type, cmd);

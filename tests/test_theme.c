@@ -110,6 +110,16 @@ static void test_theme_auto_missing_ini_defaults_light(void) {
                    "gtk-theme-name=Something-dark\n");
     assert(theme_resolve_is_dark("auto", p_malformed) == 0);
     unlink(p_malformed);
+
+    /* Comment longer than 512 bytes must not wrap into a fake key=value directive */
+    char p_long[] = "/tmp/muzuwm_test_ini_long_XXXXXX";
+    char long_buf[700];
+    memset(long_buf, 'x', 540);
+    long_buf[0] = '#';
+    snprintf(long_buf + 540, sizeof(long_buf) - 540, "gtk-application-prefer-dark-theme=1\n");
+    write_temp_ini(p_long, long_buf);
+    assert(theme_resolve_is_dark("auto", p_long) == 0);
+    unlink(p_long);
 }
 
 static void test_theme_backend_fallback(void) {

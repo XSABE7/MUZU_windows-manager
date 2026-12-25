@@ -2,6 +2,21 @@
 
 All notable changes to **MUZUwm** are documented in this file.
 
+## `0.5.16 (Cheetah project)` (2026-12-25)
+
+### Security & Stability
+
+- **GTK3 X11 Error Handler Fix:** Saved and restored `XSetErrorHandler` around `gtk_init_check()` in `src/theme.c` and `src/menu.c` (and restored `x_error_handler` in `src/main.c`), preventing fatal `gdk_x_error` aborts on benign `BadWindow`/`BadValue` races.
+- **Hardened Build Flags (`Makefile`):** Enabled `-fstack-protector-strong`, `-fstack-clash-protection`, `-D_FORTIFY_SOURCE=2`, `-Wformat -Wformat-security`, `-Wl,-z,relro,-z,now,-z,noexecstack`, and `-fsanitize=address,undefined` on `make asan`.
+- **Modal Move Loop & Drag Safety (`src/moveresize.c`, `src/events.c`):** Rejected concurrent drags, handled `SIGTERM`/`SIGINT` via `poll()`, forwarded background X11 lifecycle events, respected `ignore_unmap`, called `wm_client_teardown()` on destroyed dragged windows, deferred `_MUZU_RELOAD_SETTINGS` during active drags, and restricted `_NET_WM_MOVERESIZE` to active-workspace visible clients.
+- **Integer Overflow & Geometry Clamping:** Restored `long` arithmetic and `[1, 16384]` / `[-32768, 32768]` clamping in `ConfigureRequest` (`src/events.c`), clamped `PBaseSize`/`PResizeInc` (`src/client_props.c`), guarded `XMoveResizeWindow` unsigned casts (`src/frame.c`, `src/ewmh.c`), and capped `frame_w <= 16384` in `src/beb4u.c`.
+- **BSP Tree Scaling & Safety (`include/bsp.h`, `src/bsp.c`):** Added `BSP_MAX_LEAVES` (256) cap, iterative `bsp_find_leaf`/`bsp_free_subtree`, and cached `w_units`/`h_units` for $O(N)$ `bsp_tree_compute_rects_min()`.
+- **UI, Config & Script Hardening:** Destroyed closed GTK3 desktop menu widgets to stop the 62.5 Hz poll loop (`src/main.c`), guarded `XGrabKeyboard()` on `alttab_show()` failure (`src/actions.c`), rejected overlong `exec` commands instead of truncating (`src/config_rules.c`), added `discard_rest_of_line()` in `src/theme.c`, guarded XSync counter sign wraparound (`src/wm_sync.c`), hardened backup/wallpaper handling in `Python/muzuwm_settings.py`, stripped inline `#` comments in `bin/muzu-session`, and switched `run-xephyr.sh` to `mktemp`.
+
+### Removed
+
+- **Removed Updater (`muzu -u` / `Python/muzuwm_updater.py`):** Removed `Python/muzuwm_updater.py`, `-u`/`--update` and `-c`/`--check` from `bin/muzu`, and `muzuwm-updater` from `Makefile` (`--uninstall` now also cleans up `muzuwm-portals.conf`).
+
 ## `0.5.13 (Cheetah project)` (2026-12-21)
 
 ### Added

@@ -2,6 +2,8 @@
 // Direct Xlib port of clientMove / clientMoveEventFilter / clientButtonReleaseFilter
 // from /home/peach/git/xfwm4/src/moveresize.c (GPL-2.0-or-later, Olivier Fourdan).
 
+#include <errno.h>
+#include <poll.h>
 #include <stdlib.h>
 #include <string.h>
 #include <X11/X.h>
@@ -10,6 +12,8 @@
 #include <X11/Xutil.h>
 #include <X11/keysym.h>
 #include <X11/cursorfont.h>
+#include <X11/extensions/Xrandr.h>
+#include <X11/extensions/sync.h>
 
 #include "moveresize.h"
 #include "actions.h"
@@ -35,6 +39,7 @@
 typedef struct {
     WmState *st;
     Client *c;
+    Window moved_win;
     int use_keys;
     int cancelled;
     int released;
@@ -272,29 +277,107 @@ static void apply_move_snap_on_release(MoveResizeData *passdata, int x_root, int
     }
 }
 
+static int move_should_stop(const WmState *st) {
+    if (!st || st->should_quit) return 1;
+    if (st->running_flag && !(*st->running_flag)) return 1;
+    return 0;
+}
+
+static int move_next_event(WmState *st, XEvent *ev) {
+    Display *dpy = st->dpy;
+    while (!move_should_stop(st)) {
+        if (XPending(dpy) > 0) {
+            XNextEvent(dpy, ev);
+            return 1;
+        }
+        struct pollfd pfds[2];
+        nfds_t nfds = 1;
+        pfds[0].fd = ConnectionNumber(dpy);
+        pfds[0].events = POLLIN;
+        pfds[0].revents = 0;
+        if (st->sig_fd >= 0) {
+            pfds[1].fd = st->sig_fd;
+            pfds[1].events = POLLIN;
+            pfds[1].revents = 0;
+            nfds = 2;
+        }
+        int pr = poll(pfds, nfds, -1);
+        if (pr < 0) {
+            if (errno == EINTR) continue;
+            return 0;
+        }
+        if (pfds[0].revents & (POLLERR | POLLHUP | POLLNVAL)) {
+            return 0;
+        }
+        if (nfds == 2 && (pfds[1].revents & POLLIN)) {
+            return 0;
+        }
+    }
+    return 0;
+}
+
+static int is_moved_client_event_win(const Client *c, Window moved_win, Window ev_win) {
+    if (ev_win == None) return 0;
+    if (ev_win == moved_win) return 1;
+    if (c && c->frame != None && ev_win == c->frame) return 1;
+    return 0;
+}
+
+static void forward_background_event(MoveResizeData *passdata, XEvent *ev) {
+    WmState *st = passdata->st;
+    if (ev->type == DestroyNotify || ev->type == UnmapNotify) {
+        Window ew = (ev->type == DestroyNotify) ? ev->xdestroywindow.window : ev->xunmap.window;
+        if (ew != None && ew == passdata->drop_target_win) {
+            passdata->drop_target_win = None;
+            passdata->drop_presel = (int)BSP_PRESEL_NONE;
+            snap_preview_hide(st->dpy, &st->snap_preview);
+        }
+    }
+    wm_handle_event(st, ev);
+    if (!client_find(st->clients, passdata->moved_win)) {
+        passdata->client_gone = 1;
+        passdata->c = NULL;
+    }
+}
+
 /* Direct port of xfwm4 clientButtonReleaseFilter */
 static void wait_for_button_release(MoveResizeData *passdata) {
-    Display *dpy = passdata->st->dpy;
+    WmState *st = passdata->st;
     XEvent ev;
-    for (;;) {
-        XNextEvent(dpy, &ev);
+    while (!move_should_stop(st)) {
+        if (!move_next_event(st, &ev)) {
+            break;
+        }
         if (ev.type == ButtonRelease) {
-            passdata->st->last_x_time = ev.xbutton.time;
+            st->last_x_time = ev.xbutton.time;
             if (passdata->button == AnyButton || passdata->button == ev.xbutton.button) {
                 passdata->released = 1;
                 break;
             }
         } else if (ev.type == KeyPress) {
-            passdata->st->last_x_time = ev.xkey.time;
+            st->last_x_time = ev.xkey.time;
             if (ev.xkey.keycode == passdata->key_cancel) {
                 break;
             }
-        } else if ((ev.type == UnmapNotify && (ev.xunmap.window == passdata->c->win ||
-                                               ev.xunmap.window == passdata->c->frame)) ||
-                   (ev.type == DestroyNotify && (ev.xdestroywindow.window == passdata->c->win ||
-                                                 ev.xdestroywindow.window == passdata->c->frame))) {
+        } else if (ev.type == DestroyNotify &&
+                   is_moved_client_event_win(passdata->c, passdata->moved_win, ev.xdestroywindow.window)) {
             passdata->client_gone = 1;
             break;
+        } else if (ev.type == UnmapNotify &&
+                   is_moved_client_event_win(passdata->c, passdata->moved_win, ev.xunmap.window)) {
+            if (passdata->c && !ev.xunmap.send_event && passdata->c->ignore_unmap > 0) {
+                passdata->c->ignore_unmap--;
+                continue;
+            }
+            passdata->client_gone = 1;
+            break;
+        } else if (ev.type == DestroyNotify || ev.type == UnmapNotify ||
+                   ev.type == MapRequest || ev.type == ConfigureRequest ||
+                   ev.type == Expose || ev.type == PropertyNotify ||
+                   (st->has_xrandr && ev.type == st->rr_event_base + RRScreenChangeNotify) ||
+                   (st->has_xsync && ev.type == st->xsync_event_base + XSyncAlarmNotify)) {
+            forward_background_event(passdata, &ev);
+            if (passdata->client_gone) break;
         }
     }
 }
@@ -310,8 +393,13 @@ static void run_move_loop(MoveResizeData *passdata, int *out_release_x, int *out
     *out_release_x = passdata->mx;
     *out_release_y = passdata->my;
 
-    while (moving) {
-        XNextEvent(dpy, &ev);
+    while (moving && !move_should_stop(st)) {
+        if (!move_next_event(st, &ev)) {
+            passdata->cancelled = 1;
+            passdata->released = 1;
+            snap_preview_hide(dpy, &st->snap_preview);
+            break;
+        }
 
         if (ev.type == KeyPress) {
             st->last_x_time = ev.xkey.time;
@@ -389,25 +477,43 @@ static void run_move_loop(MoveResizeData *passdata, int *out_release_x, int *out
             }
 
             update_move_snap_preview(passdata, ev.xmotion.x_root, ev.xmotion.y_root);
-        } else if ((ev.type == UnmapNotify && (ev.xunmap.window == c->win ||
-                                               ev.xunmap.window == c->frame)) ||
-                   (ev.type == DestroyNotify && (ev.xdestroywindow.window == c->win ||
-                                                 ev.xdestroywindow.window == c->frame))) {
+        } else if (ev.type == DestroyNotify &&
+                   is_moved_client_event_win(c, passdata->moved_win, ev.xdestroywindow.window)) {
+            moving = 0;
+            passdata->client_gone = 1;
+            snap_preview_hide(dpy, &st->snap_preview);
+        } else if (ev.type == UnmapNotify &&
+                   is_moved_client_event_win(c, passdata->moved_win, ev.xunmap.window)) {
+            if (!ev.xunmap.send_event && c->ignore_unmap > 0) {
+                c->ignore_unmap--;
+                continue;
+            }
+            if (ev.xunmap.window == c->frame && c->frame != None) {
+                continue;
+            }
             moving = 0;
             passdata->client_gone = 1;
             snap_preview_hide(dpy, &st->snap_preview);
         } else if (ev.type == ClientMessage &&
                    ev.xclient.message_type == st->atoms.net_wm_moveresize &&
                    (int)ev.xclient.data.l[2] == WM_MOVERESIZE_CANCEL &&
-                   (ev.xclient.window == c->win || ev.xclient.window == c->frame)) {
+                   is_moved_client_event_win(c, passdata->moved_win, ev.xclient.window)) {
             moving = 0;
             passdata->cancelled = 1;
             passdata->released = 1;
             snap_preview_hide(dpy, &st->snap_preview);
         } else if (ev.type == EnterNotify) {
             /* Ignore enter events while moving (exact xfwm4 behavior) */
-        } else if (ev.type == Expose || ev.type == ConfigureNotify || ev.type == PropertyNotify) {
-            wm_handle_event(st, &ev);
+        } else if (ev.type == Expose || ev.type == ConfigureNotify || ev.type == PropertyNotify ||
+                   ev.type == DestroyNotify || ev.type == UnmapNotify ||
+                   ev.type == MapRequest || ev.type == ConfigureRequest ||
+                   (st->has_xrandr && ev.type == st->rr_event_base + RRScreenChangeNotify) ||
+                   (st->has_xsync && ev.type == st->xsync_event_base + XSyncAlarmNotify)) {
+            forward_background_event(passdata, &ev);
+            if (passdata->client_gone) {
+                moving = 0;
+                snap_preview_hide(dpy, &st->snap_preview);
+            }
         }
     }
 }
@@ -415,7 +521,7 @@ static void run_move_loop(MoveResizeData *passdata, int *out_release_x, int *out
 /* Direct port of xfwm4 clientMove */
 int muzu_client_move(WmState *st, Client *c, XEvent *start_ev) {
     if (!st || !st->dpy || !c || !ewmh_can_drag_client(c)) return 0;
-    if (c->is_fullscreen) return 0;
+    if (c->is_fullscreen || st->drag.client != NULL) return 0;
 
     Display *dpy = st->dpy;
     MoveResizeData passdata;
@@ -423,6 +529,7 @@ int muzu_client_move(WmState *st, Client *c, XEvent *start_ev) {
 
     passdata.st = st;
     passdata.c = c;
+    passdata.moved_win = c->win;
     passdata.cancel_x = passdata.ox = c->x;
     passdata.cancel_y = passdata.oy = c->y;
     passdata.cancel_w = c->width;
@@ -474,8 +581,8 @@ int muzu_client_move(WmState *st, Client *c, XEvent *start_ev) {
                           GrabModeAsync, GrabModeAsync,
                           None, move_cursor, grab_time);
     if (g1 != GrabSuccess || g2 != GrabSuccess) {
-        XUngrabKeyboard(dpy, grab_time);
-        XUngrabPointer(dpy, grab_time);
+        if (g1 == GrabSuccess) XUngrabKeyboard(dpy, grab_time);
+        if (g2 == GrabSuccess) XUngrabPointer(dpy, grab_time);
         if (move_cursor != None) {
             XFreeCursor(dpy, move_cursor);
         }
@@ -497,13 +604,14 @@ int muzu_client_move(WmState *st, Client *c, XEvent *start_ev) {
     int rel_y = passdata.my;
     run_move_loop(&passdata, &rel_x, &rel_y);
 
-    if (!passdata.client_gone && !passdata.cancelled) {
+    if (!passdata.client_gone && !passdata.cancelled && passdata.c != NULL) {
         apply_move_snap_on_release(&passdata, rel_x, rel_y);
     } else {
         snap_preview_hide(dpy, &st->snap_preview);
     }
 
-    if (!passdata.client_gone && passdata.button != AnyButton && !passdata.released) {
+    if (!passdata.client_gone && !move_should_stop(st) &&
+        passdata.button != AnyButton && !passdata.released) {
         wait_for_button_release(&passdata);
     }
 
@@ -515,6 +623,9 @@ int muzu_client_move(WmState *st, Client *c, XEvent *start_ev) {
     XUngrabPointer(dpy, st->last_x_time);
     if (move_cursor != None) {
         XFreeCursor(dpy, move_cursor);
+    }
+    if (passdata.client_gone && client_find(st->clients, passdata.moved_win) != NULL) {
+        wm_client_teardown(st, passdata.moved_win);
     }
     XSync(dpy, False);
 

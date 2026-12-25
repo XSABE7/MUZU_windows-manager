@@ -437,15 +437,18 @@ void client_resolve_size_limits_ex(long flags, int hint_min_w, int hint_min_h,
                                    int default_min_w, int default_min_h,
                                    SizeLimits *out) {
     if (!out) return;
-    int th = (top_inset_h > 0) ? top_inset_h : 0;
-    int max_client_w = (work_w > 0) ? work_w : 16384;
-    int max_client_h = (work_h > th) ? (work_h - th) : ((work_h > 0) ? work_h : 16384);
+    int th = (top_inset_h > 0) ? ((top_inset_h > 4096) ? 4096 : top_inset_h) : 0;
+    int max_client_w = (work_w > 0 && work_w <= 16384) ? work_w : 16384;
+    int max_client_h = (work_h > th && work_h <= 16384) ? (work_h - th)
+                       : ((work_h > 0 && work_h <= 16384) ? work_h : 16384);
 
-    int def_min_w = (default_min_w > 0) ? default_min_w : 100;
-    int def_min_h = (default_min_h > 0) ? default_min_h : 100;
+    int def_min_w = (default_min_w > 0 && default_min_w <= 16384) ? default_min_w : 100;
+    int def_min_h = (default_min_h > 0 && default_min_h <= 16384) ? default_min_h : 100;
 
-    int base_w = ((flags & PBaseSize) && hint_base_w > 0) ? hint_base_w : 0;
-    int base_h = ((flags & PBaseSize) && hint_base_h > 0) ? hint_base_h : 0;
+    int base_w = ((flags & PBaseSize) && hint_base_w > 0)
+        ? ((hint_base_w > 16384) ? 16384 : hint_base_w) : 0;
+    int base_h = ((flags & PBaseSize) && hint_base_h > 0)
+        ? ((hint_base_h > 16384) ? 16384 : hint_base_h) : 0;
 
     int min_w = ((flags & PMinSize) && hint_min_w > 0) ? hint_min_w : def_min_w;
     int min_h = ((flags & PMinSize) && hint_min_h > 0) ? hint_min_h : def_min_h;
@@ -460,8 +463,10 @@ void client_resolve_size_limits_ex(long flags, int hint_min_w, int hint_min_h,
     if (min_w > max_w) min_w = max_w;
     if (min_h > max_h) min_h = max_h;
 
-    int inc_w = ((flags & PResizeInc) && hint_inc_w > 0) ? hint_inc_w : 1;
-    int inc_h = ((flags & PResizeInc) && hint_inc_h > 0) ? hint_inc_h : 1;
+    int inc_w = ((flags & PResizeInc) && hint_inc_w > 0)
+        ? ((hint_inc_w > 16384) ? 16384 : hint_inc_w) : 1;
+    int inc_h = ((flags & PResizeInc) && hint_inc_h > 0)
+        ? ((hint_inc_h > 16384) ? 16384 : hint_inc_h) : 1;
 
     out->min_w = min_w;
     out->min_h = min_h + th;

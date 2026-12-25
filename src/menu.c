@@ -67,7 +67,14 @@ static void menu_destroy_gtk(Menu *menu) {
 }
 
 static int menu_show_gtk(Menu *menu, int cursor_x, int cursor_y) {
-    if (!menu || !gtk_init_check(NULL, NULL)) return 0;
+    if (!menu) return 0;
+    XErrorHandler prev_xerr = XSetErrorHandler(NULL);
+    XSetErrorHandler(prev_xerr);
+    int gtk_ok = gtk_init_check(NULL, NULL);
+    if (prev_xerr != NULL) {
+        XSetErrorHandler(prev_xerr);
+    }
+    if (!gtk_ok) return 0;
 
     menu_destroy_gtk(menu);
 

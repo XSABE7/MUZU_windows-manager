@@ -211,6 +211,9 @@ class TestMuzuwmSettings(unittest.TestCase):
 
                 archive = mod.ConfigManager.create_backup()
                 self.assertTrue(os.path.isfile(archive))
+                self.assertEqual(os.stat(archive).st_mode & 0o777, 0o600)
+                cmds = mod.ConfigManager.inspect_backup_commands(archive)
+                self.assertTrue(any("shortcuts.conf:" in c for c in cmds))
                 os.unlink(mod.SETTINGS_FILE)
                 os.unlink(mod.B4U_FILE)
                 restored = mod.ConfigManager.restore_backup(archive)

@@ -95,6 +95,9 @@ void wm_sync_client_attach(Display *dpy, Client *c, Atom atom_counter) {
     if (!XSyncValueIsNegative(init_val)) {
         start_hi = (unsigned int)XSyncValueHigh32(init_val);
         start_lo = (unsigned int)XSyncValueLow32(init_val);
+        if (start_hi >= 0x7FFFFFFFU) {
+            return;
+        }
     }
 
     XSyncAlarmAttributes attr;
@@ -132,6 +135,10 @@ void wm_sync_client_send_request(Display *dpy, Client *c, Atom atom_wm_protocols
         return;
     }
 
+    if (c->sync_val_hi >= 0x7FFFFFFFU) {
+        wm_sync_client_detach(dpy, c);
+        return;
+    }
     wm_sync_value_increment(&c->sync_val_hi, &c->sync_val_lo);
 
     XSyncAlarmAttributes attr;

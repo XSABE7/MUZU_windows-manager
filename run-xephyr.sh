@@ -27,7 +27,7 @@ if [ "$USE_GLAMOR" = "1" ] && Xephyr -help 2>&1 | grep -q -- "-glamor"; then
     XEPHYR_ARGS="$XEPHYR_ARGS -glamor"
 fi
 
-PICOM_LOG="/tmp/muzu-xephyr-picom.log"
+PICOM_LOG=$(mktemp "${XDG_RUNTIME_DIR:-/tmp}/muzu-xephyr-picom.XXXXXX.log")
 echo "========================================================"
 echo " Starting nested X11 server (Xephyr $XEPHYR_ARGS) on DISPLAY=:2..."
 echo " Usage: ./run-xephyr.sh [resolution] [--no-picom] [--no-glamor]"
@@ -60,6 +60,7 @@ cleanup() {
     kill "$XEPHYR_PID" 2>/dev/null || true
     wait "$WM_PID" 2>/dev/null || true
     wait "$XEPHYR_PID" 2>/dev/null || true
+    rm -f -- "$PICOM_LOG"
 }
 trap cleanup EXIT INT TERM
 

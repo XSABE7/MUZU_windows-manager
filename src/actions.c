@@ -1049,9 +1049,9 @@ void wm_move_client_to_monitor_step(WmState *st, Client *c, int delta) {
             : 0;
         SizeLimits lim;
         client_get_size_limits_ex(st->dpy, c->win, dww, (dwh > th ? dwh - th : 1), 0, def_min_w, def_min_h, &lim);
-        lim.min_h += th;
+        if (lim.min_h < 1000000) lim.min_h += th;
         if (lim.max_h > 0 && lim.max_h < 1000000) lim.max_h += th;
-        if (lim.base_h > 0) lim.base_h += th;
+        if (lim.base_h > 0 && lim.base_h < 1000000) lim.base_h += th;
         wm_compute_resize_rect_in_bounds(nx, ny, nw, nh, 0, 0,
                                          WM_MOVERESIZE_SIZE_BOTTOMRIGHT, &lim,
                                          dwx, dwy, dww, dwh,
@@ -1164,6 +1164,10 @@ void wm_start_alttab_switcher(WmState *st, int same_app_only, int reverse) {
     int mw = (st->monitor_count > 0) ? st->monitors[m].width : st->total_screen_w;
     int mh = (st->monitor_count > 0) ? st->monitors[m].height : st->total_screen_h;
     alttab_show(st->dpy, at, mw, mh);
+    if (!at->is_visible || at->win == None) {
+        alttab_hide(st->dpy, at);
+        return;
+    }
     if (st->monitor_count > 0 && at->win != None) {
         XMoveWindow(st->dpy, at->win, st->monitors[m].x + at->x, st->monitors[m].y + at->y);
     }

@@ -584,7 +584,7 @@ DISP_NUM=$(tr -d '[:space:]' < "$TMP_DIR/disp.txt")
 DISP=":${DISP_NUM}"
 
 export DISPLAY="$DISP"
-printf 'leak:_XEnq\nleak:libcairo.so\nleak:libfontconfig.so\n' > "$TMP_DIR/lsan.supp"
+printf 'leak:_XEnq\nleak:libcairo.so\nleak:libfontconfig.so\nleak:libGLX_mesa.so\n' > "$TMP_DIR/lsan.supp"
 export LSAN_OPTIONS="suppressions=$TMP_DIR/lsan.supp"
 
 # 1. Start primary WM

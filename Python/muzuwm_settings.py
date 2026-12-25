@@ -31,6 +31,7 @@ _ALLOWED_BACKUP_FILES = frozenset({
 })
 _MAX_WALLPAPER_BYTES = 64 * 1024 * 1024
 _MAX_BACKUP_MEMBER_BYTES = 64 * 1024 * 1024
+_MAX_BACKUP_TOTAL_BYTES = 128 * 1024 * 1024
 
 CONFIG_DIR = os.path.expanduser("~/.config/muzuwm")
 SETTINGS_FILE = os.path.join(CONFIG_DIR, "settings.conf")
@@ -352,9 +353,19 @@ class ConfigManager:
         tmp_path = None
         try:
             fd, tmp_path = tempfile.mkstemp(prefix=".muzu_wp_", dir=parent)
-            os.close(fd)
-            shutil.copyfile(src_path, tmp_path)
-            os.chmod(tmp_path, 0o600)
+            os.fchmod(fd, 0o600)
+            copied = 0
+            with open(src_path, "rb") as src_fh, os.fdopen(fd, "wb") as dst_fh:
+                while True:
+                    chunk = src_fh.read(65536)
+                    if not chunk:
+                        break
+                    copied += len(chunk)
+                    if copied > _MAX_WALLPAPER_BYTES:
+                        raise ValueError("Wallpaper file size exceeds 64 MB")
+                    dst_fh.write(chunk)
+            if copied <= 0:
+                raise ValueError("Wallpaper file is empty")
             os.replace(tmp_path, target)
             tmp_path = None
         finally:
@@ -410,13 +421,59 @@ class ConfigManager:
         if not out_path:
             stamp = time.strftime("%Y%m%d-%H%M%S")
             out_path = os.path.join(BACKUP_DIR, f"muzuwm-backup-{stamp}.tar.gz")
-        with tarfile.open(out_path, "w:gz") as tf:
-            for name in sorted(_ALLOWED_BACKUP_FILES):
-                full = os.path.join(CONFIG_DIR, name)
-                if os.path.isfile(full):
-                    tf.add(full, arcname=name)
-        os.chmod(out_path, 0o600)
+        parent = os.path.dirname(os.path.abspath(out_path))
+        os.makedirs(parent, mode=0o700, exist_ok=True)
+        tmp_path = None
+        try:
+            fd, tmp_path = tempfile.mkstemp(prefix=".muzu_bak_", dir=parent)
+            os.fchmod(fd, 0o600)
+            with os.fdopen(fd, "wb") as fh:
+                with tarfile.open(fileobj=fh, mode="w:gz") as tf:
+                    for name in sorted(_ALLOWED_BACKUP_FILES):
+                        full = os.path.join(CONFIG_DIR, name)
+                        if os.path.isfile(full) and not os.path.islink(full):
+                            tf.add(full, arcname=name)
+            os.replace(tmp_path, out_path)
+            tmp_path = None
+        finally:
+            if tmp_path and os.path.exists(tmp_path):
+                try:
+                    os.unlink(tmp_path)
+                except OSError:
+                    pass
         return out_path
+
+    @staticmethod
+    def inspect_backup_commands(archive_path):
+        """Return executable entries (shortcuts exec / custom desktop_shell) found in a backup."""
+        if not archive_path or not os.path.isfile(archive_path):
+            return []
+        findings = []
+        with tarfile.open(archive_path, "r:gz") as tf:
+            for member in tf.getmembers():
+                name = os.path.basename(member.name)
+                if (
+                    member.name != name
+                    or name not in ("shortcuts.conf", "settings.conf")
+                    or not member.isreg()
+                    or member.size < 0
+                    or member.size > 1024 * 1024
+                ):
+                    continue
+                src = tf.extractfile(member)
+                if src is None:
+                    continue
+                raw = src.read(1024 * 1024).decode("utf-8", errors="replace")
+                for line in raw.splitlines():
+                    stripped = line.strip()
+                    if not stripped or stripped.startswith("#") or "=" not in stripped:
+                        continue
+                    k, v = [p.strip() for p in stripped.split("=", 1)]
+                    if name == "shortcuts.conf" and v.lower().startswith("exec "):
+                        findings.append(f"shortcuts.conf: {k} = {v}")
+                    elif name == "settings.conf" and k == "desktop_shell" and v not in ("auto", "none", "fluid-session", "fluid-bar", ""):
+                        findings.append(f"settings.conf: desktop_shell = {v}")
+        return findings
 
     @staticmethod
     def restore_backup(archive_path):
@@ -424,13 +481,17 @@ class ConfigManager:
             raise FileNotFoundError(f"Backup archive not found: {archive_path}")
         ConfigManager.ensure_dirs()
         restored = []
+        total_written = 0
         with tarfile.open(archive_path, "r:gz") as tf:
             for member in tf.getmembers():
                 name = os.path.basename(member.name)
                 if (
                     member.name != name
                     or name not in _ALLOWED_BACKUP_FILES
-                    or not member.isfile()
+                    or not member.isreg()
+                    or member.issym()
+                    or member.islnk()
+                    or member.size < 0
                     or member.size > _MAX_BACKUP_MEMBER_BYTES
                 ):
                     continue
@@ -441,8 +502,17 @@ class ConfigManager:
                 fd, tmp_path = tempfile.mkstemp(prefix=".muzu_rst_", dir=CONFIG_DIR)
                 try:
                     os.fchmod(fd, 0o600)
+                    written = 0
                     with os.fdopen(fd, "wb") as out_fh:
-                        shutil.copyfileobj(src, out_fh)
+                        while True:
+                            chunk = src.read(65536)
+                            if not chunk:
+                                break
+                            written += len(chunk)
+                            total_written += len(chunk)
+                            if written > _MAX_BACKUP_MEMBER_BYTES or total_written > _MAX_BACKUP_TOTAL_BYTES:
+                                raise ValueError(f"Backup archive exceeded maximum allowed size while extracting {name}")
+                            out_fh.write(chunk)
                     os.replace(tmp_path, dest)
                     tmp_path = None
                     restored.append(name)
@@ -1111,10 +1181,31 @@ def build_and_run_gui(initial_category=None):
             )
             dlg.set_current_folder(BACKUP_DIR)
             if dlg.run() == Gtk.ResponseType.OK:
+                archive_file = dlg.get_filename()
                 try:
-                    restored = ConfigManager.restore_backup(dlg.get_filename())
-                    self.status_label.set_text(f"Restored {len(restored)} file(s)")
-                    self._reload_widgets_from_disk()
+                    exec_cmds = ConfigManager.inspect_backup_commands(archive_file)
+                    proceed = True
+                    if exec_cmds:
+                        preview = "\n".join(exec_cmds[:10])
+                        if len(exec_cmds) > 10:
+                            preview += f"\n... and {len(exec_cmds) - 10} more"
+                        warn = Gtk.MessageDialog(
+                            transient_for=self,
+                            flags=0,
+                            message_type=Gtk.MessageType.WARNING,
+                            buttons=Gtk.ButtonsType.OK_CANCEL,
+                            text="Backup Contains Executable Commands",
+                        )
+                        warn.format_secondary_text(
+                            "This backup configures shell/session commands that will run on keypress or login:\n\n"
+                            f"{preview}\n\nRestore this backup?"
+                        )
+                        proceed = (warn.run() == Gtk.ResponseType.OK)
+                        warn.destroy()
+                    if proceed:
+                        restored = ConfigManager.restore_backup(archive_file)
+                        self.status_label.set_text(f"Restored {len(restored)} file(s)")
+                        self._reload_widgets_from_disk()
                 except Exception as exc:
                     self._show_error(str(exc))
             dlg.destroy()

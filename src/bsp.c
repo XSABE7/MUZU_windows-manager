@@ -112,18 +112,69 @@ static void bsp_split_canon(BspCanonSize size, BspSplitType type, double ratio,
     }
 }
 
-static BspNode *bsp_find_leaf(BspNode *node, Window win) {
-    if (!node || win == None) {
+static void bsp_update_node_units(BspNode *node) {
+    if (!node) return;
+    if (bsp_is_leaf(node)) {
+        node->w_units = 1;
+        node->h_units = 1;
+        return;
+    }
+    int w1 = node->first_child ? node->first_child->w_units : 0;
+    int h1 = node->first_child ? node->first_child->h_units : 0;
+    int w2 = node->second_child ? node->second_child->w_units : 0;
+    int h2 = node->second_child ? node->second_child->h_units : 0;
+    if (node->split_type == BSP_SPLIT_VERTICAL) {
+        node->w_units = w1 + w2;
+        node->h_units = (h1 > h2) ? h1 : h2;
+    } else {
+        node->w_units = (w1 > w2) ? w1 : w2;
+        node->h_units = h1 + h2;
+    }
+}
+
+static void bsp_update_units_up(BspNode *node) {
+    while (node) {
+        bsp_update_node_units(node);
+        node = node->parent;
+    }
+}
+
+static BspNode *bsp_find_leaf(BspNode *root, Window win) {
+    if (!root || win == None) {
         return NULL;
     }
-    if (bsp_is_leaf(node)) {
-        return (node->win == win) ? node : NULL;
+    BspNode *cur = root;
+    BspNode *prev = NULL;
+    while (cur) {
+        if (prev == cur->parent) {
+            if (bsp_is_leaf(cur)) {
+                if (cur->win == win) return cur;
+                prev = cur;
+                cur = cur->parent;
+            } else if (cur->first_child) {
+                prev = cur;
+                cur = cur->first_child;
+            } else if (cur->second_child) {
+                prev = cur;
+                cur = cur->second_child;
+            } else {
+                prev = cur;
+                cur = cur->parent;
+            }
+        } else if (prev == cur->first_child) {
+            if (cur->second_child) {
+                prev = cur;
+                cur = cur->second_child;
+            } else {
+                prev = cur;
+                cur = cur->parent;
+            }
+        } else {
+            prev = cur;
+            cur = cur->parent;
+        }
     }
-    BspNode *found = bsp_find_leaf(node->first_child, win);
-    if (found) {
-        return found;
-    }
-    return bsp_find_leaf(node->second_child, win);
+    return NULL;
 }
 
 static BspNode *bsp_rightmost_leaf(BspNode *node) {
@@ -234,6 +285,7 @@ static void bsp_rotate_tree_rec(BspNode *node, int deg) {
     }
     bsp_rotate_tree_rec(node->first_child, deg);
     bsp_rotate_tree_rec(node->second_child, deg);
+    bsp_update_node_units(node);
 }
 
 static void bsp_rotate_subtree(BspNode *node, int clockwise) {
@@ -422,35 +474,18 @@ static BspNode *bsp_resolve_subtree_target(const BspTree *tree, Window win) {
     return leaf->parent;
 }
 
-static void bsp_subtree_min(const BspNode *node, int min_w, int min_h,
-                            long long *out_w, long long *out_h) {
-    if (!node) {
-        *out_w = 0;
-        *out_h = 0;
-        return;
-    }
-    if (bsp_is_leaf(node)) {
-        *out_w = min_w;
-        *out_h = min_h;
-        return;
-    }
-    long long w1 = 0, h1 = 0, w2 = 0, h2 = 0;
-    bsp_subtree_min(node->first_child, min_w, min_h, &w1, &h1);
-    bsp_subtree_min(node->second_child, min_w, min_h, &w2, &h2);
-    if (node->split_type == BSP_SPLIT_VERTICAL) {
-        *out_w = (w1 > LLONG_MAX - w2) ? LLONG_MAX : (w1 + w2);
-        *out_h = (h1 > h2) ? h1 : h2;
-    } else {
-        *out_w = (w1 > w2) ? w1 : w2;
-        *out_h = (h1 > LLONG_MAX - h2) ? LLONG_MAX : (h1 + h2);
-    }
+static long long bsp_mul_sat_ll(int units, int dim) {
+    if (units <= 0 || dim <= 0) return 0;
+    if ((long long)units > LLONG_MAX / (long long)dim) return LLONG_MAX;
+    return (long long)units * (long long)dim;
 }
 
 static void bsp_split_rect_min(const BspNode *node, BspRect rect, int min_w, int min_h,
                                BspRect *first_out, BspRect *second_out) {
-    long long w1 = 0, h1 = 0, w2 = 0, h2 = 0;
-    bsp_subtree_min(node->first_child, min_w, min_h, &w1, &h1);
-    bsp_subtree_min(node->second_child, min_w, min_h, &w2, &h2);
+    long long w1 = node->first_child ? bsp_mul_sat_ll(node->first_child->w_units, min_w) : 0;
+    long long h1 = node->first_child ? bsp_mul_sat_ll(node->first_child->h_units, min_h) : 0;
+    long long w2 = node->second_child ? bsp_mul_sat_ll(node->second_child->w_units, min_w) : 0;
+    long long h2 = node->second_child ? bsp_mul_sat_ll(node->second_child->h_units, min_h) : 0;
 
     if (node->split_type == BSP_SPLIT_VERTICAL) {
         int fence = (int)(rect.width * node->split_ratio + 0.5);
@@ -499,13 +534,23 @@ static void bsp_collect_rects_min(const BspNode *node, BspRect rect, int min_w, 
     bsp_collect_rects_min(node->second_child, second_r, min_w, min_h, out_wins, out_rects, max_out, count);
 }
 
-static void bsp_free_subtree(BspNode *node) {
-    if (!node) {
-        return;
+static void bsp_free_subtree(BspNode *root) {
+    BspNode *cur = root;
+    while (cur) {
+        if (cur->first_child) {
+            BspNode *next = cur->first_child;
+            cur->first_child = NULL;
+            cur = next;
+        } else if (cur->second_child) {
+            BspNode *next = cur->second_child;
+            cur->second_child = NULL;
+            cur = next;
+        } else {
+            BspNode *parent = cur->parent;
+            free(cur);
+            cur = parent;
+        }
     }
-    bsp_free_subtree(node->first_child);
-    bsp_free_subtree(node->second_child);
-    free(node);
 }
 
 static void bsp_collect_rects(const BspNode *node, BspRect rect,
@@ -531,6 +576,7 @@ void bsp_tree_init(BspTree *tree, BspScheme scheme) {
         return;
     }
     tree->root = NULL;
+    tree->leaf_count = 0;
     if (scheme == BSP_SCHEME_LONGEST_SIDE ||
         scheme == BSP_SCHEME_ALTERNATE ||
         scheme == BSP_SCHEME_SPIRAL) {
@@ -546,11 +592,15 @@ void bsp_tree_free(BspTree *tree) {
     }
     bsp_free_subtree(tree->root);
     tree->root = NULL;
+    tree->leaf_count = 0;
 }
 
 int bsp_tree_insert(BspTree *tree, Window win, Window insertion_win,
                     BspPreselDir presel, double ratio) {
     if (!tree || win == None) {
+        return 0;
+    }
+    if (tree->leaf_count >= BSP_MAX_LEAVES) {
         return 0;
     }
     if (bsp_find_leaf(tree->root, win) != NULL) {
@@ -563,9 +613,12 @@ int bsp_tree_insert(BspTree *tree, Window win, Window insertion_win,
         return 0;
     }
     new_leaf->win = win;
+    new_leaf->w_units = 1;
+    new_leaf->h_units = 1;
 
     if (!tree->root) {
         tree->root = new_leaf;
+        tree->leaf_count = 1;
         return 1;
     }
 
@@ -592,6 +645,8 @@ int bsp_tree_insert(BspTree *tree, Window win, Window insertion_win,
         }
         target->parent = internal;
         new_leaf->parent = internal;
+        bsp_update_units_up(internal);
+        tree->leaf_count++;
         return 1;
     }
 
@@ -611,6 +666,8 @@ int bsp_tree_insert(BspTree *tree, Window win, Window insertion_win,
         parent->parent = internal;
         new_leaf->parent = internal;
         bsp_rotate_subtree(parent, is_first);
+        bsp_update_units_up(internal);
+        tree->leaf_count++;
         return 1;
     }
 
@@ -623,6 +680,8 @@ int bsp_tree_insert(BspTree *tree, Window win, Window insertion_win,
     internal->second_child = new_leaf;
     target->parent = internal;
     new_leaf->parent = internal;
+    bsp_update_units_up(internal);
+    tree->leaf_count++;
     return 1;
 }
 
@@ -637,6 +696,7 @@ int bsp_tree_remove(BspTree *tree, Window win) {
     if (target == tree->root) {
         free(target);
         tree->root = NULL;
+        tree->leaf_count = 0;
         return 1;
     }
     BspNode *parent = target->parent;
@@ -646,6 +706,8 @@ int bsp_tree_remove(BspTree *tree, Window win) {
     bsp_replace_node_in_parent(tree, parent, sibling);
     free(target);
     free(parent);
+    bsp_update_units_up(sibling->parent);
+    if (tree->leaf_count > 0) tree->leaf_count--;
     return 1;
 }
 
@@ -808,6 +870,7 @@ int bsp_tree_rotate(BspTree *tree, Window win, int degrees) {
     }
     if (norm != 0) {
         bsp_rotate_tree_rec(target, norm);
+        bsp_update_units_up(target->parent);
     }
     return 1;
 }

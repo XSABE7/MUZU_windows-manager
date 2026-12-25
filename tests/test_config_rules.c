@@ -637,6 +637,19 @@ int main(void) {
     mb_m3 = shortcuts_match_mouse(&tsc, Mod4Mask, Button3);
     assert(mb_m3 && mb_m3->type == SHORTCUT_ACT_RESIZE_WINDOW);
 
+    // Overlong exec command (>= 128 bytes) must be rejected instead of silently truncated
+    char sc_overlong_path[512];
+    snprintf(sc_overlong_path, sizeof(sc_overlong_path), "%s/shortcuts_overlong.conf", tmp_dir);
+    f = fopen(sc_overlong_path, "w");
+    assert(f != NULL);
+    fprintf(f, "Super+y = exec ");
+    for (int i = 0; i < 160; i++) fputc('a', f);
+    fputc('\n', f);
+    fclose(f);
+    memset(&tsc, 0, sizeof(tsc));
+    shortcuts_load_file(&tsc, sc_overlong_path);
+    assert(shortcuts_match_event(&tsc, Mod4Mask, XK_y) == NULL);
+
     if (orig_home) setenv("HOME", orig_home, 1);
     char rm_cmd[600];
     snprintf(rm_cmd, sizeof(rm_cmd), "rm -rf %s", tmp_dir);

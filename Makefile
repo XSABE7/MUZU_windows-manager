@@ -7,9 +7,10 @@ DATADIR ?= /usr/share
 XSESSIONSDIR ?= $(DATADIR)/xsessions
 
 CC ?= gcc
-MUZUWM_VERSION := $(shell tr -d '\r\n' < VERSION)
-CFLAGS ?= -Wall -Wextra -pedantic -std=c11 -O2
+MUZUWM_VERSION := $(shell tr -d '\r\n"'\''\\$$' < VERSION)
+CFLAGS ?= -Wall -Wextra -Wformat -Wformat-security -pedantic -std=c11 -O2 -fstack-protector-strong -fstack-clash-protection -D_FORTIFY_SOURCE=2
 CFLAGS += -Iinclude -DMUZUWM_VERSION='"$(MUZUWM_VERSION)"' $(shell pkg-config --cflags cairo x11 xrandr xext)
+LDFLAGS ?= -Wl,-z,relro,-z,now,-z,noexecstack
 LIBS = $(shell pkg-config --libs cairo x11 xrandr xext)
 
 USE_GTK3 ?= auto
@@ -35,65 +36,66 @@ tests: test_atoms test_struts test_snap_preview test_layout test_client_props te
 	$(CC) $(CFLAGS) -MMD -MP -c $< -o $@
 
 test_atoms: tests/test_atoms.c src/atoms.c
-	$(CC) $(CFLAGS) $^ -o $@ $(LIBS)
+	$(CC) $(CFLAGS) $(LDFLAGS) $^ -o $@ $(LIBS)
 
 test_struts: tests/test_struts.c src/struts.c
-	$(CC) $(CFLAGS) $^ -o $@ $(LIBS)
+	$(CC) $(CFLAGS) $(LDFLAGS) $^ -o $@ $(LIBS)
 
 test_snap_preview: tests/test_snap_preview.c src/snap_preview.c src/theme.c
-	$(CC) $(CFLAGS) $^ -o $@ $(LIBS)
+	$(CC) $(CFLAGS) $(LDFLAGS) $^ -o $@ $(LIBS)
 
 test_layout: tests/test_layout.c src/wm.c
-	$(CC) $(CFLAGS) $^ -o $@ $(LIBS)
+	$(CC) $(CFLAGS) $(LDFLAGS) $^ -o $@ $(LIBS)
 
 test_client_props: tests/test_client_props.c src/client_props.c
-	$(CC) $(CFLAGS) $^ -o $@ $(LIBS)
+	$(CC) $(CFLAGS) $(LDFLAGS) $^ -o $@ $(LIBS)
 
 test_ewmh: tests/test_ewmh.c src/ewmh.c src/wm.c
-	$(CC) $(CFLAGS) $^ -o $@ $(LIBS)
+	$(CC) $(CFLAGS) $(LDFLAGS) $^ -o $@ $(LIBS)
 
 test_monitors: tests/test_monitors.c src/monitors.c src/struts.c
-	$(CC) $(CFLAGS) $^ -o $@ $(LIBS)
+	$(CC) $(CFLAGS) $(LDFLAGS) $^ -o $@ $(LIBS)
 
 test_workspace: tests/test_workspace.c src/workspace.c src/wm.c
-	$(CC) $(CFLAGS) $^ -o $@ $(LIBS)
+	$(CC) $(CFLAGS) $(LDFLAGS) $^ -o $@ $(LIBS)
 
 test_config_rules: tests/test_config_rules.c src/config_rules.c src/config_gen.c
-	$(CC) $(CFLAGS) $^ -o $@ $(LIBS)
+	$(CC) $(CFLAGS) $(LDFLAGS) $^ -o $@ $(LIBS)
 
 test_config_gen: tests/test_config_gen.c src/config_gen.c
-	$(CC) $(CFLAGS) $^ -o $@ $(LIBS)
+	$(CC) $(CFLAGS) $(LDFLAGS) $^ -o $@ $(LIBS)
 
 test_theme: tests/test_theme.c src/theme.c
-	$(CC) $(CFLAGS) $^ -o $@ $(LIBS)
+	$(CC) $(CFLAGS) $(LDFLAGS) $^ -o $@ $(LIBS)
 
 test_beb4u: tests/test_beb4u.c src/beb4u.c src/theme.c
-	$(CC) $(CFLAGS) $^ -o $@ $(LIBS)
+	$(CC) $(CFLAGS) $(LDFLAGS) $^ -o $@ $(LIBS)
 
 test_menu: tests/test_menu.c src/menu.c src/theme.c
-	$(CC) $(CFLAGS) $^ -o $@ $(LIBS)
+	$(CC) $(CFLAGS) $(LDFLAGS) $^ -o $@ $(LIBS)
 
 test_alttab: tests/test_alttab.c src/alttab.c src/theme.c
-	$(CC) $(CFLAGS) $^ -o $@ $(LIBS)
+	$(CC) $(CFLAGS) $(LDFLAGS) $^ -o $@ $(LIBS)
 
 test_bsp: tests/test_bsp.c src/bsp.c
-	$(CC) $(CFLAGS) $^ -o $@ $(LIBS)
+	$(CC) $(CFLAGS) $(LDFLAGS) $^ -o $@ $(LIBS)
 
 test_wm_sync: tests/test_wm_sync.c src/wm_sync.c
-	$(CC) $(CFLAGS) $^ -o $@ $(LIBS)
+	$(CC) $(CFLAGS) $(LDFLAGS) $^ -o $@ $(LIBS)
 
 test_moveresize: tests/test_moveresize.c include/moveresize.h
-	$(CC) $(CFLAGS) tests/test_moveresize.c -o $@ $(LIBS)
+	$(CC) $(CFLAGS) $(LDFLAGS) tests/test_moveresize.c -o $@ $(LIBS)
 
 -include $(OBJS:.o=.d)
 
 src/main.o: VERSION
 
 muzuwm: $(OBJS)
-	$(CC) $(CFLAGS) $^ -o $@ $(LIBS)
+	$(CC) $(CFLAGS) $(LDFLAGS) $^ -o $@ $(LIBS)
 
-asan: CFLAGS += -fsanitize=address -g -O1
-asan: LIBS += -fsanitize=address
+asan: CFLAGS += -fsanitize=address,undefined -fno-omit-frame-pointer -g -O1
+asan: LDFLAGS += -fsanitize=address,undefined
+asan: LIBS += -fsanitize=address,undefined
 asan: clean all
 
 clean:
@@ -107,7 +109,7 @@ install: muzuwm
 	install -m 755 bin/muzu "$(DESTDIR)$(BINDIR)/muzu"
 	ln -sf muzu "$(DESTDIR)$(BINDIR)/muzu-s"
 	install -m 755 Python/muzuwm_settings.py "$(DESTDIR)$(BINDIR)/muzuwm-settings"
-	install -m 755 Python/muzuwm_updater.py "$(DESTDIR)$(BINDIR)/muzuwm-updater"
+	rm -f -- "$(DESTDIR)$(BINDIR)/muzuwm-updater"
 	install -d "$(DESTDIR)$(XSESSIONSDIR)"
 	install -m 644 desktop/muzuwm.desktop "$(DESTDIR)$(XSESSIONSDIR)/muzuwm.desktop"
 	install -d "$(DESTDIR)$(PREFIX)/share/xdg-desktop-portal"

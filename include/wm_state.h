@@ -4,6 +4,7 @@
 #ifndef MUZU_WM_STATE_H
 #define MUZU_WM_STATE_H
 
+#include <signal.h>
 #include <X11/Xlib.h>
 #include "wm.h"
 #include "atoms.h"
@@ -66,6 +67,8 @@ typedef struct WmState {
     int has_applied_xkb;
 
     unsigned long long last_settings_reload_ms;
+    volatile sig_atomic_t *running_flag;
+    int sig_fd;
     unsigned int pending_settings_reload : 1;
     unsigned int should_quit : 1;
 } WmState;

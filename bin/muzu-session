@@ -25,7 +25,7 @@ read_cfg_opt() {
     _mode="$4"
     for _cfg in "/etc/muzuwm/muzuwm.conf" "${HOME}/.config/muzuwm/muzuwm.conf" "${HOME}/.config/muzuwm/settings.conf"; do
         if [ -r "$_cfg" ] && command -v grep >/dev/null 2>&1; then
-            _val=$(grep -E "^[[:space:]]*${_key}[[:space:]]*=" "$_cfg" 2>/dev/null | head -n 1 | sed 's/^[^=]*=//;s/^[[:space:]]*//;s/[[:space:]]*$//')
+            _val=$(grep -E "^[[:space:]]*${_key}[[:space:]]*=" "$_cfg" 2>/dev/null | head -n 1 | sed 's/^[^=]*=//;s/#.*$//;s/^[[:space:]]*//;s/[[:space:]]*$//')
             if [ "$_mode" = "bool" ]; then
                 case "$_val" in
                     0|1) _res="$_val" ;;

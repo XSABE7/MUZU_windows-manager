@@ -271,6 +271,8 @@ int main(int argc, char **argv) {
         }
     }
     st->last_x_time = CurrentTime;
+    st->running_flag = &running;
+    st->sig_fd = sig_pipe[0];
 
     st->dpy = XOpenDisplay(NULL);
     if (!st->dpy) {
@@ -331,6 +333,7 @@ int main(int argc, char **argv) {
     config_get_theme_mode(theme_mode, sizeof(theme_mode));
     config_get_theme_backend(theme_backend, sizeof(theme_backend));
     theme_load(&st->theme, theme_mode, theme_backend);
+    XSetErrorHandler(x_error_handler);
     beb4u_load(st->dpy, &st->beb4u);
     st->focus_follows_mouse_enabled = config_is_focus_follows_mouse_enabled();
     st->desktop_menu_enabled = config_is_desktop_menu_enabled();
@@ -374,6 +377,9 @@ int main(int argc, char **argv) {
             while (gtk_events_pending()) {
                 gtk_main_iteration_do(FALSE);
             }
+            if (!st->desktop_menu.is_visible && st->desktop_menu.gtk_menu != NULL) {
+                menu_hide(st->dpy, &st->desktop_menu);
+            }
         }
 #endif
         if (!running || st->should_quit) break;
@@ -381,7 +387,8 @@ int main(int argc, char **argv) {
         XFlush(st->dpy);
         int timeout_ms = wm_next_reload_timeout_ms(st);
 #ifdef HAVE_GTK3
-        if (st->desktop_menu.gtk_menu != NULL && (timeout_ms < 0 || timeout_ms > 16)) {
+        if (st->desktop_menu.is_visible && st->desktop_menu.gtk_menu != NULL &&
+            (timeout_ms < 0 || timeout_ms > 16)) {
             timeout_ms = 16;
         }
 #endif
