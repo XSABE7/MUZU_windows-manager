@@ -159,6 +159,9 @@ MUZUwm is currently in **0.5.x (Cheetah)** focusing on core WM stability and har
 - [Changelog.md](Changelog.md) — Release and change history
 - [AUTHORS](AUTHORS) — Contributors and maintainers
 
+
+## [Discord](https://discord.gg/jc3QngErz8) — Contributors and maintainers place
+
 ## License
 
 Licensed under the terms in [LICENSE](LICENSE). BSP tree & geometry algorithms in `src/bsp.c` preserve their original BSD-2-Clause notice.
