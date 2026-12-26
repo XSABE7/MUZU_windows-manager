@@ -33,7 +33,7 @@ if pkg-config --exists gtk+-3.0; then
     CFLAGS="$CFLAGS -DHAVE_GTK3=1 $(pkg-config --cflags gtk+-3.0)"
     LIBS="$LIBS $(pkg-config --libs gtk+-3.0)"
 fi
-SRCS="src/wm.c src/atoms.c src/client_props.c src/ewmh.c src/monitors.c src/workspace.c src/config_rules.c src/config_gen.c src/theme.c src/beb4u.c src/struts.c src/snap_preview.c src/menu.c src/alttab.c src/bsp.c src/wm_sync.c src/frame.c src/moveresize.c src/actions.c src/events.c src/main.c"
+SRCS="src/core/wm.c src/core/atoms.c src/core/events.c src/core/wm_sync.c src/core/main.c src/actions/actions.c src/actions/actions_layout.c src/actions/actions_stack.c src/actions/actions_client.c src/client/client_props.c src/client/ewmh.c src/client/frame.c src/client/moveresize.c src/layout/bsp.c src/layout/monitors.c src/layout/workspace.c src/layout/struts.c src/ui/theme.c src/ui/beb4u.c src/ui/menu.c src/ui/alttab.c src/ui/snap_preview.c src/config/config_rules.c src/config/config_gen.c"
 
 echo "Building ASan+UBSan muzuwm in $TMP_DIR..."
 gcc -Wall -Wextra -pedantic -std=c11 -O1 -g -fsanitize=address,undefined -Iinclude \
