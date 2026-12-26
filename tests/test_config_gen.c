@@ -178,7 +178,7 @@ static void test_config_gen_templates_clean(void) {
     assert(strstr(b4u, "width = 1") != NULL);
     assert(strstr(b4u, "focus_color = #4a4a4a") != NULL);
     assert(strstr(b4u, "unfocus_color = #b8b8b8") != NULL);
-    assert(strstr(b4u, "windowdeco = 0 # 0 is no 1 windows like on right side 2 is mac left") != NULL);
+    assert(strstr(b4u, "windowdeco = 0\n# 0 is no 1 windows like on right side 2 is mac left") != NULL);
 }
 
 static void test_repo_configs_match_generator(void) {

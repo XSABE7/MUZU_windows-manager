@@ -136,7 +136,9 @@ static const char TEMPLATE_B4U[] =
     "width = 1\n"
     "focus_color = #4a4a4a\n"
     "unfocus_color = #b8b8b8\n"
-    "windowdeco = 0 # 0 is no 1 windows like on right side 2 is mac left\n";
+    "# if no color code is NaN and it no show anything\n"
+    "windowdeco = 0\n"
+    "# 0 is no 1 windows like on right side 2 is mac left\n";
 
 typedef struct {
     ConfigGenTarget flag;
