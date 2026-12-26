@@ -1679,6 +1679,10 @@ void wm_client_teardown_ex(WmState *st, Window w, int remap_client) {
 
     if (st->drag.client == c) {
         wm_cancel_active_drag(st);
+    } else if (st->drag.drop_target_win == c->win) {
+        st->drag.drop_target_win = None;
+        st->drag.drop_presel = (int)BSP_PRESEL_NONE;
+        snap_preview_hide(st->dpy, &st->snap_preview);
     }
 
     Window win = c->win;

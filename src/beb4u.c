@@ -47,7 +47,7 @@ static char *trim_inplace(char *s) {
 }
 
 static void discard_rest_of_line(FILE *f, const char *buf) {
-    if (!f || !buf || strchr(buf, '\n') != NULL) return;
+    if (!f || !buf || strchr(buf, '\n') != NULL || feof(f) || ferror(f)) return;
     int ch;
     while ((ch = fgetc(f)) != EOF && ch != '\n') {}
 }
@@ -302,7 +302,7 @@ int beb4u_compute_buttons(const Beb4uConfig *cfg, int frame_w, Beb4uButtonRect o
     int y = (BEB4U_TITLEBAR_HEIGHT - btn_h) / 2;
 
     Beb4uButton order[3];
-    int start_x = margin;
+    int start_x = 0;
 
     if (cfg->windowdeco == BEB4U_DECO_WINDOWS) {
         order[0] = BEB4U_BTN_MINIMIZE;

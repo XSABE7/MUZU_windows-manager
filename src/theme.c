@@ -2,6 +2,7 @@
 // MODIFINE AND PR ARE OPEN WITH APPOVE BY peachyX86SABE7 ONLY
 
 #include <ctype.h>
+#include <math.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -129,7 +130,7 @@ static void parse_font_name(const char *font_str, char *family_out, size_t famil
     if (last_space && last_space[1] != '\0') {
         char *endptr = NULL;
         double sz = strtod(last_space + 1, &endptr);
-        if (endptr != last_space + 1 && *endptr == '\0' && sz > 0.0) {
+        if (endptr != last_space + 1 && *endptr == '\0' && isfinite(sz) && sz >= 1.0 && sz <= 256.0) {
             *size_out = sz;
             *last_space = '\0';
             trimmed = trim_inplace(trimmed);
@@ -141,7 +142,7 @@ static void parse_font_name(const char *font_str, char *family_out, size_t famil
 }
 
 static void discard_rest_of_line(FILE *f, const char *buf) {
-    if (!f || !buf || strchr(buf, '\n') != NULL) return;
+    if (!f || !buf || strchr(buf, '\n') != NULL || feof(f) || ferror(f)) return;
     int ch;
     while ((ch = fgetc(f)) != EOF && ch != '\n') {}
 }
@@ -207,9 +208,10 @@ static void parse_gtk_settings_ini(const char *path, GtkIniInfo *info) {
         } else if (ascii_strcasecmp(key, "gtk-cursor-theme-name") == 0) {
             copy_str_field(info->cursor_theme_name, sizeof(info->cursor_theme_name), val);
         } else if (ascii_strcasecmp(key, "gtk-cursor-theme-size") == 0) {
-            int sz = atoi(val);
-            if (sz > 0) {
-                info->cursor_theme_size = sz;
+            char *endptr = NULL;
+            long sz = strtol(val, &endptr, 10);
+            if (endptr != val && *endptr == '\0' && sz >= 1 && sz <= 256) {
+                info->cursor_theme_size = (int)sz;
             }
         } else if (ascii_strcasecmp(key, "gtk-font-name") == 0) {
             copy_str_field(info->font_name, sizeof(info->font_name), val);
@@ -442,12 +444,12 @@ void theme_load(GtkTheme *out, const char *mode, const char *backend) {
     const char *xdg = getenv("XDG_CONFIG_HOME");
     const char *home = getenv("HOME");
 
-    if (xdg && xdg[0] != '\0') {
+    if (xdg && xdg[0] == '/') {
         int n = snprintf(path_buf, sizeof(path_buf), "%s/gtk-3.0/settings.ini", xdg);
         if (n > 0 && (size_t)n < sizeof(path_buf)) {
             ini_path = path_buf;
         }
-    } else if (home && home[0] != '\0') {
+    } else if (home && home[0] == '/') {
         int n = snprintf(path_buf, sizeof(path_buf), "%s/.config/gtk-3.0/settings.ini", home);
         if (n > 0 && (size_t)n < sizeof(path_buf)) {
             ini_path = path_buf;

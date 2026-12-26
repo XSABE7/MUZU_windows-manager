@@ -72,16 +72,22 @@ static void client_move_pointer(Display *dpy, int dx, int dy, int repeat) {
 
 static BspPreselDir compute_drop_presel(BspRect leaf_r, int px, int py) {
     if (leaf_r.width <= 0 || leaf_r.height <= 0) return BSP_PRESEL_NONE;
-    double dl = (double)(px - leaf_r.x) / (double)leaf_r.width;
-    double dr = (double)(leaf_r.x + leaf_r.width - px) / (double)leaf_r.width;
-    double dt = (double)(py - leaf_r.y) / (double)leaf_r.height;
-    double db = (double)(leaf_r.y + leaf_r.height - py) / (double)leaf_r.height;
+    double dl = ((double)px - (double)leaf_r.x) / (double)leaf_r.width;
+    double dr = ((double)leaf_r.x + (double)leaf_r.width - (double)px) / (double)leaf_r.width;
+    double dt = ((double)py - (double)leaf_r.y) / (double)leaf_r.height;
+    double db = ((double)leaf_r.y + (double)leaf_r.height - (double)py) / (double)leaf_r.height;
     double best = dl;
     BspPreselDir dir = BSP_PRESEL_WEST;
     if (dr < best) { best = dr; dir = BSP_PRESEL_EAST; }
     if (dt < best) { best = dt; dir = BSP_PRESEL_NORTH; }
     if (db < best) { dir = BSP_PRESEL_SOUTH; }
     return dir;
+}
+
+static int clamp_coord(long v) {
+    if (v < -32768L) return -32768;
+    if (v > 32768L) return 32768;
+    return (int)v;
 }
 
 static void show_bsp_drop_preview(WmState *st, BspRect r) {
@@ -365,6 +371,12 @@ static void wait_for_button_release(MoveResizeData *passdata) {
             break;
         } else if (ev.type == UnmapNotify &&
                    is_moved_client_event_win(passdata->c, passdata->moved_win, ev.xunmap.window)) {
+            if (!ev.xunmap.send_event && ev.xunmap.event != passdata->moved_win) {
+                continue;
+            }
+            if (passdata->c && ev.xunmap.window == passdata->c->frame && passdata->c->frame != None) {
+                continue;
+            }
             if (passdata->c && !ev.xunmap.send_event && passdata->c->ignore_unmap > 0) {
                 passdata->c->ignore_unmap--;
                 continue;
@@ -448,8 +460,10 @@ static void run_move_loop(MoveResizeData *passdata, int *out_release_x, int *out
                 st->last_x_time = ev.xmotion.time;
             }
 
-            int dx = ev.xmotion.x_root - passdata->mx;
-            int dy = ev.xmotion.y_root - passdata->my;
+            long dx_l = (long)ev.xmotion.x_root - (long)passdata->mx;
+            long dy_l = (long)ev.xmotion.y_root - (long)passdata->my;
+            int dx = clamp_coord(dx_l);
+            int dy = clamp_coord(dy_l);
             *out_release_x = ev.xmotion.x_root;
             *out_release_y = ev.xmotion.y_root;
 
@@ -469,8 +483,8 @@ static void run_move_loop(MoveResizeData *passdata, int *out_release_x, int *out
                 ewmh_sync_client_state_all(dpy, c);
             }
 
-            c->x = passdata->ox + dx;
-            c->y = passdata->oy + dy;
+            c->x = clamp_coord((long)passdata->ox + (long)dx);
+            c->y = clamp_coord((long)passdata->oy + (long)dy);
             XMoveWindow(dpy, client_outer_win(c), c->x, c->y);
             if (c->frame != None) {
                 wm_send_synthetic_configure_notify(st, c);
@@ -484,11 +498,14 @@ static void run_move_loop(MoveResizeData *passdata, int *out_release_x, int *out
             snap_preview_hide(dpy, &st->snap_preview);
         } else if (ev.type == UnmapNotify &&
                    is_moved_client_event_win(c, passdata->moved_win, ev.xunmap.window)) {
-            if (!ev.xunmap.send_event && c->ignore_unmap > 0) {
-                c->ignore_unmap--;
+            if (!ev.xunmap.send_event && ev.xunmap.event != passdata->moved_win) {
                 continue;
             }
             if (ev.xunmap.window == c->frame && c->frame != None) {
+                continue;
+            }
+            if (!ev.xunmap.send_event && c->ignore_unmap > 0) {
+                c->ignore_unmap--;
                 continue;
             }
             moving = 0;
@@ -552,16 +569,16 @@ int muzu_client_move(WmState *st, Client *c, XEvent *start_ev) {
         passdata.my = start_ev->xbutton.y_root;
         grab_time = start_ev->xbutton.time;
     } else if (start_ev && start_ev->type == ClientMessage) {
-        int sx = (int)start_ev->xclient.data.l[0];
-        int sy = (int)start_ev->xclient.data.l[1];
+        int sx = clamp_coord(start_ev->xclient.data.l[0]);
+        int sy = clamp_coord(start_ev->xclient.data.l[1]);
         if (sx == 0 && sy == 0) {
             Window qrr = None, qcr = None;
             int qwx = 0, qwy = 0;
             unsigned int qmask = 0;
             XQueryPointer(dpy, st->root, &qrr, &qcr, &sx, &sy, &qwx, &qwy, &qmask);
         }
-        passdata.mx = sx;
-        passdata.my = sy;
+        passdata.mx = clamp_coord(sx);
+        passdata.my = clamp_coord(sy);
         grab_time = st->last_x_time;
     } else {
         Window qrr = None, qcr = None;
@@ -619,8 +636,8 @@ int muzu_client_move(WmState *st, Client *c, XEvent *start_ev) {
     st->drag.drop_target_win = None;
     st->drag.drop_presel = (int)BSP_PRESEL_NONE;
 
-    XUngrabKeyboard(dpy, st->last_x_time);
-    XUngrabPointer(dpy, st->last_x_time);
+    XUngrabKeyboard(dpy, CurrentTime);
+    XUngrabPointer(dpy, CurrentTime);
     if (move_cursor != None) {
         XFreeCursor(dpy, move_cursor);
     }

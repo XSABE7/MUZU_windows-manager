@@ -26,7 +26,7 @@ static char *trim(char *s) {
 }
 
 static void discard_rest_of_line(FILE *f, const char *buf) {
-    if (!f || !buf || strchr(buf, '\n') != NULL) return;
+    if (!f || !buf || strchr(buf, '\n') != NULL || feof(f) || ferror(f)) return;
     int ch;
     while ((ch = fgetc(f)) != EOF && ch != '\n') {}
 }
@@ -756,6 +756,7 @@ static int parse_rule_line(char *line, WindowRule *out_rule) {
     else if (strcasecmp(mtype, "title") == 0) out_rule->match_type = RULE_MATCH_TITLE;
     else return 0;
 
+    if (strlen(mval) >= sizeof(out_rule->match_value)) return 0;
     snprintf(out_rule->match_value, sizeof(out_rule->match_value), "%s", mval);
 
     int applied = 0;

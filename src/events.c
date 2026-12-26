@@ -766,10 +766,10 @@ static int bsp_node_rect(const BspNode *cur, BspRect rect,
 
 static BspPreselDir compute_drop_presel(BspRect leaf_r, int px, int py) {
     if (leaf_r.width <= 0 || leaf_r.height <= 0) return BSP_PRESEL_NONE;
-    double dl = (double)(px - leaf_r.x) / (double)leaf_r.width;
-    double dr = (double)(leaf_r.x + leaf_r.width - px) / (double)leaf_r.width;
-    double dt = (double)(py - leaf_r.y) / (double)leaf_r.height;
-    double db = (double)(leaf_r.y + leaf_r.height - py) / (double)leaf_r.height;
+    double dl = ((double)px - (double)leaf_r.x) / (double)leaf_r.width;
+    double dr = ((double)leaf_r.x + (double)leaf_r.width - (double)px) / (double)leaf_r.width;
+    double dt = ((double)py - (double)leaf_r.y) / (double)leaf_r.height;
+    double db = ((double)leaf_r.y + (double)leaf_r.height - (double)py) / (double)leaf_r.height;
     double best = dl;
     BspPreselDir dir = BSP_PRESEL_WEST;
     if (dr < best) { best = dr; dir = BSP_PRESEL_EAST; }
@@ -826,8 +826,8 @@ static void handle_motion_notify(WmState *st, XEvent *ev) {
     }
 
     if (st->drag.client) {
-        int dx = ev->xmotion.x_root - st->drag.start_x;
-        int dy = ev->xmotion.y_root - st->drag.start_y;
+        int dx = clamp_int_range((long)ev->xmotion.x_root - (long)st->drag.start_x, -32768, 32768);
+        int dy = clamp_int_range((long)ev->xmotion.y_root - (long)st->drag.start_y, -32768, 32768);
         if (st->drag.is_resize) {
             Client *rc = st->drag.client;
             int rws = rc->is_sticky ? st->cfg.current_workspace : rc->workspace;
@@ -845,8 +845,8 @@ static void handle_motion_notify(WmState *st, XEvent *ev) {
                 }
                 BspRect bounds = { 0, 0, 34, 34 };
                 wm_layout_workarea_bounds(&mon_cfg, &bounds.x, &bounds.y, &bounds.width, &bounds.height);
-                int ddx = ev->xmotion.x_root - st->drag.last_x;
-                int ddy = ev->xmotion.y_root - st->drag.last_y;
+                int ddx = clamp_int_range((long)ev->xmotion.x_root - (long)st->drag.last_x, -32768, 32768);
+                int ddy = clamp_int_range((long)ev->xmotion.y_root - (long)st->drag.last_y, -32768, 32768);
                 st->drag.last_x = ev->xmotion.x_root;
                 st->drag.last_y = ev->xmotion.y_root;
 
@@ -932,8 +932,8 @@ static void handle_motion_notify(WmState *st, XEvent *ev) {
                 dc->snap_state = SNAP_NONE;
                 wm_reflow_all(st);
             }
-            dc->x = st->drag.orig_x + dx;
-            dc->y = st->drag.orig_y + dy;
+            dc->x = clamp_int_range((long)st->drag.orig_x + (long)dx, -32768, 32768);
+            dc->y = clamp_int_range((long)st->drag.orig_y + (long)dy, -32768, 32768);
             XMoveWindow(st->dpy, client_outer_win(dc), dc->x, dc->y);
             if (dc->frame != None) {
                 wm_send_synthetic_configure_notify(st, dc);
@@ -1307,8 +1307,8 @@ static void handle_client_message(WmState *st, XEvent *ev) {
         } else if (st->drag.client == NULL && ewmh_can_drag_client(c) &&
                    !c->is_minimized && !c->ws_hidden &&
                    (c->is_sticky || c->workspace == st->cfg.current_workspace)) {
-            int sx = (int)cm->data.l[0];
-            int sy = (int)cm->data.l[1];
+            int sx = clamp_int_range(cm->data.l[0], -32768, 32768);
+            int sy = clamp_int_range(cm->data.l[1], -32768, 32768);
             if (sx == 0 && sy == 0) {
                 Window qrr = None, qcr = None;
                 int qwx = 0, qwy = 0;

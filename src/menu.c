@@ -179,7 +179,6 @@ static int menu_show_gtk(Menu *menu, int cursor_x, int cursor_y) {
         event->button.x = event->button.x_root = (gdouble)cursor_x;
         event->button.y = event->button.y_root = (gdouble)cursor_y;
         event->button.button = 3;
-        event->button.device = device;
         if (device) {
             gdk_event_set_device(event, device);
         }

@@ -2,6 +2,18 @@
 
 All notable changes to **MUZUwm** are documented in this file.
 
+## `0.5.16 (Cheetah project)` (2026-12-26)
+
+### Security & Stability (Audit Fixes)
+
+- **GTK3 Menu `GdkDevice` Refcount Fix (`src/menu.c`):** Removed redundant direct `event->button.device = device` assignment before `gdk_event_set_device()` to prevent `GdkDevice` refcount underflow / potential use-after-free.
+- **Modal Move Ungrab Freeze Fix (`src/moveresize.c`):** Passed `CurrentTime` to `XUngrabKeyboard()` / `XUngrabPointer()` on move exit so stale `st->last_x_time` cannot leave input grabbed indefinitely.
+- **Drag Coordinate Overflow Guards (`src/moveresize.c`, `src/events.c`):** Clamped `_NET_WM_MOVERESIZE` coordinates to `[-32768, 32768]`, performed `dx`/`dy`/`ddx`/`ddy`/`nx`/`ny` arithmetic in `long` before clamping, and cast `compute_drop_presel()` operands to `double`.
+- **Strut List DoS Cap (`src/struts.c`):** Added `STRUT_MAX_ENTRIES` (64) to bound heap usage and reflow cost from untrusted windows setting `_NET_WM_STRUT(_PARTIAL)`.
+- **UnmapNotify & Teardown State (`src/moveresize.c`, `src/actions.c`):** Filtered duplicate `UnmapNotify` events by `event` window and skipped `c->frame` during drag loops; cleared stale `drop_target_win`/`drop_presel` and hid `snap_preview` on client teardown.
+- **Parser & Input Hardening (`src/theme.c`, `src/beb4u.c`, `src/config_rules.c`):** Validated `font_size` (`isfinite` in `[1, 256]`), replaced `atoi()` with bounded `strtol()` for `cursor_theme_size`, required absolute `XDG_CONFIG_HOME`/`HOME`, added `feof`/`ferror` guards in `discard_rest_of_line()` (fixing `clang --analyze` `[unix.Stream]` warnings), removed dead store in `beb4u.c`, and rejected overlong `match_value` in `rules.conf`.
+- **Config & Docs Sync:** Synced `b4u.conf` template (`src/config_gen.c`, `config/b4u.conf`, `tests/test_config_gen.c`) and synced `CONTRIBUTING.md`, `CODE_OF_CONDUCT.md`, and `SECURITY.md` from `Stable`.
+
 ## `0.5.16 (Cheetah project)` (2026-12-25)
 
 ### Security & Stability
