@@ -26,12 +26,18 @@ cleanup() {
 }
 trap cleanup EXIT INT TERM
 
+MUZUWM_VERSION=$(tr -d '\r\n' < VERSION)
 CFLAGS=$(pkg-config --cflags cairo x11 xext xcursor xrandr fontconfig)
 LIBS="$(pkg-config --libs cairo x11 xext xcursor xrandr fontconfig) -lm"
-SRCS="src/wm.c src/atoms.c src/titlebar.c src/client_props.c src/ewmh.c src/monitors.c src/workspace.c src/config_rules.c src/struts.c src/snap_preview.c src/menu.c src/alttab.c src/frame.c src/actions.c src/events.c src/main.c"
+if pkg-config --exists gtk+-3.0; then
+    CFLAGS="$CFLAGS -DHAVE_GTK3=1 $(pkg-config --cflags gtk+-3.0)"
+    LIBS="$LIBS $(pkg-config --libs gtk+-3.0)"
+fi
+SRCS="src/wm.c src/atoms.c src/client_props.c src/ewmh.c src/monitors.c src/workspace.c src/config_rules.c src/config_gen.c src/theme.c src/beb4u.c src/struts.c src/snap_preview.c src/menu.c src/alttab.c src/bsp.c src/wm_sync.c src/frame.c src/moveresize.c src/actions.c src/events.c src/main.c"
 
 echo "Building ASan+UBSan muzuwm in $TMP_DIR..."
 gcc -Wall -Wextra -pedantic -std=c11 -O1 -g -fsanitize=address,undefined -Iinclude \
+    -DMUZUWM_VERSION="\"$MUZUWM_VERSION\"" \
     $CFLAGS $SRCS -o "$TMP_DIR/muzuwm" -fsanitize=address,undefined $LIBS
 
 cat > "$TMP_DIR/x11_driver.c" << 'EOF'
@@ -167,65 +173,37 @@ static void send_key_on_root(Display *dpy, Window root, unsigned int state, KeyS
     XSync(dpy, False);
 }
 
-static int get_utf8_prop(Display *dpy, Window w, Atom prop, Atom a_utf8, char *out, size_t out_len) {
-    Atom rt;
-    int rf;
-    unsigned long rn = 0, ra = 0;
-    unsigned char *rd = NULL;
-    if (out_len > 0) out[0] = '\0';
-    if (XGetWindowProperty(dpy, w, prop, 0, 2048, False, a_utf8, &rt, &rf, &rn, &ra, &rd) == Success && rd) {
-        int ok = (rt == a_utf8 && rf == 8);
-        if (ok && out_len > 0) {
-            size_t copy = rn < out_len - 1 ? rn : out_len - 1;
-            memcpy(out, rd, copy);
-            out[copy] = '\0';
+static void write_text_file(const char *path, const char *content) {
+    FILE *f = fopen(path, "w");
+    assert(f != NULL);
+    fputs(content, f);
+    fclose(f);
+}
+
+static void trigger_reload(Display *dpy, Window root, Atom a_reload, unsigned long seq) {
+    usleep(120000);
+    XChangeProperty(dpy, root, a_reload, XA_CARDINAL, 32, PropModeReplace, (unsigned char *)&seq, 1);
+    XSync(dpy, False);
+}
+
+static int get_parent_and_extents_top(Display *dpy, Window w, Atom a_frame_extents,
+                                       Window *out_parent, unsigned long *out_top) {
+    Window rr = None, pr = None, *ch = NULL;
+    unsigned int nc = 0;
+    if (!XQueryTree(dpy, w, &rr, &pr, &ch, &nc)) return 0;
+    if (ch) XFree(ch);
+    if (out_parent) *out_parent = pr;
+    Atom rt; int rf; unsigned long rn, ra; unsigned char *rdata = NULL;
+    unsigned long top = 0;
+    if (XGetWindowProperty(dpy, w, a_frame_extents, 0, 4, False, XA_CARDINAL,
+                           &rt, &rf, &rn, &ra, &rdata) == Success && rdata) {
+        if (rt == XA_CARDINAL && rf == 32 && rn >= 3) {
+            top = ((unsigned long *)rdata)[2];
         }
-        XFree(rd);
-        return ok;
+        XFree(rdata);
     }
-    return 0;
-}
-
-static int get_frame_extents_top(Display *dpy, Window w, Atom a_fe, unsigned long *out_top) {
-    Atom rt;
-    int rf;
-    unsigned long rn = 0, ra = 0;
-    unsigned char *rd = NULL;
-    if (XGetWindowProperty(dpy, w, a_fe, 0, 4, False, XA_CARDINAL, &rt, &rf, &rn, &ra, &rd) == Success && rd) {
-        int ok = (rt == XA_CARDINAL && rf == 32 && rn == 4);
-        if (ok && out_top) *out_top = ((unsigned long *)rd)[2];
-        XFree(rd);
-        return ok;
-    }
-    return 0;
-}
-
-static Window get_window_parent(Display *dpy, Window w) {
-    Window rr = None, parent = None, *ch = NULL;
-    unsigned int n = 0;
-    if (XQueryTree(dpy, w, &rr, &parent, &ch, &n)) {
-        if (ch) XFree(ch);
-        return parent;
-    }
-    return None;
-}
-
-static int atom_prop_contains(Display *dpy, Window w, Atom prop, Atom target) {
-    Atom rt;
-    int rf;
-    unsigned long rn = 0, ra = 0;
-    unsigned char *rd = NULL;
-    int found = 0;
-    if (XGetWindowProperty(dpy, w, prop, 0, 256, False, XA_ATOM, &rt, &rf, &rn, &ra, &rd) == Success && rd) {
-        if (rt == XA_ATOM && rf == 32) {
-            Atom *atoms = (Atom *)rd;
-            for (unsigned long i = 0; i < rn; i++) {
-                if (atoms[i] == target) found = 1;
-            }
-        }
-        XFree(rd);
-    }
-    return found;
+    if (out_top) *out_top = top;
+    return 1;
 }
 
 #define WAIT_UNTIL(cond) do { \
@@ -342,12 +320,12 @@ int main(void) {
     XDestroyWindow(dpy, dock);
     printf("PASS: Struts shrink and restore _NET_WORKAREA\n");
 
-    // 6. Focus borders, EnterNotify focus-follows-mouse, reload, and desktop menu disable
+    // 6. Borderless default, b4u.conf borders & windowdeco, theme_mode light/dark, EnterNotify, reload, and desktop menu disable
     Window fa = XCreateSimpleWindow(dpy, root, 40, 40, 300, 200, 0, 0, 0);
     XMapWindow(dpy, fa);
     XSync(dpy, False);
     WAIT_UNTIL(get_window_prop(dpy, root, a_active, &active) && active == fa);
-    WAIT_UNTIL(XGetWindowAttributes(dpy, fa, &wa) && wa.border_width == 2);
+    WAIT_UNTIL(XGetWindowAttributes(dpy, fa, &wa) && wa.border_width == 0);
 
     Window fb = XCreateSimpleWindow(dpy, root, 420, 40, 300, 200, 0, 0, 0);
     XMapWindow(dpy, fb);
@@ -359,24 +337,42 @@ int main(void) {
     XSync(dpy, False);
     WAIT_UNTIL(get_window_prop(dpy, root, a_active, &active) && active == fa);
 
+    const char *home_dir = getenv("HOME");
+    assert(home_dir != NULL);
+    char cfg_path[512];
+    char b4u_path[512];
+    snprintf(cfg_path, sizeof(cfg_path), "%s/.config/muzuwm/settings.conf", home_dir);
+    snprintf(b4u_path, sizeof(b4u_path), "%s/.config/muzuwm/b4u.conf", home_dir);
+
+    // Enable b4u.conf border (enabled_border = 1, width = 2) and reload
+    write_text_file(b4u_path,
+                    "enabled_border = 1\n"
+                    "width = 2\n"
+                    "focus_color = #4a4a4a\n"
+                    "unfocus_color = #b8b8b8\n"
+                    "windowdeco = 0\n");
+    trigger_reload(dpy, root, a_reload, 1);
+    WAIT_UNTIL(XGetWindowAttributes(dpy, fa, &wa) && wa.border_width == 2);
+
     // Fullscreen strips border_width to 0, exiting restores border_width == 2
     send_root_client_msg(dpy, root, fa, a_wm_state, 1 /* ADD */, (long)a_wm_state_fs, 0);
     WAIT_UNTIL(XGetWindowAttributes(dpy, fa, &wa) && wa.border_width == 0 && wa.width == 1280);
     send_root_client_msg(dpy, root, fa, a_wm_state, 0 /* REMOVE */, (long)a_wm_state_fs, 0);
     WAIT_UNTIL(XGetWindowAttributes(dpy, fa, &wa) && wa.border_width == 2);
 
-    // Live reload border_width=4 and enable_desktop_menu=0
-    const char *home_dir = getenv("HOME");
-    assert(home_dir != NULL);
-    char cfg_path[512];
-    snprintf(cfg_path, sizeof(cfg_path), "%s/.config/muzuwm/settings.conf", home_dir);
-    FILE *sf = fopen(cfg_path, "w");
-    assert(sf != NULL);
-    fprintf(sf, "border_width=4\nfocus_border_color=#ff5500\nunfocus_border_color=#223344\nenable_desktop_menu=0\nfocus_follows_mouse=1\n");
-    fclose(sf);
-    unsigned long rel_val = 1;
-    XChangeProperty(dpy, root, a_reload, XA_CARDINAL, 32, PropModeReplace, (unsigned char *)&rel_val, 1);
-    XSync(dpy, False);
+    // Live reload b4u.conf width=4 and settings.conf enable_desktop_menu=0, theme_mode=light
+    write_text_file(b4u_path,
+                    "enabled_border = 1\n"
+                    "width = 4\n"
+                    "focus_color = #ff5500\n"
+                    "unfocus_color = #223344\n"
+                    "windowdeco = 0\n");
+    write_text_file(cfg_path,
+                    "enable_desktop_menu = 0\n"
+                    "focus_follows_mouse = 1\n"
+                    "theme_mode = light\n"
+                    "theme_backend = auto\n");
+    trigger_reload(dpy, root, a_reload, 2);
     WAIT_UNTIL(XGetWindowAttributes(dpy, fa, &wa) && wa.border_width == 4);
 
     // Root right-click must NOT open popup when enable_desktop_menu=0
@@ -410,19 +406,77 @@ int main(void) {
     assert(XQueryPointer(dpy, root, &qrr, &qcr, &qrx, &qry, &qwx, &qwy, &qmask));
     assert(qrx == 120 && qry == 120);
 
-    // Maximized window shrinks cleanly when border_width increases on live reload
-    send_root_client_msg(dpy, root, fa, a_wm_state, 1 /* ADD */, (long)XInternAtom(dpy, "_NET_WM_STATE_MAXIMIZED_HORZ", False), (long)XInternAtom(dpy, "_NET_WM_STATE_MAXIMIZED_VERT", False));
+    // Maximized window shrinks cleanly when b4u.conf width increases on live reload
+    Atom a_max_h = XInternAtom(dpy, "_NET_WM_STATE_MAXIMIZED_HORZ", False);
+    Atom a_max_v = XInternAtom(dpy, "_NET_WM_STATE_MAXIMIZED_VERT", False);
+    send_root_client_msg(dpy, root, fa, a_wm_state, 1 /* ADD */, (long)a_max_h, (long)a_max_v);
     WAIT_UNTIL(XGetWindowAttributes(dpy, fa, &wa) && wa.width == 1272 && wa.height == 712);
-    sf = fopen(cfg_path, "w");
-    assert(sf != NULL);
-    fprintf(sf, "border_width=8\nfocus_border_color=#89b4fa\nunfocus_border_color=#45475a\nenable_desktop_menu=0\nfocus_follows_mouse=1\n");
-    fclose(sf);
-    XChangeProperty(dpy, root, a_reload, XA_CARDINAL, 32, PropModeReplace, (unsigned char *)&rel_val, 1);
-    XSync(dpy, False);
+    write_text_file(b4u_path,
+                    "enabled_border = 1\n"
+                    "width = 8\n"
+                    "focus_color = #4a4a4a\n"
+                    "unfocus_color = #b8b8b8\n"
+                    "windowdeco = 0\n");
+    trigger_reload(dpy, root, a_reload, 3);
     WAIT_UNTIL(XGetWindowAttributes(dpy, fa, &wa) && wa.border_width == 8 && wa.width == 1264 && wa.height == 704);
 
-    // 7. CSD protocols: _NET_FRAME_EXTENTS, _NET_WM_ALLOWED_ACTIONS, _NET_WM_STATE_FOCUSED, and WM_CHANGE_STATE (IconicState -> NormalState)
+    // Unmaximize fa before testing b4u.conf windowdeco = 1 / 2 and theme_mode = dark / light
+    send_root_client_msg(dpy, root, fa, a_wm_state, 0 /* REMOVE */, (long)a_max_h, (long)a_max_v);
+    WAIT_UNTIL(XGetWindowAttributes(dpy, fa, &wa) && wa.width < 1200);
+
     Atom a_frame_extents = XInternAtom(dpy, "_NET_FRAME_EXTENTS", False);
+    Window fa_parent = None;
+    unsigned long fe_top = 0;
+
+    // windowdeco = 1 (Windows right-side buttons) + theme_mode = dark
+    write_text_file(b4u_path,
+                    "enabled_border = 1\n"
+                    "width = 2\n"
+                    "focus_color = #4a4a4a\n"
+                    "unfocus_color = #b8b8b8\n"
+                    "windowdeco = 1\n");
+    write_text_file(cfg_path,
+                    "enable_desktop_menu = 0\n"
+                    "focus_follows_mouse = 1\n"
+                    "theme_mode = dark\n"
+                    "theme_backend = auto\n");
+    trigger_reload(dpy, root, a_reload, 4);
+    WAIT_UNTIL(get_parent_and_extents_top(dpy, fa, a_frame_extents, &fa_parent, &fe_top) &&
+               fa_parent != root && fa_parent != None && fe_top == 24);
+    XWindowAttributes pwa;
+    assert(XGetWindowAttributes(dpy, fa_parent, &pwa) && pwa.map_state == IsViewable && pwa.border_width == 2);
+
+    // windowdeco = 2 (Mac left-side buttons) + theme_mode = light
+    write_text_file(b4u_path,
+                    "enabled_border = 1\n"
+                    "width = 2\n"
+                    "focus_color = #4a4a4a\n"
+                    "unfocus_color = #b8b8b8\n"
+                    "windowdeco = 2\n");
+    write_text_file(cfg_path,
+                    "enable_desktop_menu = 0\n"
+                    "focus_follows_mouse = 1\n"
+                    "theme_mode = light\n"
+                    "theme_backend = auto\n");
+    trigger_reload(dpy, root, a_reload, 5);
+    WAIT_UNTIL(get_parent_and_extents_top(dpy, fa, a_frame_extents, &fa_parent, &fe_top) &&
+               fa_parent != root && fa_parent != None && fe_top == 24);
+    assert(XGetWindowAttributes(dpy, fa_parent, &pwa) && pwa.map_state == IsViewable && pwa.border_width == 2);
+
+    // Restore windowdeco = 0 and width = 8 for CSD protocol check and rules_check
+    write_text_file(b4u_path,
+                    "enabled_border = 1\n"
+                    "width = 8\n"
+                    "focus_color = #4a4a4a\n"
+                    "unfocus_color = #b8b8b8\n"
+                    "windowdeco = 0\n");
+    trigger_reload(dpy, root, a_reload, 6);
+    WAIT_UNTIL(get_parent_and_extents_top(dpy, fa, a_frame_extents, &fa_parent, &fe_top) &&
+               fa_parent == root && fe_top == 0);
+    send_root_client_msg(dpy, root, fa, a_active, 2, 0, 0);
+    WAIT_UNTIL(get_window_prop(dpy, root, a_active, &active) && active == fa);
+
+    // 7. CSD protocols: _NET_FRAME_EXTENTS, _NET_WM_ALLOWED_ACTIONS, _NET_WM_STATE_FOCUSED, and WM_CHANGE_STATE (IconicState -> NormalState)
     Atom a_allowed = XInternAtom(dpy, "_NET_WM_ALLOWED_ACTIONS", False);
     Atom a_wm_change_state = XInternAtom(dpy, "WM_CHANGE_STATE", False);
     Atom a_wm_state_hidden = XInternAtom(dpy, "_NET_WM_STATE_HIDDEN", False);
@@ -506,238 +560,7 @@ int main(void) {
     XDestroyWindow(dpy, fb);
     XDestroyWindow(dpy, fa);
     printf("PASS: Focus borders, EnterNotify, WM_TAKE_FOCUS, global XKB group, live reload, CSD protocols, and non-intercepted Ctrl+Alt+Delete verified\n");
-
-    // 10. PXMZshell on-demand SSD titlebar protocol (_MUZU_TITLEBAR_CONFIG / _MUZU_TITLEBAR_STATE)
-    Atom a_supported = XInternAtom(dpy, "_NET_SUPPORTED", False);
-    Atom a_tb_cfg = XInternAtom(dpy, "_MUZU_TITLEBAR_CONFIG", False);
-    Atom a_tb_state = XInternAtom(dpy, "_MUZU_TITLEBAR_STATE", False);
-    Atom a_gtk_fe = XInternAtom(dpy, "_GTK_FRAME_EXTENTS", False);
-    Atom a_wm_delete = XInternAtom(dpy, "WM_DELETE_WINDOW", False);
-    Atom a_max_h = XInternAtom(dpy, "_NET_WM_STATE_MAXIMIZED_HORZ", False);
-
-    assert(atom_prop_contains(dpy, root, a_supported, a_tb_cfg) == 1);
-    assert(atom_prop_contains(dpy, root, a_supported, a_tb_state) == 1);
-
-    char tb_state_buf[256] = {0};
-    WAIT_UNTIL(get_utf8_prop(dpy, root, a_tb_state, a_utf8, tb_state_buf, sizeof(tb_state_buf)) &&
-               strstr(tb_state_buf, "enabled=0") != NULL);
-
-    Window tb_norm = XCreateSimpleWindow(dpy, root, 60, 60, 300, 200, 0, 0, 0);
-    XSetWMProtocols(dpy, tb_norm, &a_wm_delete, 1);
-    XMapWindow(dpy, tb_norm);
-
-    Window tb_csd = XCreateSimpleWindow(dpy, root, 420, 60, 300, 200, 0, 0, 0);
-    unsigned long gtk_ext[4] = {12, 12, 12, 12};
-    XChangeProperty(dpy, tb_csd, a_gtk_fe, XA_CARDINAL, 32, PropModeReplace, (unsigned char *)gtk_ext, 4);
-    XMapWindow(dpy, tb_csd);
-    XSync(dpy, False);
-
-    WAIT_UNTIL(client_list_contains(dpy, root, a_client_list, tb_norm, &cl_count) &&
-               client_list_contains(dpy, root, a_client_list, tb_csd, &cl_count));
-    unsigned long fe_top = 99;
-    WAIT_UNTIL(get_frame_extents_top(dpy, tb_norm, a_frame_extents, &fe_top) && fe_top == 0);
-    WAIT_UNTIL(get_frame_extents_top(dpy, tb_csd, a_frame_extents, &fe_top) && fe_top == 0);
-
-    // Live toggle ON via _MUZU_TITLEBAR_CONFIG
-    const char *cfg_on =
-        "enabled=1\n"
-        "height=28\n"
-        "bg_focus=#1e1e2e\n"
-        "button_side=left\n"
-        "button_style=circle\n"
-        "button_spacing=24\n"
-        "buttons=close,minimize,maximize\n";
-    XChangeProperty(dpy, root, a_tb_cfg, a_utf8, 8, PropModeReplace,
-                    (const unsigned char *)cfg_on, (int)strlen(cfg_on));
-    XSync(dpy, False);
-
-    WAIT_UNTIL(get_utf8_prop(dpy, root, a_tb_state, a_utf8, tb_state_buf, sizeof(tb_state_buf)) &&
-               strstr(tb_state_buf, "enabled=1") != NULL &&
-               strstr(tb_state_buf, "height=28") != NULL &&
-               strstr(tb_state_buf, "framed_clients=1") != NULL);
-    assert(client_list_contains(dpy, root, a_client_list, tb_norm, &cl_count) == 1);
-    Window tb_frame = get_window_parent(dpy, tb_norm);
-    assert(tb_frame != None && tb_frame != root);
-    WAIT_UNTIL(get_frame_extents_top(dpy, tb_norm, a_frame_extents, &fe_top) && fe_top == 28);
-    assert(get_window_parent(dpy, tb_csd) == root);
-    assert(get_frame_extents_top(dpy, tb_csd, a_frame_extents, &fe_top) && fe_top == 0);
-
-    // Live config update (height 28 -> 34)
-    const char *cfg_34 =
-        "enabled=1\n"
-        "height=34\n"
-        "bg_focus=#11111b\n"
-        "button_side=left\n"
-        "button_style=circle\n"
-        "button_spacing=24\n"
-        "buttons=close,minimize,maximize\n";
-    XChangeProperty(dpy, root, a_tb_cfg, a_utf8, 8, PropModeReplace,
-                    (const unsigned char *)cfg_34, (int)strlen(cfg_34));
-    XSync(dpy, False);
-    WAIT_UNTIL(get_utf8_prop(dpy, root, a_tb_state, a_utf8, tb_state_buf, sizeof(tb_state_buf)) &&
-               strstr(tb_state_buf, "height=34") != NULL);
-    WAIT_UNTIL(get_frame_extents_top(dpy, tb_norm, a_frame_extents, &fe_top) && fe_top == 34);
-
-    // Fullscreen hides titlebar and restores on exit; clicks on hidden frame must NOT trigger close
-    send_root_client_msg(dpy, root, tb_norm, a_wm_state, 1 /* ADD */, (long)a_wm_state_fs, 0);
-    WAIT_UNTIL(get_frame_extents_top(dpy, tb_norm, a_frame_extents, &fe_top) && fe_top == 0);
-    WAIT_UNTIL(XGetWindowAttributes(dpy, tb_norm, &wa) && wa.width == 1280 && wa.height == 720);
-
-    XEvent fs_click;
-    memset(&fs_click, 0, sizeof(fs_click));
-    fs_click.type = ButtonPress;
-    fs_click.xbutton.display = dpy;
-    fs_click.xbutton.window = tb_frame;
-    fs_click.xbutton.root = root;
-    fs_click.xbutton.button = Button1;
-    fs_click.xbutton.x = 20;
-    fs_click.xbutton.y = 17;
-    fs_click.xbutton.same_screen = True;
-    XSendEvent(dpy, tb_frame, False, ButtonPressMask, &fs_click);
-    XSync(dpy, False);
-    usleep(120000);
-    XSync(dpy, False);
-    int got_fs_delete = 0;
-    while (XPending(dpy) > 0) {
-        XEvent dev;
-        XNextEvent(dpy, &dev);
-        if (dev.type == ClientMessage &&
-            dev.xclient.window == tb_norm &&
-            dev.xclient.message_type == a_wm_protocols &&
-            (Atom)dev.xclient.data.l[0] == a_wm_delete) {
-            got_fs_delete = 1;
-        }
-    }
-    assert(got_fs_delete == 0);
-
-    send_root_client_msg(dpy, root, tb_norm, a_wm_state, 0 /* REMOVE */, (long)a_wm_state_fs, 0);
-    WAIT_UNTIL(get_frame_extents_top(dpy, tb_norm, a_frame_extents, &fe_top) && fe_top == 34);
-
-    // Declarative button clicks on frame: slot 2 (maximize) at x=68, y=17; slot 0 (close) at x=20, y=17
-    XEvent bclick;
-    memset(&bclick, 0, sizeof(bclick));
-    bclick.type = ButtonPress;
-    bclick.xbutton.display = dpy;
-    bclick.xbutton.window = tb_frame;
-    bclick.xbutton.root = root;
-    bclick.xbutton.button = Button1;
-    bclick.xbutton.x = 68;
-    bclick.xbutton.y = 17;
-    bclick.xbutton.same_screen = True;
-    XSendEvent(dpy, tb_frame, False, ButtonPressMask, &bclick);
-    XSync(dpy, False);
-    WAIT_UNTIL(atom_prop_contains(dpy, tb_norm, a_wm_state, a_max_h) == 1);
-
-    XSendEvent(dpy, tb_frame, False, ButtonPressMask, &bclick);
-    XSync(dpy, False);
-    WAIT_UNTIL(atom_prop_contains(dpy, tb_norm, a_wm_state, a_max_h) == 0);
-
-    bclick.xbutton.x = 20;
-    XSendEvent(dpy, tb_frame, False, ButtonPressMask, &bclick);
-    XSync(dpy, False);
-    int got_wm_delete = 0;
-    for (int t = 0; t < 100 && !got_wm_delete; t++) {
-        while (XPending(dpy) > 0) {
-            XEvent dev;
-            XNextEvent(dpy, &dev);
-            if (dev.type == ClientMessage &&
-                dev.xclient.window == tb_norm &&
-                dev.xclient.message_type == a_wm_protocols &&
-                (Atom)dev.xclient.data.l[0] == a_wm_delete) {
-                got_wm_delete = 1;
-            }
-        }
-        if (!got_wm_delete) { usleep(20000); XSync(dpy, False); }
-    }
-    assert(got_wm_delete == 1);
-
-    // Delete _MUZU_TITLEBAR_CONFIG -> live detach back to root, client survives in _NET_CLIENT_LIST
-    XDeleteProperty(dpy, root, a_tb_cfg);
-    XSync(dpy, False);
-    WAIT_UNTIL(get_utf8_prop(dpy, root, a_tb_state, a_utf8, tb_state_buf, sizeof(tb_state_buf)) &&
-               strstr(tb_state_buf, "enabled=0") != NULL &&
-               strstr(tb_state_buf, "framed_clients=0") != NULL);
-    assert(client_list_contains(dpy, root, a_client_list, tb_norm, &cl_count) == 1);
-    assert(get_window_parent(dpy, tb_norm) == root);
-    WAIT_UNTIL(get_frame_extents_top(dpy, tb_norm, a_frame_extents, &fe_top) && fe_top == 0);
-
-    // 10b. Review regression tests:
-    // (a) Minimized window framed while minimized must be IsViewable when restored, and stay unmapped on detach while minimized
-    Window tb_min = XCreateSimpleWindow(dpy, root, 100, 100, 260, 160, 0, 0, 0);
-    XMapWindow(dpy, tb_min);
-    XSync(dpy, False);
-    WAIT_UNTIL(client_list_contains(dpy, root, a_client_list, tb_min, &cl_count) == 1);
-    send_root_client_msg(dpy, root, tb_min, a_wm_change_state, IconicState, 0, 0);
-    WAIT_UNTIL(atom_prop_contains(dpy, tb_min, a_wm_state, a_wm_state_hidden) == 1);
-    XChangeProperty(dpy, root, a_tb_cfg, a_utf8, 8, PropModeReplace,
-                    (const unsigned char *)cfg_on, (int)strlen(cfg_on));
-    XSync(dpy, False);
-    WAIT_UNTIL(get_window_parent(dpy, tb_min) != root);
-    send_root_client_msg(dpy, root, tb_min, a_active, 1, CurrentTime, 0);
-    WAIT_UNTIL(XGetWindowAttributes(dpy, tb_min, &wa) && wa.map_state == IsViewable);
-    // Minimize while framed, then detach titlebar -> must stay IsUnmapped on root
-    send_root_client_msg(dpy, root, tb_min, a_wm_change_state, IconicState, 0, 0);
-    WAIT_UNTIL(atom_prop_contains(dpy, tb_min, a_wm_state, a_wm_state_hidden) == 1);
-    XDeleteProperty(dpy, root, a_tb_cfg);
-    XSync(dpy, False);
-    WAIT_UNTIL(get_window_parent(dpy, tb_min) == root);
-    assert(XGetWindowAttributes(dpy, tb_min, &wa) && wa.map_state == IsUnmapped);
-    XDestroyWindow(dpy, tb_min);
-    XSync(dpy, False);
-
-    // (b) Re-enable titlebars: splash window skipped, post-map CSD detaches, withdrawn framed client survives XUnmapWindow
-    XChangeProperty(dpy, root, a_tb_cfg, a_utf8, 8, PropModeReplace,
-                    (const unsigned char *)cfg_on, (int)strlen(cfg_on));
-    XSync(dpy, False);
-    WAIT_UNTIL(get_utf8_prop(dpy, root, a_tb_state, a_utf8, tb_state_buf, sizeof(tb_state_buf)) &&
-               strstr(tb_state_buf, "enabled=1") != NULL);
-
-    // Splash window must not be framed
-    Atom a_type_splash = XInternAtom(dpy, "_NET_WM_WINDOW_TYPE_SPLASH", False);
-    Window tb_splash = XCreateSimpleWindow(dpy, root, 200, 200, 240, 120, 0, 0, 0);
-    XChangeProperty(dpy, tb_splash, a_win_type, XA_ATOM, 32, PropModeReplace,
-                    (unsigned char *)&a_type_splash, 1);
-    XMapWindow(dpy, tb_splash);
-    XSync(dpy, False);
-    WAIT_UNTIL(client_list_contains(dpy, root, a_client_list, tb_splash, &cl_count) == 1);
-    assert(get_window_parent(dpy, tb_splash) == root);
-    assert(get_frame_extents_top(dpy, tb_splash, a_frame_extents, &fe_top) && fe_top == 0);
-    XDestroyWindow(dpy, tb_splash);
-
-    // Post-map _GTK_FRAME_EXTENTS must dynamically detach frame
-    Window tb_late_csd = XCreateSimpleWindow(dpy, root, 120, 120, 260, 160, 0, 0, 0);
-    XMapWindow(dpy, tb_late_csd);
-    XSync(dpy, False);
-    WAIT_UNTIL(get_window_parent(dpy, tb_late_csd) != root);
-    XChangeProperty(dpy, tb_late_csd, a_gtk_fe, XA_CARDINAL, 32, PropModeReplace,
-                    (unsigned char *)gtk_ext, 4);
-    XSync(dpy, False);
-    WAIT_UNTIL(get_window_parent(dpy, tb_late_csd) == root);
-    WAIT_UNTIL(get_frame_extents_top(dpy, tb_late_csd, a_frame_extents, &fe_top) && fe_top == 0);
-    XDestroyWindow(dpy, tb_late_csd);
-
-    // Withdrawn framed client (XUnmapWindow) must survive reparented to root instead of being destroyed with frame
-    Window tb_wd = XCreateSimpleWindow(dpy, root, 140, 140, 240, 150, 0, 0, 0);
-    XMapWindow(dpy, tb_wd);
-    XSync(dpy, False);
-    WAIT_UNTIL(get_window_parent(dpy, tb_wd) != root);
-    XUnmapWindow(dpy, tb_wd);
-    XSync(dpy, False);
-    WAIT_UNTIL(client_list_contains(dpy, root, a_client_list, tb_wd, &cl_count) == 0);
-    assert(XGetWindowAttributes(dpy, tb_wd, &wa) != 0);
-    assert(get_window_parent(dpy, tb_wd) == root);
-    XDestroyWindow(dpy, tb_wd);
-
-    // Detach before cleanup
-    XDeleteProperty(dpy, root, a_tb_cfg);
-    XSync(dpy, False);
-    WAIT_UNTIL(get_utf8_prop(dpy, root, a_tb_state, a_utf8, tb_state_buf, sizeof(tb_state_buf)) &&
-               strstr(tb_state_buf, "enabled=0") != NULL);
-
-    XDestroyWindow(dpy, tb_csd);
-    XDestroyWindow(dpy, tb_norm);
     XCloseDisplay(dpy);
-    printf("PASS: _MUZU_TITLEBAR_CONFIG live reparent/detach, CSD skip, height update, fullscreen, and button clicks verified\n");
     return 0;
 }
 EOF
@@ -746,7 +569,9 @@ gcc -Wall -Wextra -pedantic -std=c11 -O1 "$TMP_DIR/x11_driver.c" -o "$TMP_DIR/x1
 
 export HOME="$TMP_DIR/home"
 mkdir -p "$HOME/.config/muzuwm"
-printf 'touch "%s/child_ran"\n' "$TMP_DIR" > "$HOME/.config/muzuwm/auto_allowlist"
+cat > "$HOME/.config/muzuwm/rules.conf" << 'RULES_EOF'
+class:RuleStartupApp = mode=float, size=512x384
+RULES_EOF
 
 Xvfb -displayfd 3 -screen 0 1280x720x24 3>"$TMP_DIR/disp.txt" >/dev/null 2>&1 &
 XVFB_PID=$!
@@ -759,7 +584,7 @@ DISP_NUM=$(tr -d '[:space:]' < "$TMP_DIR/disp.txt")
 DISP=":${DISP_NUM}"
 
 export DISPLAY="$DISP"
-printf 'leak:_XEnq\nleak:libcairo.so\nleak:libfontconfig.so\n' > "$TMP_DIR/lsan.supp"
+printf 'leak:_XEnq\nleak:libcairo.so\nleak:libfontconfig.so\nleak:libGLX_mesa.so\n' > "$TMP_DIR/lsan.supp"
 export LSAN_OPTIONS="suppressions=$TMP_DIR/lsan.supp"
 
 # 1. Start primary WM
@@ -768,22 +593,14 @@ WM1_PID=$!
 sleep 0.5
 kill -0 "$WM1_PID" 2>/dev/null || { echo "FAIL: WM1 exited prematurely"; cat "$TMP_DIR/wm1.err"; exit 1; }
 
-# 2. Verify auto_allowlist actually spawned child and zero zombie child processes remain
-for _ in $(seq 1 40); do
-    if [ -f "$TMP_DIR/child_ran" ]; then break; fi
-    sleep 0.05
-done
-if [ ! -f "$TMP_DIR/child_ran" ]; then
-    echo "FAIL: auto_allowlist child never ran (config_run_autostart missing?)"
-    exit 1
-fi
+# 2. Verify zero zombie child processes under WM1
 sleep 0.1
 ZOMBIES=$(ps -eo ppid=,stat= | awk -v p="$WM1_PID" '$1 == p && $2 ~ /Z/ { count++ } END { print count+0 }')
 if [ "$ZOMBIES" -ne 0 ]; then
     echo "FAIL: Found $ZOMBIES zombie child process(es) under WM1"
     exit 1
 fi
-echo "PASS: auto_allowlist executed and zero zombie child processes"
+echo "PASS: WM1 running with zero zombie child processes"
 
 # 3. Duplicate WM conflict must fail fast
 set +e
@@ -1171,85 +988,734 @@ EOF
 gcc -Wall -Wextra -pedantic -std=c11 -O1 "$TMP_DIR/ewmh_flde_check.c" -o "$TMP_DIR/ewmh_flde_check" -lX11
 "$TMP_DIR/ewmh_flde_check"
 
-# 4b. Verify SIGTERM reparents a live framed client cleanly back to root (Review Focus #5)
-cat > "$TMP_DIR/framed_survivor.c" << 'EOF'
+# 4b. Verify rules.conf loading, live reload, and manage-time application
+cat > "$TMP_DIR/rules_check.c" << 'EOF'
 #define _DEFAULT_SOURCE
 #include <assert.h>
-#include <signal.h>
 #include <stdio.h>
+#include <stdlib.h>
 #include <string.h>
 #include <unistd.h>
 #include <X11/Xlib.h>
 #include <X11/Xatom.h>
+#include <X11/Xutil.h>
 
-static volatile sig_atomic_t stop = 0;
-static void on_sig(int s) { (void)s; stop = 1; }
-
-static Window get_parent(Display *dpy, Window w) {
-    Window rr = None, p = None, *ch = NULL;
-    unsigned int n = 0;
-    if (XQueryTree(dpy, w, &rr, &p, &ch, &n)) {
-        if (ch) XFree(ch);
-        return p;
+static int prop_has_atom(Display *dpy, Window w, Atom prop, Atom target) {
+    Atom type;
+    int fmt;
+    unsigned long n, after;
+    unsigned char *data = NULL;
+    int found = 0;
+    if (XGetWindowProperty(dpy, w, prop, 0, 64, False, XA_ATOM, &type, &fmt, &n, &after, &data) == Success && data) {
+        if (type == XA_ATOM && fmt == 32) {
+            Atom *atoms = (Atom *)data;
+            for (unsigned long i = 0; i < n; i++) {
+                if (atoms[i] == target) { found = 1; break; }
+            }
+        }
+        XFree(data);
     }
-    return None;
+    return found;
 }
 
-int main(int argc, char **argv) {
-    if (argc < 2) return 2;
-    signal(SIGTERM, on_sig);
-    signal(SIGINT, on_sig);
+static int get_card(Display *dpy, Window w, Atom prop, unsigned long *out) {
+    Atom type;
+    int fmt;
+    unsigned long n, after;
+    unsigned char *data = NULL;
+    if (XGetWindowProperty(dpy, w, prop, 0, 1, False, XA_CARDINAL, &type, &fmt, &n, &after, &data) == Success && data) {
+        int ok = (type == XA_CARDINAL && fmt == 32 && n >= 1);
+        if (ok) *out = ((unsigned long *)data)[0];
+        XFree(data);
+        return ok;
+    }
+    return 0;
+}
+
+static int get_window_prop(Display *dpy, Window w, Atom prop, Window *out) {
+    Atom type;
+    int fmt;
+    unsigned long n, after;
+    unsigned char *data = NULL;
+    if (XGetWindowProperty(dpy, w, prop, 0, 1, False, XA_WINDOW, &type, &fmt, &n, &after, &data) == Success && data) {
+        int ok = (type == XA_WINDOW && fmt == 32 && n >= 1);
+        if (ok) *out = ((Window *)data)[0];
+        XFree(data);
+        return ok;
+    }
+    return 0;
+}
+
+static void send_cm(Display *dpy, Window root, Window w, Atom type, long l0, long l1, long l2) {
+    XEvent ev;
+    memset(&ev, 0, sizeof(ev));
+    ev.xclient.type = ClientMessage;
+    ev.xclient.window = w;
+    ev.xclient.message_type = type;
+    ev.xclient.format = 32;
+    ev.xclient.data.l[0] = l0;
+    ev.xclient.data.l[1] = l1;
+    ev.xclient.data.l[2] = l2;
+    XSendEvent(dpy, root, False, SubstructureRedirectMask | SubstructureNotifyMask, &ev);
+    XSync(dpy, False);
+}
+
+static void set_class(Display *dpy, Window w, const char *res_name, const char *res_class) {
+    XClassHint *ch = XAllocClassHint();
+    assert(ch != NULL);
+    ch->res_name = (char *)res_name;
+    ch->res_class = (char *)res_class;
+    XSetClassHint(dpy, w, ch);
+    XFree(ch);
+}
+
+#define WAIT_UNTIL(cond) do { \
+    int _tries = 0; \
+    while (!(cond) && _tries < 100) { usleep(20000); XSync(dpy, False); _tries++; } \
+    assert(cond); \
+} while (0)
+
+int main(void) {
+    const char *home_dir = getenv("HOME");
+    assert(home_dir != NULL);
+
     Display *dpy = XOpenDisplay(NULL);
     assert(dpy != NULL);
     Window root = DefaultRootWindow(dpy);
-    Atom a_cfg = XInternAtom(dpy, "_MUZU_TITLEBAR_CONFIG", False);
-    Atom a_utf8 = XInternAtom(dpy, "UTF8_STRING", False);
-    const char *cfg = "enabled=1\nheight=28\nbuttons=close\n";
-    XChangeProperty(dpy, root, a_cfg, a_utf8, 8, PropModeReplace, (const unsigned char *)cfg, (int)strlen(cfg));
-    Window w = XCreateSimpleWindow(dpy, root, 50, 50, 260, 180, 0, 0, 0);
-    XMapWindow(dpy, w);
+
+    Atom a_reload = XInternAtom(dpy, "_MUZU_RELOAD_SETTINGS", False);
+    Atom a_state = XInternAtom(dpy, "_NET_WM_STATE", False);
+    Atom a_above = XInternAtom(dpy, "_NET_WM_STATE_ABOVE", False);
+    Atom a_below = XInternAtom(dpy, "_NET_WM_STATE_BELOW", False);
+    Atom a_sticky = XInternAtom(dpy, "_NET_WM_STATE_STICKY", False);
+    Atom a_fs = XInternAtom(dpy, "_NET_WM_STATE_FULLSCREEN", False);
+    Atom a_desktop = XInternAtom(dpy, "_NET_WM_DESKTOP", False);
+    Atom a_active = XInternAtom(dpy, "_NET_ACTIVE_WINDOW", False);
+
+    XWindowAttributes wa;
+    unsigned long desk = 0;
+    Window active = None;
+
+    /* 0. RuleStartupApp loaded at WM startup from rules.conf */
+    Window w_startup = XCreateSimpleWindow(dpy, root, 40, 40, 200, 150, 0, 0, 0);
+    set_class(dpy, w_startup, "rulestartupapp", "RuleStartupApp");
+    XMapWindow(dpy, w_startup);
+    XSync(dpy, False);
+    WAIT_UNTIL(XGetWindowAttributes(dpy, w_startup, &wa) && wa.width == 512 && wa.height == 384);
+    XDestroyWindow(dpy, w_startup);
     XSync(dpy, False);
 
-    for (int i = 0; i < 100; i++) {
-        Window p = get_parent(dpy, w);
-        if (p != None && p != root) break;
-        usleep(20000);
-        XSync(dpy, False);
-    }
-    assert(get_parent(dpy, w) != root);
-    FILE *f = fopen(argv[1], "w");
-    assert(f != NULL);
-    fprintf(f, "%lu\n", (unsigned long)w);
-    fclose(f);
+    char rules_path[512];
+    snprintf(rules_path, sizeof(rules_path), "%s/.config/muzuwm/rules.conf", home_dir);
+    FILE *rf = fopen(rules_path, "w");
+    assert(rf != NULL);
+    fprintf(rf,
+            "class:RuleTestApp = workspace=2, mode=float, center=1, size=640x480, sticky=1, layer=above\n"
+            "class:RuleNoFocusBorder = mode=float, border=0, focus=0, size=320x240\n"
+            "class:RuleWsClamp = workspace=10, mode=float, size=300x200\n"
+            "class:RuleFsApp = fullscreen=1, layer=below\n"
+            "class:RuleNoFsApp = fullscreen=0, size=400x300\n"
+            "class:RuleTiledApp = mode=tile\n"
+            "class:RuleTiledBorderless = mode=tile, border=0\n");
+    fclose(rf);
 
-    while (!stop) {
-        usleep(20000);
-    }
-    // Verify window survived WM shutdown and was reparented back to root
-    XWindowAttributes wa;
-    assert(XGetWindowAttributes(dpy, w, &wa) != 0);
-    assert(get_parent(dpy, w) == root);
-    XDestroyWindow(dpy, w);
+    /* Trigger live settings reload to load the newly written rules.conf */
+    usleep(150000);
+    unsigned long rel_val = 2;
+    XChangeProperty(dpy, root, a_reload, XA_CARDINAL, 32, PropModeReplace, (unsigned char *)&rel_val, 1);
+    XSync(dpy, False);
+    usleep(150000);
+
+    XWarpPointer(dpy, None, root, 0, 0, 0, 0, 10, 10);
+    XSync(dpy, False);
+
+    /* 1. RuleTestApp: size=640x480, centered, sticky (0xFFFFFFFF), layer=above (not below) */
+    Window w_rule = XCreateSimpleWindow(dpy, root, 20, 20, 200, 150, 0, 0, 0);
+    set_class(dpy, w_rule, "ruletestapp", "RuleTestApp");
+    XMapWindow(dpy, w_rule);
+    XSync(dpy, False);
+
+    WAIT_UNTIL(XGetWindowAttributes(dpy, w_rule, &wa) && wa.width == 640 && wa.height == 480);
+    /* b4u.conf currently has enabled_border=1, width=8 from x11_driver: (1280 - 16 - 640)/2 = 312, (720 - 16 - 480)/2 = 112 */
+    assert(wa.x == 312 && wa.y == 112);
+    WAIT_UNTIL(get_card(dpy, w_rule, a_desktop, &desk) && (desk & 0xFFFFFFFFUL) == 0xFFFFFFFFUL);
+    WAIT_UNTIL(prop_has_atom(dpy, w_rule, a_state, a_above));
+    assert(!prop_has_atom(dpy, w_rule, a_state, a_below));
+    assert(prop_has_atom(dpy, w_rule, a_state, a_sticky));
+    WAIT_UNTIL(get_window_prop(dpy, root, a_active, &active) && active == w_rule);
+
+    /* 2. RuleNoFocusBorder: border=0 stays 0 even after focusing, focus=0 does not steal focus on map */
+    Window w_nfb = XCreateSimpleWindow(dpy, root, 800, 400, 180, 120, 0, 0, 0);
+    set_class(dpy, w_nfb, "rulenofocusborder", "RuleNoFocusBorder");
+    XMapWindow(dpy, w_nfb);
+    XSync(dpy, False);
+    WAIT_UNTIL(XGetWindowAttributes(dpy, w_nfb, &wa) && wa.width == 320 && wa.height == 240 && wa.border_width == 0);
+    usleep(80000);
+    XSync(dpy, False);
+    assert(get_window_prop(dpy, root, a_active, &active) && active == w_rule);
+    send_cm(dpy, root, w_nfb, a_active, 2, 0, 0);
+    WAIT_UNTIL(get_window_prop(dpy, root, a_active, &active) && active == w_nfb);
+    assert(XGetWindowAttributes(dpy, w_nfb, &wa) && wa.border_width == 0);
+
+    /* 3. RuleWsClamp: workspace=10 clamped to 3 (num_workspaces-1), starts unmapped on ws 0 */
+    Window w_ws = XCreateSimpleWindow(dpy, root, 100, 100, 180, 120, 0, 0, 0);
+    set_class(dpy, w_ws, "rulewsclamp", "RuleWsClamp");
+    XMapWindow(dpy, w_ws);
+    XSync(dpy, False);
+    WAIT_UNTIL(get_card(dpy, w_ws, a_desktop, &desk) && desk == 3);
+    assert(XGetWindowAttributes(dpy, w_ws, &wa) && wa.map_state != IsViewable);
+    assert(wa.width == 300 && wa.height == 200);
+
+    /* 4. RuleFsApp: fullscreen=1 and layer=below (mutually exclusive with above) */
+    Window w_fs = XCreateSimpleWindow(dpy, root, 50, 50, 220, 160, 0, 0, 0);
+    set_class(dpy, w_fs, "rulefsapp", "RuleFsApp");
+    XMapWindow(dpy, w_fs);
+    XSync(dpy, False);
+    WAIT_UNTIL(XGetWindowAttributes(dpy, w_fs, &wa) && wa.width == 1280 && wa.height == 720 && wa.border_width == 0);
+    assert(prop_has_atom(dpy, w_fs, a_state, a_fs));
+    assert(prop_has_atom(dpy, w_fs, a_state, a_below));
+    assert(!prop_has_atom(dpy, w_fs, a_state, a_above));
+
+    /* 5. RuleNoFsApp: fullscreen=0 overrides initial _NET_WM_STATE_FULLSCREEN */
+    Window w_nofs = XCreateSimpleWindow(dpy, root, 60, 60, 220, 160, 0, 0, 0);
+    set_class(dpy, w_nofs, "rulenofsapp", "RuleNoFsApp");
+    XChangeProperty(dpy, w_nofs, a_state, XA_ATOM, 32, PropModeReplace, (unsigned char *)&a_fs, 1);
+    XMapWindow(dpy, w_nofs);
+    XSync(dpy, False);
+    WAIT_UNTIL(XGetWindowAttributes(dpy, w_nofs, &wa) && wa.width == 400 && wa.height == 300);
+    assert(!prop_has_atom(dpy, w_nofs, a_state, a_fs));
+
+    /* 6. RuleTiledApp: mode=tile triggers layout calculation (single tiled client fills workarea minus 2*bw) */
+    Window w_tile = XCreateSimpleWindow(dpy, root, 60, 60, 220, 160, 0, 0, 0);
+    set_class(dpy, w_tile, "ruletiledapp", "RuleTiledApp");
+    XMapWindow(dpy, w_tile);
+    XSync(dpy, False);
+    WAIT_UNTIL(XGetWindowAttributes(dpy, w_tile, &wa) && wa.width == 1264 && wa.height == 704);
+    XDestroyWindow(dpy, w_tile);
+    XSync(dpy, False);
+
+    /* 7. RuleTiledBorderless: mode=tile, border=0 fills full workarea (tiled, maximized, and after live reload) */
+    Window w_tile_bl = XCreateSimpleWindow(dpy, root, 60, 60, 220, 160, 0, 0, 0);
+    set_class(dpy, w_tile_bl, "ruletiledborderless", "RuleTiledBorderless");
+    XMapWindow(dpy, w_tile_bl);
+    XSync(dpy, False);
+    WAIT_UNTIL(XGetWindowAttributes(dpy, w_tile_bl, &wa) && wa.width == 1280 && wa.height == 720 && wa.border_width == 0);
+    Atom a_max_h = XInternAtom(dpy, "_NET_WM_STATE_MAXIMIZED_HORZ", False);
+    Atom a_max_v = XInternAtom(dpy, "_NET_WM_STATE_MAXIMIZED_VERT", False);
+    send_cm(dpy, root, w_tile_bl, a_state, 1, (long)a_max_h, (long)a_max_v);
+    WAIT_UNTIL(XGetWindowAttributes(dpy, w_tile_bl, &wa) && wa.width == 1280 && wa.height == 720 && wa.border_width == 0);
+    unsigned long rel_val2 = 3;
+    XChangeProperty(dpy, root, a_reload, XA_CARDINAL, 32, PropModeReplace, (unsigned char *)&rel_val2, 1);
+    XSync(dpy, False);
+    usleep(120000);
+    XSync(dpy, False);
+    assert(XGetWindowAttributes(dpy, w_tile_bl, &wa) && wa.width == 1280 && wa.height == 720 && wa.border_width == 0);
+
+    XDestroyWindow(dpy, w_tile_bl);
+    XDestroyWindow(dpy, w_nofs);
+    XDestroyWindow(dpy, w_fs);
+    XDestroyWindow(dpy, w_ws);
+    XDestroyWindow(dpy, w_nfb);
+    XDestroyWindow(dpy, w_rule);
+    XSync(dpy, False);
     XCloseDisplay(dpy);
+    printf("PASS: rules.conf startup load, live reload, and manage-time rule application verified\n");
     return 0;
 }
 EOF
-gcc -Wall -Wextra -pedantic -std=c11 -O1 "$TMP_DIR/framed_survivor.c" -o "$TMP_DIR/framed_survivor" -lX11
-"$TMP_DIR/framed_survivor" "$TMP_DIR/survivor_ready" &
-SURV_PID=$!
-for _ in $(seq 1 80); do
-    if [ -s "$TMP_DIR/survivor_ready" ]; then break; fi
-    sleep 0.05
-done
-[ -s "$TMP_DIR/survivor_ready" ] || { echo "FAIL: framed_survivor did not become framed"; kill -9 "$SURV_PID" 2>/dev/null || true; exit 1; }
+gcc -Wall -Wextra -pedantic -std=c11 -O1 "$TMP_DIR/rules_check.c" -o "$TMP_DIR/rules_check" -lX11
+"$TMP_DIR/rules_check"
 
-# 5. Idle SIGTERM must terminate WM1 cleanly within 1.5s and reparent surviving framed clients back to root
+# 4c. Verify new_window_behavior = tile live reload, BSP tiling, Super+Left/Right,
+#     exit keeps geometry, and float-like-tile placement with new_window_behavior = float
+cat > "$TMP_DIR/tiling_mode_check.c" << 'EOF'
+#define _DEFAULT_SOURCE
+#include <assert.h>
+#include <stdio.h>
+#include <stdlib.h>
+#include <string.h>
+#include <unistd.h>
+#include <X11/Xlib.h>
+#include <X11/Xatom.h>
+#include <X11/keysym.h>
+
+static int get_window_prop(Display *dpy, Window w, Atom prop, Window *out) {
+    Atom type;
+    int fmt;
+    unsigned long n, after;
+    unsigned char *data = NULL;
+    if (XGetWindowProperty(dpy, w, prop, 0, 1, False, XA_WINDOW, &type, &fmt, &n, &after, &data) == Success && data) {
+        int ok = (type == XA_WINDOW && fmt == 32 && n >= 1);
+        if (ok) *out = ((Window *)data)[0];
+        XFree(data);
+        return ok;
+    }
+    return 0;
+}
+
+static void send_cm(Display *dpy, Window root, Window w, Atom type, long l0, long l1, long l2) {
+    XEvent ev;
+    memset(&ev, 0, sizeof(ev));
+    ev.xclient.type = ClientMessage;
+    ev.xclient.window = w;
+    ev.xclient.message_type = type;
+    ev.xclient.format = 32;
+    ev.xclient.data.l[0] = l0;
+    ev.xclient.data.l[1] = l1;
+    ev.xclient.data.l[2] = l2;
+    XSendEvent(dpy, root, False, SubstructureRedirectMask | SubstructureNotifyMask, &ev);
+    XSync(dpy, False);
+}
+
+static int has_snap_preview_visible(Display *dpy, Window root) {
+    Window rr = None, pr = None, *children = NULL;
+    unsigned int n = 0;
+    int found = 0;
+    Atom a_opacity = XInternAtom(dpy, "_NET_WM_WINDOW_OPACITY", False);
+    if (!XQueryTree(dpy, root, &rr, &pr, &children, &n) || !children) return 0;
+    for (unsigned int i = 0; i < n; i++) {
+        XWindowAttributes wa;
+        if (!XGetWindowAttributes(dpy, children[i], &wa) ||
+            wa.map_state != IsViewable || !wa.override_redirect) continue;
+        Atom rt; int rf; unsigned long rn, ra; unsigned char *rdata = NULL;
+        if (XGetWindowProperty(dpy, children[i], a_opacity, 0, 1, False, XA_CARDINAL,
+                               &rt, &rf, &rn, &ra, &rdata) == Success && rdata) {
+            if (rt == XA_CARDINAL && rf == 32 && rn >= 1) found = 1;
+            XFree(rdata);
+        }
+        if (found) break;
+    }
+    XFree(children);
+    return found;
+}
+
+static void send_key_on_root(Display *dpy, Window root, unsigned int state, KeySym sym, unsigned long time_ms) {
+    XEvent ev;
+    memset(&ev, 0, sizeof(ev));
+    ev.type = KeyPress;
+    ev.xkey.display = dpy;
+    ev.xkey.window = root;
+    ev.xkey.root = root;
+    ev.xkey.subwindow = None;
+    ev.xkey.time = time_ms;
+    ev.xkey.state = state;
+    ev.xkey.keycode = XKeysymToKeycode(dpy, sym);
+    ev.xkey.same_screen = True;
+    XSendEvent(dpy, root, False, KeyPressMask, &ev);
+    XSync(dpy, False);
+}
+
+static void reload_behavior(Display *dpy, Window root, Atom a_reload,
+                            const char *cfg_path, const char *behavior, unsigned long seq) {
+    FILE *sf = fopen(cfg_path, "w");
+    assert(sf != NULL);
+    fprintf(sf,
+            "new_window_behavior = %s\n"
+            "focus_follows_mouse = 0\n"
+            "enable_desktop_menu = 0\n"
+            "theme_mode = light\n"
+            "theme_backend = auto\n",
+            behavior);
+    fclose(sf);
+
+    usleep(120000);
+    XChangeProperty(dpy, root, a_reload, XA_CARDINAL, 32, PropModeReplace, (unsigned char *)&seq, 1);
+    XSync(dpy, False);
+    usleep(120000);
+}
+
+#define WAIT_UNTIL(cond) do { \
+    int _tries = 0; \
+    while (!(cond) && _tries < 100) { usleep(20000); XSync(dpy, False); _tries++; } \
+    assert(cond); \
+} while (0)
+
+int main(void) {
+    const char *home_dir = getenv("HOME");
+    assert(home_dir != NULL);
+
+    Display *dpy = XOpenDisplay(NULL);
+    assert(dpy != NULL);
+    Window root = DefaultRootWindow(dpy);
+
+    Atom a_reload = XInternAtom(dpy, "_MUZU_RELOAD_SETTINGS", False);
+    Atom a_active = XInternAtom(dpy, "_NET_ACTIVE_WINDOW", False);
+
+    /* Configure b4u.conf width=2, new_window_behavior=float, focus_follows_mouse=0 */
+    char cfg_path[512];
+    char b4u_path[512];
+    snprintf(cfg_path, sizeof(cfg_path), "%s/.config/muzuwm/settings.conf", home_dir);
+    snprintf(b4u_path, sizeof(b4u_path), "%s/.config/muzuwm/b4u.conf", home_dir);
+    FILE *bf = fopen(b4u_path, "w");
+    assert(bf != NULL);
+    fprintf(bf,
+            "enabled_border = 1\n"
+            "width = 2\n"
+            "focus_color = #4a4a4a\n"
+            "unfocus_color = #b8b8b8\n"
+            "windowdeco = 0\n");
+    fclose(bf);
+
+    reload_behavior(dpy, root, a_reload, cfg_path, "float", 3);
+
+    XWindowAttributes wa1, wa2, wa3;
+
+    /* 1. Float-like-tile placement with new_window_behavior = float */
+    Window f1 = XCreateSimpleWindow(dpy, root, 30, 30, 250, 180, 0, 0, 0);
+    XMapWindow(dpy, f1);
+    XSync(dpy, False);
+    WAIT_UNTIL(XGetWindowAttributes(dpy, f1, &wa1) &&
+               wa1.x == 0 && wa1.y == 0 && wa1.width == 1276 && wa1.height == 716);
+
+    Window f2 = XCreateSimpleWindow(dpy, root, 60, 60, 250, 180, 0, 0, 0);
+    XMapWindow(dpy, f2);
+    XSync(dpy, False);
+    WAIT_UNTIL(XGetWindowAttributes(dpy, f2, &wa2) &&
+               wa2.x == 640 && wa2.y == 0 && wa2.width == 636 && wa2.height == 716);
+    /* f1 must NOT be locked or resized by f2 mapping in float mode */
+    assert(XGetWindowAttributes(dpy, f1, &wa1));
+    assert(wa1.x == 0 && wa1.y == 0 && wa1.width == 1276 && wa1.height == 716);
+
+    /* f2 must remain CLIENT_FLOATING (free to move/resize via ConfigureRequest) */
+    XMoveResizeWindow(dpy, f2, 100, 120, 420, 310);
+    XSync(dpy, False);
+    WAIT_UNTIL(XGetWindowAttributes(dpy, f2, &wa2) &&
+               wa2.x == 100 && wa2.y == 120 && wa2.width == 420 && wa2.height == 310);
+
+    /* 2. Live reload new_window_behavior = tile arranges windows via BSP tree */
+    reload_behavior(dpy, root, a_reload, cfg_path, "tile", 4);
+    WAIT_UNTIL(XGetWindowAttributes(dpy, f1, &wa1) && XGetWindowAttributes(dpy, f2, &wa2) &&
+               wa1.x == 0 && wa1.y == 0 && wa1.width == 636 && wa1.height == 716 &&
+               wa2.x == 640 && wa2.y == 0 && wa2.width == 636 && wa2.height == 716);
+
+    /* 3. Focus f1 and send Super+Down (float) -> f1 floats while f2 expands, then Super+Left re-tiles f1 */
+    Window active = None;
+    send_cm(dpy, root, f1, a_active, 2, 0, 0);
+    WAIT_UNTIL(get_window_prop(dpy, root, a_active, &active) && active == f1);
+
+    send_key_on_root(dpy, root, Mod4Mask, XK_Down, 20100UL);
+    WAIT_UNTIL(XGetWindowAttributes(dpy, f2, &wa2) &&
+               wa2.x == 0 && wa2.y == 0 && wa2.width == 1276 && wa2.height == 716);
+    send_key_on_root(dpy, root, Mod4Mask, XK_Left, 20150UL);
+    WAIT_UNTIL(XGetWindowAttributes(dpy, f1, &wa1) && XGetWindowAttributes(dpy, f2, &wa2) &&
+               wa1.x == 0 && wa1.y == 0 && wa1.width == 636 && wa1.height == 716 &&
+               wa2.x == 640 && wa2.y == 0 && wa2.width == 636 && wa2.height == 716);
+
+    /* 4. Switching back to new_window_behavior = float leaves all windows at their exact current geometry */
+    reload_behavior(dpy, root, a_reload, cfg_path, "float", 5);
+    assert(XGetWindowAttributes(dpy, f1, &wa1));
+    assert(XGetWindowAttributes(dpy, f2, &wa2));
+    assert(wa1.x == 0 && wa1.y == 0 && wa1.width == 636 && wa1.height == 716);
+    assert(wa2.x == 640 && wa2.y == 0 && wa2.width == 636 && wa2.height == 716);
+
+    /* 5. Re-enter tile mode via live reload, add f3 (BSP split), destroy f3 -> f2 expands back */
+    reload_behavior(dpy, root, a_reload, cfg_path, "tile", 6);
+    WAIT_UNTIL(XGetWindowAttributes(dpy, f1, &wa1) && XGetWindowAttributes(dpy, f2, &wa2) &&
+               wa1.x == 0 && wa1.y == 0 && wa1.width == 636 && wa1.height == 716 &&
+               wa2.x == 640 && wa2.y == 0 && wa2.width == 636 && wa2.height == 716);
+
+    Window f3 = XCreateSimpleWindow(dpy, root, 90, 90, 200, 150, 0, 0, 0);
+    XMapWindow(dpy, f3);
+    XSync(dpy, False);
+    WAIT_UNTIL(XGetWindowAttributes(dpy, f2, &wa2) && XGetWindowAttributes(dpy, f3, &wa3) &&
+               wa2.x == 640 && wa2.y == 0 && wa2.width == 636 && wa2.height == 356 &&
+               wa3.x == 640 && wa3.y == 360 && wa3.width == 636 && wa3.height == 356);
+
+    XDestroyWindow(dpy, f3);
+    XSync(dpy, False);
+    WAIT_UNTIL(XGetWindowAttributes(dpy, f2, &wa2) &&
+               wa2.x == 640 && wa2.y == 0 && wa2.width == 636 && wa2.height == 716);
+
+    /* 5a. Super+Right (tile_right) on a 3rd window places it strictly on the right edge */
+    Window f4 = XCreateSimpleWindow(dpy, root, 90, 90, 200, 150, 0, 0, 0);
+    XMapWindow(dpy, f4);
+    XSync(dpy, False);
+    XWindowAttributes wa4;
+    WAIT_UNTIL(XGetWindowAttributes(dpy, f4, &wa4) && wa4.height == 356);
+    send_cm(dpy, root, f4, a_active, 2, 0, 0);
+    WAIT_UNTIL(get_window_prop(dpy, root, a_active, &active) && active == f4);
+    send_key_on_root(dpy, root, Mod4Mask, XK_Right, 20350UL);
+    WAIT_UNTIL(XGetWindowAttributes(dpy, f1, &wa1) && XGetWindowAttributes(dpy, f2, &wa2) &&
+               XGetWindowAttributes(dpy, f4, &wa4) &&
+               wa1.x == 0 && wa1.y == 0 && wa1.width == 636 && wa1.height == 716 &&
+               wa2.x == 640 && wa2.y == 0 && wa2.width == 316 && wa2.height == 716 &&
+               wa4.x == 960 && wa4.y == 0 && wa4.width == 316 && wa4.height == 716);
+    assert(wa4.x >= wa2.x);
+    XDestroyWindow(dpy, f4);
+    XSync(dpy, False);
+    WAIT_UNTIL(XGetWindowAttributes(dpy, f1, &wa1) && XGetWindowAttributes(dpy, f2, &wa2) &&
+               wa1.x == 0 && wa1.width == 636 && wa2.x == 640 && wa2.width == 636);
+
+    /* 5b. Super+Left/Super+Right on maximized or fullscreen window must not disturb tiled siblings */
+    Atom a_state = XInternAtom(dpy, "_NET_WM_STATE", False);
+    Atom a_max_h = XInternAtom(dpy, "_NET_WM_STATE_MAXIMIZED_HORZ", False);
+    Atom a_max_v = XInternAtom(dpy, "_NET_WM_STATE_MAXIMIZED_VERT", False);
+    Atom a_fs = XInternAtom(dpy, "_NET_WM_STATE_FULLSCREEN", False);
+    Window f_ov = XCreateSimpleWindow(dpy, root, 100, 100, 300, 200, 0, 0, 0);
+    XMapWindow(dpy, f_ov);
+    XSync(dpy, False);
+    XWindowAttributes wa_ov;
+    WAIT_UNTIL(get_window_prop(dpy, root, a_active, &active) && active == f_ov);
+    send_cm(dpy, root, f_ov, a_state, 1 /* ADD */, (long)a_max_h, (long)a_max_v);
+    WAIT_UNTIL(XGetWindowAttributes(dpy, f_ov, &wa_ov) &&
+               wa_ov.x == 0 && wa_ov.y == 0 && wa_ov.width == 1276 && wa_ov.height == 716);
+    WAIT_UNTIL(XGetWindowAttributes(dpy, f1, &wa1) && XGetWindowAttributes(dpy, f2, &wa2) &&
+               wa1.x == 0 && wa1.width == 636 && wa2.x == 640 && wa2.width == 636);
+    send_key_on_root(dpy, root, Mod4Mask, XK_Left, 20360UL);
+    send_key_on_root(dpy, root, Mod4Mask, XK_Right, 20370UL);
+    usleep(80000);
+    XSync(dpy, False);
+    assert(XGetWindowAttributes(dpy, f1, &wa1) && XGetWindowAttributes(dpy, f2, &wa2) &&
+           XGetWindowAttributes(dpy, f_ov, &wa_ov));
+    assert(wa1.x == 0 && wa1.width == 636 && wa2.x == 640 && wa2.width == 636);
+    assert(wa_ov.x == 0 && wa_ov.y == 0 && wa_ov.width == 1276 && wa_ov.height == 716);
+
+    send_cm(dpy, root, f_ov, a_state, 0 /* REMOVE */, (long)a_max_h, (long)a_max_v);
+    send_cm(dpy, root, f_ov, a_state, 1 /* ADD */, (long)a_fs, 0);
+    WAIT_UNTIL(XGetWindowAttributes(dpy, f_ov, &wa_ov) &&
+               wa_ov.x == 0 && wa_ov.y == 0 && wa_ov.width == 1280 && wa_ov.height == 720);
+    send_key_on_root(dpy, root, Mod4Mask, XK_Left, 20380UL);
+    send_key_on_root(dpy, root, Mod4Mask, XK_Right, 20390UL);
+    usleep(80000);
+    XSync(dpy, False);
+    assert(XGetWindowAttributes(dpy, f1, &wa1) && XGetWindowAttributes(dpy, f2, &wa2) &&
+           XGetWindowAttributes(dpy, f_ov, &wa_ov));
+    assert(wa1.x == 0 && wa1.width == 636 && wa2.x == 640 && wa2.width == 636);
+    assert(wa_ov.x == 0 && wa_ov.y == 0 && wa_ov.width == 1280 && wa_ov.height == 720);
+    XDestroyWindow(dpy, f_ov);
+    XSync(dpy, False);
+    WAIT_UNTIL(XGetWindowAttributes(dpy, f1, &wa1) && XGetWindowAttributes(dpy, f2, &wa2) &&
+               wa1.x == 0 && wa1.width == 636 && wa2.x == 640 && wa2.width == 636);
+
+    /* Exit tiling mode and verify Drag-to-Tile snap preview via real pointer warp + _NET_WM_MOVERESIZE */
+    reload_behavior(dpy, root, a_reload, cfg_path, "float", 7);
+
+    /* Move f1 back to center before drag test */
+    XMoveResizeWindow(dpy, f1, 200, 100, 400, 300);
+    XSync(dpy, False);
+    WAIT_UNTIL(XGetWindowAttributes(dpy, f1, &wa1) && wa1.x == 200 && wa1.y == 100);
+
+    /* Verify drag-to-tile snap preview using real pointer warps + _NET_WM_MOVERESIZE */
+    Atom a_mr = XInternAtom(dpy, "_NET_WM_MOVERESIZE", False);
+    XWarpPointer(dpy, None, root, 0, 0, 0, 0, 300, 200);
+    XSync(dpy, False);
+    usleep(40000);
+    send_cm(dpy, root, f1, a_mr, 300, 200, 8 /* _NET_WM_MOVERESIZE_MOVE */);
+    usleep(60000);
+    /* Dragging in float mode MUST show snap preview (opens floating, manual edge snap still works) */
+    XWarpPointer(dpy, None, root, 0, 0, 0, 0, 5, 360);
+    XSync(dpy, False);
+    WAIT_UNTIL(has_snap_preview_visible(dpy, root) == 1);
+    send_cm(dpy, root, f1, a_mr, 0, 0, 11 /* _NET_WM_MOVERESIZE_CANCEL */);
+    WAIT_UNTIL(has_snap_preview_visible(dpy, root) == 0);
+
+    /* In tile mode, dragging f1 MUST show snap preview at screen edge */
+    reload_behavior(dpy, root, a_reload, cfg_path, "tile", 8);
+    WAIT_UNTIL(XGetWindowAttributes(dpy, f1, &wa1) &&
+               wa1.x == 0 && wa1.y == 0 && wa1.width == 636 && wa1.height == 716);
+    XWarpPointer(dpy, None, root, 0, 0, 0, 0, 300, 200);
+    XSync(dpy, False);
+    usleep(40000);
+    send_cm(dpy, root, f1, a_mr, 300, 200, 8 /* _NET_WM_MOVERESIZE_MOVE */);
+    usleep(60000);
+    XWarpPointer(dpy, None, root, 0, 0, 0, 0, 1275, 360);
+    XSync(dpy, False);
+    WAIT_UNTIL(has_snap_preview_visible(dpy, root) == 1);
+    send_cm(dpy, root, f1, a_mr, 0, 0, 11 /* _NET_WM_MOVERESIZE_CANCEL */);
+    WAIT_UNTIL(has_snap_preview_visible(dpy, root) == 0);
+
+    /* Restore float mode cleanly */
+    reload_behavior(dpy, root, a_reload, cfg_path, "float", 9);
+
+    XDestroyWindow(dpy, f2);
+    XDestroyWindow(dpy, f1);
+    XSync(dpy, False);
+    XCloseDisplay(dpy);
+    printf("PASS: new_window_behavior=tile live reload, BSP tiling, Super+Left/Right, exit geometry preservation, and float-like-tile placement verified\n");
+    return 0;
+}
+EOF
+gcc -Wall -Wextra -pedantic -std=c11 -O1 "$TMP_DIR/tiling_mode_check.c" -o "$TMP_DIR/tiling_mode_check" -lX11
+"$TMP_DIR/tiling_mode_check"
+
+# 4z. Verify _NET_WM_SYNC_REQUEST handshake and stalled-counter resize timeout fallback
+cat > "$TMP_DIR/sync_request_check.c" << 'EOF'
+#define _DEFAULT_SOURCE
+#include <assert.h>
+#include <stdio.h>
+#include <string.h>
+#include <time.h>
+#include <unistd.h>
+#include <X11/Xlib.h>
+#include <X11/Xatom.h>
+#include <X11/extensions/sync.h>
+
+static unsigned long long mono_ms(void) {
+    struct timespec ts;
+    if (clock_gettime(CLOCK_MONOTONIC, &ts) != 0) return 0ULL;
+    return (unsigned long long)ts.tv_sec * 1000ULL + (unsigned long long)(ts.tv_nsec / 1000000L);
+}
+
+static int prop_has_atom(Display *dpy, Window w, Atom prop, Atom target) {
+    Atom type;
+    int fmt;
+    unsigned long n, after;
+    unsigned char *data = NULL;
+    int found = 0;
+    if (XGetWindowProperty(dpy, w, prop, 0, 128, False, XA_ATOM, &type, &fmt, &n, &after, &data) == Success && data) {
+        if (type == XA_ATOM && fmt == 32) {
+            Atom *atoms = (Atom *)data;
+            for (unsigned long i = 0; i < n; i++) {
+                if (atoms[i] == target) { found = 1; break; }
+            }
+        }
+        XFree(data);
+    }
+    return found;
+}
+
+static void send_cm(Display *dpy, Window root, Window w, Atom type, long l0, long l1, long l2) {
+    XEvent ev;
+    memset(&ev, 0, sizeof(ev));
+    ev.xclient.type = ClientMessage;
+    ev.xclient.window = w;
+    ev.xclient.message_type = type;
+    ev.xclient.format = 32;
+    ev.xclient.data.l[0] = l0;
+    ev.xclient.data.l[1] = l1;
+    ev.xclient.data.l[2] = l2;
+    XSendEvent(dpy, root, False, SubstructureRedirectMask | SubstructureNotifyMask, &ev);
+    XSync(dpy, False);
+}
+
+static int poll_sync_req(Display *dpy, Window target, Atom a_wm_protocols, Atom a_sync_req,
+                         int max_tries, unsigned int *out_lo, unsigned int *out_hi) {
+    for (int t = 0; t < max_tries; t++) {
+        while (XPending(dpy) > 0) {
+            XEvent ev;
+            XNextEvent(dpy, &ev);
+            if (ev.type == ClientMessage &&
+                ev.xclient.window == target &&
+                ev.xclient.message_type == a_wm_protocols &&
+                (Atom)ev.xclient.data.l[0] == a_sync_req) {
+                if (out_lo) *out_lo = (unsigned int)(ev.xclient.data.l[2] & 0xFFFFFFFFL);
+                if (out_hi) *out_hi = (unsigned int)(ev.xclient.data.l[3] & 0xFFFFFFFFL);
+                return 1;
+            }
+        }
+        usleep(10000);
+        XSync(dpy, False);
+    }
+    return 0;
+}
+
+#define WAIT_UNTIL(cond) do { \
+    int _tries = 0; \
+    while (!(cond) && _tries < 100) { usleep(20000); XSync(dpy, False); _tries++; } \
+    assert(cond); \
+} while (0)
+
+int main(void) {
+    Display *dpy = XOpenDisplay(NULL);
+    assert(dpy != NULL);
+    Window root = DefaultRootWindow(dpy);
+
+    int sync_ev = 0, sync_err = 0, major = 0, minor = 0;
+    assert(XSyncQueryExtension(dpy, &sync_ev, &sync_err));
+    assert(XSyncInitialize(dpy, &major, &minor));
+
+    Atom a_supported = XInternAtom(dpy, "_NET_SUPPORTED", False);
+    Atom a_wm_protocols = XInternAtom(dpy, "WM_PROTOCOLS", False);
+    Atom a_sync_req = XInternAtom(dpy, "_NET_WM_SYNC_REQUEST", False);
+    Atom a_sync_ctr = XInternAtom(dpy, "_NET_WM_SYNC_REQUEST_COUNTER", False);
+    Atom a_mr = XInternAtom(dpy, "_NET_WM_MOVERESIZE", False);
+
+    assert(prop_has_atom(dpy, root, a_supported, a_sync_req));
+    assert(prop_has_atom(dpy, root, a_supported, a_sync_ctr));
+
+    Window sw = XCreateSimpleWindow(dpy, root, 100, 100, 300, 200, 0, 0, 0);
+    XSyncValue init_val;
+    XSyncIntToValue(&init_val, 0);
+    XSyncCounter counter = XSyncCreateCounter(dpy, init_val);
+    assert(counter != None);
+    unsigned long ctr_prop = (unsigned long)counter;
+    XChangeProperty(dpy, sw, a_sync_ctr, XA_CARDINAL, 32, PropModeReplace,
+                    (unsigned char *)&ctr_prop, 1);
+    XSetWMProtocols(dpy, sw, &a_sync_req, 1);
+    XMapWindow(dpy, sw);
+    XSync(dpy, False);
+
+    XWindowAttributes wa;
+    WAIT_UNTIL(XGetWindowAttributes(dpy, sw, &wa) && wa.map_state == IsViewable);
+    XMoveResizeWindow(dpy, sw, 100, 100, 300, 200);
+    XSync(dpy, False);
+    WAIT_UNTIL(XGetWindowAttributes(dpy, sw, &wa) && wa.x == 100 && wa.y == 100 &&
+               wa.width == 300 && wa.height == 200);
+
+    /* Start bottom-right resize drag at (400, 300) */
+    XWarpPointer(dpy, None, root, 0, 0, 0, 0, 400, 300);
+    XSync(dpy, False);
+    usleep(40000);
+    send_cm(dpy, root, sw, a_mr, 400, 300, 4 /* _NET_WM_MOVERESIZE_SIZE_BOTTOMRIGHT */);
+    usleep(40000);
+
+    /* 1. First resize motion triggers _NET_WM_SYNC_REQUEST (hi=0, lo=1) */
+    unsigned long long t_req1 = mono_ms();
+    XWarpPointer(dpy, None, root, 0, 0, 0, 0, 460, 340);
+    XSync(dpy, False);
+    unsigned int lo = 0, hi = 0;
+    assert(poll_sync_req(dpy, sw, a_wm_protocols, a_sync_req, 50, &lo, &hi) == 1);
+    assert(hi == 0U && lo == 1U);
+    WAIT_UNTIL(XGetWindowAttributes(dpy, sw, &wa) && wa.width == 360 && wa.height == 240);
+
+    /* Acknowledge counter -> WM receives XSyncAlarmNotify and clears sync_pending */
+    XSyncValue ack;
+    XSyncIntsToValue(&ack, lo, (int)hi);
+    XSyncSetCounter(dpy, counter, ack);
+    XSync(dpy, False);
+    usleep(20000);
+
+    /* 2. Immediate next resize motion triggers request (hi=0, lo=2) before timeout */
+    XWarpPointer(dpy, None, root, 0, 0, 0, 0, 520, 380);
+    XSync(dpy, False);
+    assert(poll_sync_req(dpy, sw, a_wm_protocols, a_sync_req, 8, &lo, &hi) == 1);
+    assert(hi == 0U && lo == 2U);
+    assert(mono_ms() - t_req1 < 120ULL);
+    WAIT_UNTIL(XGetWindowAttributes(dpy, sw, &wa) && wa.width == 420 && wa.height == 280);
+
+    /* 3. Stall counter (do NOT ack #2): motion before timeout must NOT emit request #3 */
+    usleep(20000);
+    XWarpPointer(dpy, None, root, 0, 0, 0, 0, 560, 410);
+    XSync(dpy, False);
+    assert(poll_sync_req(dpy, sw, a_wm_protocols, a_sync_req, 3, &lo, &hi) == 0);
+
+    /* 4. After > 120ms timeout, WM falls back cleanly, emits request #3, and completes resize */
+    usleep(160000);
+    XWarpPointer(dpy, None, root, 0, 0, 0, 0, 620, 460);
+    XSync(dpy, False);
+    assert(poll_sync_req(dpy, sw, a_wm_protocols, a_sync_req, 50, &lo, &hi) == 1);
+    assert(hi == 0U && lo == 3U);
+    WAIT_UNTIL(XGetWindowAttributes(dpy, sw, &wa) && wa.width == 520 && wa.height == 360);
+
+    send_cm(dpy, root, sw, a_mr, 0, 0, 11 /* _NET_WM_MOVERESIZE_CANCEL */);
+    usleep(40000);
+    XDestroyWindow(dpy, sw);
+    XSyncDestroyCounter(dpy, counter);
+    XSync(dpy, False);
+    XCloseDisplay(dpy);
+    printf("PASS: _NET_WM_SYNC_REQUEST ack handshake and stalled-counter timeout fallback verified\n");
+    return 0;
+}
+EOF
+gcc -Wall -Wextra -pedantic -std=c11 -O1 "$TMP_DIR/sync_request_check.c" -o "$TMP_DIR/sync_request_check" -lX11 -lXext
+"$TMP_DIR/sync_request_check"
+
+# 5. Idle SIGTERM must terminate WM1 cleanly within 1.5s
 kill -TERM "$WM1_PID"
 DEADLINE=$(( $(date +%s%N) + 1500000000 ))
 while kill -0 "$WM1_PID" 2>/dev/null; do
     if [ "$(date +%s%N)" -gt "$DEADLINE" ]; then
         echo "FAIL: WM1 hung on idle SIGTERM (XNextEvent blocking)"
-        kill -9 "$SURV_PID" 2>/dev/null || true
         exit 1
     fi
     sleep 0.05
@@ -1259,15 +1725,6 @@ wait "$WM1_PID"
 WM1_RC=$?
 set -e
 WM1_PID=""
-kill -TERM "$SURV_PID" 2>/dev/null || true
-set +e
-wait "$SURV_PID"
-SURV_RC=$?
-set -e
-if [ "$SURV_RC" -ne 0 ]; then
-    echo "FAIL: surviving framed client was not reparented back to root cleanly on WM shutdown (rc=$SURV_RC)"
-    exit 1
-fi
 if [ "$WM1_RC" -ne 0 ]; then
     echo "FAIL: WM1 exited with rc=$WM1_RC on SIGTERM"
     cat "$TMP_DIR/wm1.err"
@@ -1278,4 +1735,4 @@ if grep -qE "ERROR: AddressSanitizer|ERROR: LeakSanitizer|runtime error:" "$TMP_
     cat "$TMP_DIR/wm1.err"
     exit 1
 fi
-echo "PASS: Idle SIGTERM clean exit (< 1.5s, rc=0) and surviving framed client reparented to root"
+echo "PASS: Idle SIGTERM clean exit (< 1.5s, rc=0)"

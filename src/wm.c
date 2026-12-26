@@ -37,8 +37,6 @@ void client_add(Client **head, Window win, ClientMode mode) {
     c->saved_fs_snap = SNAP_NONE;
     c->saved_fs_maximized = 0;
     c->title[0] = '\0';
-    c->titlebar_height = 0;
-    c->titlebar_hover_btn = -1;
     c->icon_surface = NULL;
     c->is_focused = 0;
     c->can_fullscreen = 1;
@@ -127,119 +125,30 @@ int client_count_tiled(Client *head) {
     return count;
 }
 
-void layout_calculate_clients(const LayoutConfig *cfg, Client **tiled, int tiled_count) {
-    if (!cfg || !tiled || tiled_count <= 0) return;
-
-    int base_x = cfg->mon_x + cfg->left_inset;
-    int top_y = cfg->mon_y + cfg->top_inset;
-    int avail_w = cfg->screen_width - cfg->left_inset - cfg->right_inset;
-    int avail_h = cfg->screen_height - cfg->top_inset - cfg->bottom_inset;
-    if (avail_w < 34) avail_w = 34;
-    if (avail_h < 34) avail_h = 34;
-
-    if (tiled_count == 1) {
-        if (tiled[0]->snap_state == SNAP_LEFT) {
-            int half_w = avail_w / 2;
-            tiled[0]->x = base_x;
-            tiled[0]->y = top_y;
-            tiled[0]->width = half_w;
-            tiled[0]->height = avail_h;
-        } else if (tiled[0]->snap_state == SNAP_RIGHT) {
-            int half_w = avail_w / 2;
-            tiled[0]->x = base_x + half_w;
-            tiled[0]->y = top_y;
-            tiled[0]->width = avail_w - half_w;
-            tiled[0]->height = avail_h;
-        } else {
-            tiled[0]->x = base_x;
-            tiled[0]->y = top_y;
-            tiled[0]->width = avail_w;
-            tiled[0]->height = avail_h;
-        }
-    } else if (tiled_count == 2) {
-        int half_w = avail_w / 2;
-        if ((tiled[1]->snap_state == SNAP_LEFT && tiled[0]->snap_state != SNAP_LEFT) ||
-            (tiled[0]->snap_state == SNAP_RIGHT && tiled[1]->snap_state != SNAP_RIGHT)) {
-            Client *tmp = tiled[0];
-            tiled[0] = tiled[1];
-            tiled[1] = tmp;
-        }
-
-        tiled[0]->x = base_x;
-        tiled[0]->y = top_y;
-        tiled[0]->width = half_w;
-        tiled[0]->height = avail_h;
-
-        tiled[1]->x = base_x + half_w;
-        tiled[1]->y = top_y;
-        tiled[1]->width = avail_w - half_w;
-        tiled[1]->height = avail_h;
-    } else {
-        int half_w = avail_w / 2;
-        for (int i = 1; i < tiled_count; i++) {
-            if (tiled[i]->snap_state == SNAP_LEFT && tiled[0]->snap_state != SNAP_LEFT) {
-                Client *tmp = tiled[0];
-                tiled[0] = tiled[i];
-                tiled[i] = tmp;
-                break;
-            }
-        }
-
-        tiled[0]->x = base_x;
-        tiled[0]->y = top_y;
-        tiled[0]->width = half_w;
-        tiled[0]->height = avail_h;
-
-        int stack_count = tiled_count - 1;
-        int stack_h = avail_h / stack_count;
-        if (stack_h < 34) stack_h = 34;
-
-        for (int i = 0; i < stack_count; i++) {
-            Client *c = tiled[i + 1];
-            c->x = base_x + half_w;
-            c->y = top_y + i * stack_h;
-            c->width = avail_w - half_w;
-            if (i == stack_count - 1) {
-                c->height = (top_y + avail_h) - c->y;
-            } else {
-                c->height = stack_h;
-            }
-            if (c->height < 34) c->height = 34;
-        }
-    }
-
-    int bw = (cfg->border_width > 0) ? cfg->border_width : 0;
-    if (bw > 0) {
-        for (int i = 0; i < tiled_count; i++) {
-            tiled[i]->width -= 2 * bw;
-            tiled[i]->height -= 2 * bw;
-            if (tiled[i]->width < 10) tiled[i]->width = 10;
-            if (tiled[i]->height < 10) tiled[i]->height = 10;
-        }
-    }
+int wm_clamp_monitor_index(int mon_idx, int max_monitors) {
+    if (max_monitors <= 0) return 0;
+    if (mon_idx < 0) return 0;
+    if (mon_idx >= max_monitors) return max_monitors - 1;
+    return mon_idx;
 }
 
-void layout_calculate(const LayoutConfig *cfg, Client *head, int count) {
-    (void)count;
-    if (!cfg) return;
-    Client *tiled[128];
-    int idx = 0;
-    for (Client *curr = head; curr && idx < 128; curr = curr->next) {
-        if (curr->mode == CLIENT_TILED && !curr->is_minimized && !curr->is_fullscreen &&
-            (curr->workspace == cfg->current_workspace || curr->is_sticky)) {
-            tiled[idx++] = curr;
-        }
+void wm_layout_workarea_bounds(const LayoutConfig *cfg,
+                               int *out_x, int *out_y, int *out_w, int *out_h) {
+    if (!cfg) {
+        if (out_x) *out_x = 0;
+        if (out_y) *out_y = 0;
+        if (out_w) *out_w = 0;
+        if (out_h) *out_h = 0;
+        return;
     }
-    if (idx == 0) return;
-
-    // Reverse so first added is master
-    for (int i = 0; i < idx / 2; i++) {
-        Client *tmp = tiled[i];
-        tiled[i] = tiled[idx - 1 - i];
-        tiled[idx - 1 - i] = tmp;
-    }
-
-    layout_calculate_clients(cfg, tiled, idx);
+    int w = cfg->screen_width - cfg->left_inset - cfg->right_inset;
+    int h = cfg->screen_height - cfg->top_inset - cfg->bottom_inset;
+    if (w < 34) w = 34;
+    if (h < 34) h = 34;
+    if (out_x) *out_x = cfg->mon_x + cfg->left_inset;
+    if (out_y) *out_y = cfg->mon_y + cfg->top_inset;
+    if (out_w) *out_w = w;
+    if (out_h) *out_h = h;
 }
 
 int wm_find_readable_path(const char *const *candidates, size_t count, char *out, size_t out_len) {
@@ -288,10 +197,17 @@ int wm_drag_commit_with_dir(DragState *drag, Client *c, int is_resize, int resiz
     drag->resize_dir = resize_dir;
     drag->start_x = start_x;
     drag->start_y = start_y;
+    drag->last_x = start_x;
+    drag->last_y = start_y;
     drag->orig_x = c->x;
     drag->orig_y = c->y;
     drag->orig_w = c->width;
     drag->orig_h = c->height;
+    drag->orig_mon_idx = -1;
+    drag->fence_h_dir = -1;
+    drag->fence_v_dir = -1;
+    drag->drop_target_win = None;
+    drag->drop_presel = 0;
     return 1;
 }
 
@@ -476,6 +392,11 @@ void wm_drag_reset(DragState *drag) {
     if (!drag) return;
     drag->client = NULL;
     drag->is_resize = 0;
+    drag->orig_mon_idx = -1;
+    drag->fence_h_dir = -1;
+    drag->fence_v_dir = -1;
+    drag->drop_target_win = None;
+    drag->drop_presel = 0;
 }
 
 int wm_should_focus_on_enter(int ffm_enabled, int enter_mode, int enter_detail,

@@ -11,10 +11,13 @@
 #define ALTTAB_MAX_APPS 32
 #define ALTTAB_MAX_WINS_PER_APP 32
 #define ALTTAB_MAX_DOTS 8
-#define ALTTAB_ITEM_WIDTH 90
-#define ALTTAB_ITEM_HEIGHT 100
-#define ALTTAB_PADDING_X 20
-#define ALTTAB_PADDING_Y 16
+#define ALTTAB_ICON_SIZE 48
+#define ALTTAB_ITEM_WIDTH 92
+#define ALTTAB_ITEM_HEIGHT 82
+#define ALTTAB_LABEL_HEIGHT 38
+#define ALTTAB_PADDING_X 18
+#define ALTTAB_PADDING_Y 14
+#define ALTTAB_MAX_RATIO 0.80
 
 typedef struct {
     char app_class[128];
@@ -32,6 +35,8 @@ typedef struct {
     cairo_surface_t *surface;
     int is_visible;
     int x, y, width, height;
+    int cols;
+    int rows;
     AltTabApp *apps;
     int app_capacity;
     int app_count;
@@ -40,6 +45,7 @@ typedef struct {
 } AltTab;
 
 void alttab_init(Display *dpy, AltTab *at, const GtkTheme *theme);
+void alttab_set_theme(AltTab *at, const GtkTheme *theme);
 void alttab_populate(Display *dpy, AltTab *at, Client *clients);
 void alttab_populate_workspace(Display *dpy, AltTab *at, Client *clients, int workspace);
 void alttab_calculate_geometry(AltTab *at, int screen_w, int screen_h);

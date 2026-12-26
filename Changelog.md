@@ -2,6 +2,94 @@
 
 All notable changes to **MUZUwm** are documented in this file.
 
+## `0.5.16 (Cheetah project)` (2026-12-26)
+
+### Security & Stability (Audit Fixes)
+
+- **GTK3 Menu `GdkDevice` Refcount Fix (`src/menu.c`):** Removed redundant direct `event->button.device = device` assignment before `gdk_event_set_device()` to prevent `GdkDevice` refcount underflow / potential use-after-free.
+- **Modal Move Ungrab Freeze Fix (`src/moveresize.c`):** Passed `CurrentTime` to `XUngrabKeyboard()` / `XUngrabPointer()` on move exit so stale `st->last_x_time` cannot leave input grabbed indefinitely.
+- **Drag Coordinate Overflow Guards (`src/moveresize.c`, `src/events.c`):** Clamped `_NET_WM_MOVERESIZE` coordinates to `[-32768, 32768]`, performed `dx`/`dy`/`ddx`/`ddy`/`nx`/`ny` arithmetic in `long` before clamping, and cast `compute_drop_presel()` operands to `double`.
+- **Strut List DoS Cap (`src/struts.c`):** Added `STRUT_MAX_ENTRIES` (64) to bound heap usage and reflow cost from untrusted windows setting `_NET_WM_STRUT(_PARTIAL)`.
+- **UnmapNotify & Teardown State (`src/moveresize.c`, `src/actions.c`):** Filtered duplicate `UnmapNotify` events by `event` window and skipped `c->frame` during drag loops; cleared stale `drop_target_win`/`drop_presel` and hid `snap_preview` on client teardown.
+- **Parser & Input Hardening (`src/theme.c`, `src/beb4u.c`, `src/config_rules.c`):** Validated `font_size` (`isfinite` in `[1, 256]`), replaced `atoi()` with bounded `strtol()` for `cursor_theme_size`, required absolute `XDG_CONFIG_HOME`/`HOME`, added `feof`/`ferror` guards in `discard_rest_of_line()` (fixing `clang --analyze` `[unix.Stream]` warnings), removed dead store in `beb4u.c`, and rejected overlong `match_value` in `rules.conf`.
+- **Config & Docs Sync:** Synced `b4u.conf` template (`src/config_gen.c`, `config/b4u.conf`, `tests/test_config_gen.c`) and synced `CONTRIBUTING.md`, `CODE_OF_CONDUCT.md`, and `SECURITY.md` from `Stable`.
+
+## `0.5.16 (Cheetah project)` (2026-12-25)
+
+### Security & Stability
+
+- **GTK3 X11 Error Handler Fix:** Saved and restored `XSetErrorHandler` around `gtk_init_check()` in `src/theme.c` and `src/menu.c` (and restored `x_error_handler` in `src/main.c`), preventing fatal `gdk_x_error` aborts on benign `BadWindow`/`BadValue` races.
+- **Hardened Build Flags (`Makefile`):** Enabled `-fstack-protector-strong`, `-fstack-clash-protection`, `-D_FORTIFY_SOURCE=2`, `-Wformat -Wformat-security`, `-Wl,-z,relro,-z,now,-z,noexecstack`, and `-fsanitize=address,undefined` on `make asan`.
+- **Modal Move Loop & Drag Safety (`src/moveresize.c`, `src/events.c`):** Rejected concurrent drags, handled `SIGTERM`/`SIGINT` via `poll()`, forwarded background X11 lifecycle events, respected `ignore_unmap`, called `wm_client_teardown()` on destroyed dragged windows, deferred `_MUZU_RELOAD_SETTINGS` during active drags, and restricted `_NET_WM_MOVERESIZE` to active-workspace visible clients.
+- **Integer Overflow & Geometry Clamping:** Restored `long` arithmetic and `[1, 16384]` / `[-32768, 32768]` clamping in `ConfigureRequest` (`src/events.c`), clamped `PBaseSize`/`PResizeInc` (`src/client_props.c`), guarded `XMoveResizeWindow` unsigned casts (`src/frame.c`, `src/ewmh.c`), and capped `frame_w <= 16384` in `src/beb4u.c`.
+- **BSP Tree Scaling & Safety (`include/bsp.h`, `src/bsp.c`):** Added `BSP_MAX_LEAVES` (256) cap, iterative `bsp_find_leaf`/`bsp_free_subtree`, and cached `w_units`/`h_units` for $O(N)$ `bsp_tree_compute_rects_min()`.
+- **UI, Config & Script Hardening:** Destroyed closed GTK3 desktop menu widgets to stop the 62.5 Hz poll loop (`src/main.c`), guarded `XGrabKeyboard()` on `alttab_show()` failure (`src/actions.c`), rejected overlong `exec` commands instead of truncating (`src/config_rules.c`), added `discard_rest_of_line()` in `src/theme.c`, guarded XSync counter sign wraparound (`src/wm_sync.c`), hardened backup/wallpaper handling in `Python/muzuwm_settings.py`, stripped inline `#` comments in `bin/muzu-session`, and switched `run-xephyr.sh` to `mktemp`.
+
+### Removed
+
+- **Removed Updater (`muzu -u` / `Python/muzuwm_updater.py`):** Removed `Python/muzuwm_updater.py`, `-u`/`--update` and `-c`/`--check` from `bin/muzu`, and `muzuwm-updater` from `Makefile` (`--uninstall` now also cleans up `muzuwm-portals.conf`).
+
+## `0.5.13 (Cheetah project)` (2026-12-21)
+
+### Added
+
+- **Single-source `VERSION` (`9d8e6ad`):** `Makefile` compiles `-DMUZUWM_VERSION` from root `VERSION` and installs it to `/etc/muzuwm/VERSION`; `muzuwm --version` / `-v` and `bin/muzu -v` both read from `VERSION` with no hardcoded version literals.
+- **Config Generator & Reset CLI (`cde8925`, `7e0d6e4`):** Added `src/config_gen.c` owning canonical templates for `settings.conf`, `shortcuts.conf`, `rules.conf`, and `b4u.conf` (atomic `0600` writes), `muzuwm --gen-config`, and `bin/muzu --reset-config` (with strict target allowlist validation).
+- **Theme Manager & Optional GTK3 Backend (`456596d`):** Added `src/theme.c` with neutral **Light** (default `#f5f5f5`) and **Dark** (`#222222`) palettes, `auto` detection from `~/.config/gtk-3.0/settings.ini`, and `USE_GTK3=auto|1|0` build flag in `Makefile`.
+- **Standalone `beb4u` Border & Decoration Module (`bcc7f33`):** Added `src/beb4u.c` configured via `~/.config/muzuwm/b4u.conf` (inline `# ...` comment stripping while preserving `#RRGGBB` hex colors). Borderless by default (`enabled_border = 0`, `windowdeco = 0`), with optional `windowdeco = 1` (Windows right-side buttons) and `windowdeco = 2` (macOS left-side buttons).
+- **Ported `bspwm` Tree & Geometry Engine (`6e4c1b9`):** Ported `find_neighbor`, `swap_nodes`, `find_fence`/`resize_fence`, `rotate`, `flip`, `balance`, `equalize`, `leaf_at_point`, and `compute_rects_min` from `bspwm` (BSD-2-Clause notice preserved in `src/bsp.c`).
+- **`AUTHORS`:** Added project contributors and maintainers file.
+
+### Changed
+
+- **Flat Menu & Theme-Driven UI (`196f510`):** Flattened `src/menu.c` (`0px` square corners, 1px hairline border, solid flat hover fill, normal font weight). Updated `src/alttab.c`, `src/snap_preview.c`, and `bin/muzu-session` wallpaper fallback (`#f5f5f5` / `#222222`) to read from the active theme.
+- **Flat `shortcuts.conf` & Mouse Bindings (`8cbb23e`):** Added `MLEFT`/`MRIGHT`/`MMIDDLE` mouse bindings (`Super+MLEFT = move_window`, `Super+MRIGHT = resize_window`, inherited for legacy files) and new `bspwm` actions (`focus_*`, `swap_*`, `rotate_*`, `flip_*`, `balance`, `equalize`).
+- **Core WM Wiring (`51e8c72`, `5c93231`, `2ace222`, `6de016d`):** Per-monitor/per-workspace `bsp_trees[MAX_MONITORS][MAX_WORKSPACE_COUNT]`, live `new_window_behavior` (`float`/`tile`) conversion, single-modifier live-preview drag, RandR monitor-disconnect BSP migration, clean-shutdown frame remapping, sticky tiled BSP support across workspaces, and full `mode=tile` window-rule support in float mode.
+- **Settings GUI (`3430841`, `628433f`):** Added `theme_mode` / `theme_backend` controls (live dark-theme toggle), **Borders (beb4u)** page backed by `b4u.conf`, and per-page / Reset All buttons calling `muzuwm --gen-config` (recursion-safe fallback).
+- **Test Suites (`3ad1c8e`):** Updated `tests/test_runner.sh`, `tests/test_session_install.sh`, and `tests/test_integration_xvfb.sh`.
+
+### Removed
+
+- Removed hardcoded blue-black palette (`#89b4fa`, `#45475a`, `#16161a`, `#1e1e2e`), `Super+F1` / `toggle_tiling_mode`, `tiling_snap_*`, `free_move_*`, `Super+Shift+Drag`, legacy master-stack `layout_calculate()`, and core WM border config keys.
+
+## `0.5.12(12-20-2026)`
+
+### Readiness Status
+
+- **Desktop-ready Xorg session, dynamic BSP tiling & tear-free resize:** Builds on `0.5.11` with D-Bus / XDG portal integration, polkit & Fluid LDE session auto-launch, per-app `rules.conf`, multi-monitor navigation, optional `Super+F1` BSP tiling with drag-to-tile preview, and `_NET_WM_SYNC_REQUEST` resize synchronization.
+- **Static GTK theming guidance (zero extra RAM):** Instead of running an always-on settings daemon (`xsettingsd`), configure GTK theme, icons, and fonts statically via `~/.config/gtk-3.0/settings.ini` and `~/.config/gtk-4.0/settings.ini`.
+- **Portal runtime dependencies:** Install `xdg-desktop-portal`, `xdg-desktop-portal-gtk`, and `xdg-user-dirs` on Debian/Linux targets for native file-chooser dialogs and standard XDG user directories.
+- **Planned companion follow-up:** GUI Settings updates, **Fluid LDE** `setting-manager`, and the dedicated Wallpaper manager are planned as the companion follow-up release.
+
+### Added
+
+- **Session, Portals, Polkit, Fluid LDE & XDG Autostart (`8d5dcd0`):**
+  - Synced `DISPLAY`, `XAUTHORITY`, `XDG_CURRENT_DESKTOP=MUZUwm`, and `XDG_SESSION_DESKTOP=muzuwm` into `dbus-update-activation-environment --systemd` (with automatic non-`--systemd` fallback).
+  - Added `config/muzuwm-portals.conf` (installed to `/usr/share/xdg-desktop-portal/muzuwm-portals.conf` and cleaned up on `uninstall`) routing `org.freedesktop.impl.portal.FileChooser=gtk`.
+  - Added polkit agent auto-detection (`enable_polkit = 1` default, `MUZU_ENABLE_POLKIT` override, duplicate-process guard) supporting `polkit-gnome-authentication-agent-1`, `lxpolkit`, `lxqt-policykit-agent`, and `xfce-polkit`.
+  - Added `desktop_shell = auto` (`MUZU_DESKTOP_SHELL` override) to auto-launch **Fluid LDE** (`fluid-session` or `fluid-bar`), or a custom shell binary, or `none`.
+  - Added optional XDG autostart via `dex --autostart --environment MUZUwm` controlled by `enable_xdg_autostart = 0` (off by default to preserve ~400 MB boot RAM) and `MUZU_ENABLE_XDG_AUTOSTART`.
+- **Multi-Monitor Shortcuts (`372d57f`):**
+  - Added `monitor_focus_prev` (`Super+Alt+Left`), `monitor_focus_next` (`Super+Alt+Right`), `monitor_move_prev` (`Super+Alt+Shift+Left`), and `monitor_move_next` (`Super+Alt+Shift+Right`) with relative geometry mapping across monitor workareas.
+- **Per-Application Window Rules (`aeea7f5`, `71c6125`):**
+  - Added `rules.conf` parser and matcher (`class:`, `instance:`, `title:`) supporting `workspace`, `mode` (`float|tile`), `sticky`, `layer` (`normal|above|below`), `border`, `fullscreen`, `center`, `focus`, and `size` (`WxH`).
+  - Wired rules on client manage and live config reload.
+- **BSP Tiling, Float-Like-Tile Placement & Drag-to-Tile Preview (`f4b56bb`, `22a8ecf`, `0b124c5`):**
+  - Added binary space partitioning (`bsp.c` / `include/bsp.h`) tree layout engine for automatic dynamic tiling splits.
+  - Added `Super+F1` (`toggle_tiling_mode`) to toggle per-session BSP tiling mode, `Ctrl+Shift+Arrow` (`free_move_left/right/up/down`) for fine movement, and `new_window_behavior = float` (default; `float` or `tile`).
+  - Added float-like-tile smart initial placement and `Super+Drag` / `Super+Shift+Drag` drag-to-tile / snap preview overlays across monitor workareas.
+- **`_NET_WM_SYNC_REQUEST` Resize Handshake (`2322830`):**
+  - Added XSync (`-lXext`) `_NET_WM_SYNC_REQUEST` counter synchronization during interactive resizing with timeout fallback so GPU-accelerated windows (e.g., WezTerm) repaint cleanly without black edge tearing.
+- **Version & Defaults:**
+  - Updated `config/muzuwm.conf` defaults (`enable_polkit = 1`, `desktop_shell = auto`, `enable_xdg_autostart = 0`, `new_window_behavior = float`, `Super+F1`, `Ctrl+Shift+Arrow`, `Super+Alt+Arrow` / `Super+Alt+Shift+Arrow`) and bumped `BASE_VERSION` in `bin/muzu` to `0.5.12(12-20-2026)`.
+
+### Removed
+
+- **Legacy Feature Cleanup (`4d0e6fa`):**
+  - Removed legacy `mzshell` integration, built-in SSD `titlebar` option, `auto_allowlist`, and `fullscreen_allowlist` config/code paths (while retaining `menu.c` desktop right-click menu).
+
+---
+
 ## `0.5.11(12-20-2026)`
 
 ### Readiness Status

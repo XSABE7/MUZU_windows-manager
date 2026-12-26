@@ -20,11 +20,16 @@ typedef struct {
     char font_family[64];
     double font_size;
     int is_dark;
-    ColorRGBA bg_titlebar;
-    ColorRGBA fg_titlebar;
-    ColorRGBA accent_color;
+    int use_gtk3;
+    double corner_radius;
     ColorRGBA bg_surface;
+    ColorRGBA panel_bg;
+    ColorRGBA fg_color;
     ColorRGBA border_color;
+    ColorRGBA hover_bg;
+    ColorRGBA hover_fg;
+    ColorRGBA accent_color;
+    ColorRGBA separator_color;
 } GtkTheme;
 
 typedef enum {
@@ -36,7 +41,12 @@ typedef enum {
     SNAP_NONE = 0,
     SNAP_LEFT,
     SNAP_RIGHT,
-    SNAP_TOP
+    SNAP_TOP,
+    SNAP_BOTTOM,
+    SNAP_TOP_LEFT,
+    SNAP_TOP_RIGHT,
+    SNAP_BOTTOM_LEFT,
+    SNAP_BOTTOM_RIGHT
 } SnapState;
 
 typedef struct Client {
@@ -48,8 +58,6 @@ typedef struct Client {
     int x, y, width, height;
     int saved_x, saved_y, saved_width, saved_height;
     int saved_fs_x, saved_fs_y, saved_fs_w, saved_fs_h;
-    int titlebar_height;
-    int titlebar_hover_btn;
     int slot;
     int workspace;
     ClientMode mode;
@@ -71,9 +79,16 @@ typedef struct Client {
     unsigned int is_sticky : 1;
     unsigned int demands_attention : 1;
     unsigned int is_urgent : 1;
+    unsigned int is_borderless : 1;
     unsigned int skip_taskbar : 1;
     unsigned int skip_pager : 1;
     unsigned int ignore_unmap;
+    int frame_th;
+    unsigned long sync_counter;
+    unsigned long sync_alarm;
+    unsigned int sync_val_hi, sync_val_lo;
+    int sync_pending;
+    unsigned long long sync_deadline_ms;
     char title[128];
 } Client;
 
@@ -97,10 +112,17 @@ typedef struct {
     int resize_dir;
     int start_x;
     int start_y;
+    int last_x;
+    int last_y;
     int orig_x;
     int orig_y;
     int orig_w;
     int orig_h;
+    int orig_mon_idx;
+    int fence_h_dir;
+    int fence_v_dir;
+    Window drop_target_win;
+    int drop_presel;
 } DragState;
 
 /* EWMH _NET_WM_MOVERESIZE direction constants */
@@ -115,8 +137,9 @@ typedef struct {
 #define WM_MOVERESIZE_MOVE             8
 #define WM_MOVERESIZE_CANCEL           11
 
-void layout_calculate_clients(const LayoutConfig *cfg, Client **tiled, int tiled_count);
-void layout_calculate(const LayoutConfig *cfg, Client *head, int count);
+int wm_clamp_monitor_index(int mon_idx, int max_monitors);
+void wm_layout_workarea_bounds(const LayoutConfig *cfg,
+                               int *out_x, int *out_y, int *out_w, int *out_h);
 void client_add(Client **head, Window win, ClientMode mode);
 void client_remove(Client **head, Window win);
 Client *client_find(Client *head, Window win);

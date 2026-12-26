@@ -4,6 +4,7 @@
 #include <assert.h>
 #include <stdio.h>
 #include "wm.h"
+#include "theme.h"
 #include "snap_preview.h"
 
 int main(void) {
@@ -57,6 +58,61 @@ int main(void) {
 
     snap_preview_calculate_rect_in_monitor(SNAP_TOP, 1920, 0, 1920, 1080, 0, 0, 30, 0, &x, &y, &w, &h);
     assert(x == 1920 && y == 30 && w == 1920 && h == 1050);
+
+    // Test 7: Fine-grained detection zones (Super+Shift+Drag)
+    assert(snap_preview_detect_zone_fine_in_monitor(10, 50, 0, 0, 1920, 1080, 30, 60, SNAP_THRESHOLD) == SNAP_TOP_LEFT);
+    assert(snap_preview_detect_zone_fine_in_monitor(1910, 50, 0, 0, 1920, 1080, 30, 60, SNAP_THRESHOLD) == SNAP_TOP_RIGHT);
+    assert(snap_preview_detect_zone_fine_in_monitor(10, 1005, 0, 0, 1920, 1080, 30, 60, SNAP_THRESHOLD) == SNAP_BOTTOM_LEFT);
+    assert(snap_preview_detect_zone_fine_in_monitor(1910, 1005, 0, 0, 1920, 1080, 30, 60, SNAP_THRESHOLD) == SNAP_BOTTOM_RIGHT);
+    assert(snap_preview_detect_zone_fine_in_monitor(960, 40, 0, 0, 1920, 1080, 30, 60, SNAP_THRESHOLD) == SNAP_TOP);
+    assert(snap_preview_detect_zone_fine_in_monitor(960, 1010, 0, 0, 1920, 1080, 30, 60, SNAP_THRESHOLD) == SNAP_BOTTOM);
+    assert(snap_preview_detect_zone_fine_in_monitor(10, 540, 0, 0, 1920, 1080, 30, 60, SNAP_THRESHOLD) == SNAP_LEFT);
+    assert(snap_preview_detect_zone_fine_in_monitor(1910, 540, 0, 0, 1920, 1080, 30, 60, SNAP_THRESHOLD) == SNAP_RIGHT);
+    assert(snap_preview_detect_zone_fine_in_monitor(960, 540, 0, 0, 1920, 1080, 30, 60, SNAP_THRESHOLD) == SNAP_NONE);
+    assert(snap_preview_detect_zone_fine_in_monitor(300, 40, 0, 0, 1920, 1080, 30, 60, SNAP_THRESHOLD) == SNAP_TOP_LEFT);
+    assert(snap_preview_detect_zone_fine_in_monitor(1650, 1010, 0, 0, 1920, 1080, 30, 60, SNAP_THRESHOLD) == SNAP_BOTTOM_RIGHT);
+
+    // Test 8: Geometry calculation for bottom half and quarters
+    snap_preview_calculate_rect(SNAP_BOTTOM, screen_w, screen_h,
+                                left_inset, right_inset, top_inset, bottom_inset,
+                                &x, &y, &w, &h);
+    assert(x == 0 && y == 30 + 495 && w == 1920 && h == 495);
+
+    snap_preview_calculate_rect(SNAP_TOP_LEFT, screen_w, screen_h,
+                                left_inset, right_inset, top_inset, bottom_inset,
+                                &x, &y, &w, &h);
+    assert(x == 0 && y == 30 && w == 960 && h == 495);
+
+    snap_preview_calculate_rect(SNAP_TOP_RIGHT, screen_w, screen_h,
+                                left_inset, right_inset, top_inset, bottom_inset,
+                                &x, &y, &w, &h);
+    assert(x == 960 && y == 30 && w == 960 && h == 495);
+
+    snap_preview_calculate_rect(SNAP_BOTTOM_LEFT, screen_w, screen_h,
+                                left_inset, right_inset, top_inset, bottom_inset,
+                                &x, &y, &w, &h);
+    assert(x == 0 && y == 30 + 495 && w == 960 && h == 495);
+
+    snap_preview_calculate_rect(SNAP_BOTTOM_RIGHT, screen_w, screen_h,
+                                left_inset, right_inset, top_inset, bottom_inset,
+                                &x, &y, &w, &h);
+    assert(x == 960 && y == 30 + 495 && w == 960 && h == 495);
+
+    // Test 9: Theme storage via snap_preview_apply_theme with NULL dpy
+    GtkTheme light_theme = {0};
+    GtkTheme dark_theme = {0};
+    theme_load_with_ini(&light_theme, "light", "cairo", NULL);
+    theme_load_with_ini(&dark_theme, "dark", "cairo", NULL);
+
+    SnapPreview themed_sp;
+    snap_preview_init(NULL, None, &themed_sp);
+    assert(themed_sp.theme == NULL);
+    snap_preview_apply_theme(NULL, &themed_sp, &light_theme);
+    assert(themed_sp.theme == &light_theme);
+    snap_preview_apply_theme(NULL, &themed_sp, &dark_theme);
+    assert(themed_sp.theme == &dark_theme);
+    snap_preview_apply_theme(NULL, &themed_sp, NULL);
+    assert(themed_sp.theme == NULL);
 
     printf("test_snap_preview passed!\n");
     return 0;

@@ -10,17 +10,27 @@
 #include <errno.h>
 #include <fcntl.h>
 #include <poll.h>
+#include <pwd.h>
 #include <sys/wait.h>
 #include <X11/Xlib.h>
 #include <X11/keysym.h>
 #include <X11/Xatom.h>
 #include <X11/extensions/Xrandr.h>
+#ifdef HAVE_GTK3
+#include <gtk/gtk.h>
+#endif
 #include "wm_state.h"
 #include "atoms.h"
-#include "frame.h"
 #include "actions.h"
 #include "events.h"
 #include "workspace.h"
+#include "wm_sync.h"
+#include "config_gen.h"
+#include "theme.h"
+
+#ifndef MUZUWM_VERSION
+#define MUZUWM_VERSION "unknown"
+#endif
 
 static volatile sig_atomic_t running = 1;
 static volatile sig_atomic_t wm_conflict_detected = 0;
@@ -55,23 +65,6 @@ static int startup_xerror_handler(Display *d, XErrorEvent *ee) {
 static int x_error_handler(Display *d, XErrorEvent *ee) {
     (void)d; (void)ee;
     return 0;
-}
-
-static void grab_super_action_keys(WmState *st) {
-    const KeySym action_keys[] = {
-        XK_1, XK_2, XK_3, XK_4, XK_5, XK_6, XK_7, XK_8, XK_9, XK_0,
-        XK_x, XK_X, XK_m, XK_M, XK_z, XK_Z
-    };
-    const unsigned int num_locks[4] = { 0, LockMask, Mod2Mask, LockMask | Mod2Mask };
-    for (size_t k = 0; k < sizeof(action_keys) / sizeof(action_keys[0]); k++) {
-        KeyCode kc = XKeysymToKeycode(st->dpy, action_keys[k]);
-        if (kc != 0) {
-            for (int l = 0; l < 4; l++) {
-                XGrabKey(st->dpy, kc, Mod4Mask | num_locks[l], st->root, True,
-                         GrabModeAsync, GrabModeAsync);
-            }
-        }
-    }
 }
 
 static void publish_wm_identity(WmState *st) {
@@ -122,7 +115,7 @@ static void discover_existing_windows(WmState *st) {
 
 static void shutdown_wm(WmState *st) {
     wm_cancel_active_drag(st);
-    if (st->desktop_menu.is_visible) {
+    if (st->desktop_menu.is_visible && !st->desktop_menu.gtk_menu) {
         XUngrabPointer(st->dpy, CurrentTime);
     }
     if (st->alttab.is_visible) {
@@ -144,10 +137,14 @@ static void shutdown_wm(WmState *st) {
     snap_preview_destroy(st->dpy, &st->snap_preview);
 
     while (st->clients) {
-        if (st->clients->frame != None) {
-            wm_client_detach_frame(st, st->clients, 1);
+        Client *c = st->clients;
+        int should_remap = (!c->is_minimized && !c->ws_hidden);
+        wm_client_teardown_ex(st, c->win, should_remap);
+    }
+    for (int m = 0; m < MAX_MONITORS; m++) {
+        for (int i = 0; i < MAX_WORKSPACE_COUNT; i++) {
+            bsp_tree_free(&st->bsp_trees[m][i]);
         }
-        wm_client_teardown(st, st->clients->win);
     }
     while (st->strut_list) {
         strut_list_remove(&st->strut_list, st->strut_list->win);
@@ -161,7 +158,80 @@ static void shutdown_wm(WmState *st) {
     cairo_debug_reset_static_data();
 }
 
-int main(void) {
+static int run_gen_config_cli(int argc, char **argv) {
+    ConfigGenTarget target = CONFIG_GEN_ALL;
+    int have_target = 0;
+    int force = 0;
+    const char *out_dir = NULL;
+
+    for (int i = 1; i < argc; i++) {
+        const char *arg = argv[i];
+        if (strcmp(arg, "--gen-config") == 0) {
+            continue;
+        } else if (strcmp(arg, "--force") == 0) {
+            force = 1;
+        } else if (strcmp(arg, "--out-dir") == 0) {
+            if (i + 1 >= argc || argv[i + 1][0] == '\0') {
+                fprintf(stderr, "muzuwm: --out-dir requires a non-empty directory\n");
+                return 2;
+            }
+            out_dir = argv[++i];
+        } else if (strncmp(arg, "--out-dir=", 10) == 0) {
+            if (arg[10] == '\0') {
+                fprintf(stderr, "muzuwm: --out-dir requires a non-empty directory\n");
+                return 2;
+            }
+            out_dir = arg + 10;
+        } else if (arg[0] == '-') {
+            fprintf(stderr, "muzuwm: unknown option '%s'\n", arg);
+            return 2;
+        } else {
+            if (have_target || !config_gen_parse_target(arg, &target)) {
+                fprintf(stderr, "muzuwm: invalid config target '%s'\n", arg);
+                return 2;
+            }
+            have_target = 1;
+        }
+    }
+
+    char default_dir[1024];
+    if (!out_dir) {
+        const char *home = getenv("HOME");
+        if (!home || home[0] != '/') {
+            struct passwd *pw = getpwuid(getuid());
+            home = (pw && pw->pw_dir && pw->pw_dir[0] == '/') ? pw->pw_dir : NULL;
+        }
+        if (!home) {
+            fprintf(stderr, "muzuwm: cannot determine home directory for --gen-config\n");
+            return 1;
+        }
+        int n = snprintf(default_dir, sizeof(default_dir), "%s/.config/muzuwm", home);
+        if (n <= 0 || (size_t)n >= sizeof(default_dir)) {
+            fprintf(stderr, "muzuwm: config path too long\n");
+            return 1;
+        }
+        out_dir = default_dir;
+    }
+
+    if (config_gen_write_defaults(out_dir, target, force) != 0) {
+        fprintf(stderr, "muzuwm: failed to write default configs to '%s': %s\n",
+                out_dir, strerror(errno));
+        return 1;
+    }
+    return 0;
+}
+
+int main(int argc, char **argv) {
+    for (int i = 1; i < argc; i++) {
+        if (strcmp(argv[i], "--gen-config") == 0) {
+            return run_gen_config_cli(argc, argv);
+        }
+        if (strcmp(argv[i], "-v") == 0 || strcmp(argv[i], "--version") == 0) {
+            printf("MUZUwm %s\n", MUZUWM_VERSION);
+            return 0;
+        }
+    }
+
     if (pipe2(sig_pipe, O_NONBLOCK | O_CLOEXEC) != 0) {
         sig_pipe[0] = sig_pipe[1] = -1;
     }
@@ -194,8 +264,15 @@ int main(void) {
     st->num_workspaces = DEFAULT_WORKSPACE_COUNT;
     st->focus_follows_mouse_enabled = 1;
     st->desktop_menu_enabled = 1;
-    st->current_border_width = 2;
+    st->new_window_behavior = CLIENT_FLOATING;
+    for (int m = 0; m < MAX_MONITORS; m++) {
+        for (int i = 0; i < MAX_WORKSPACE_COUNT; i++) {
+            bsp_tree_init(&st->bsp_trees[m][i], BSP_SCHEME_LONGEST_SIDE);
+        }
+    }
     st->last_x_time = CurrentTime;
+    st->running_flag = &running;
+    st->sig_fd = sig_pipe[0];
 
     st->dpy = XOpenDisplay(NULL);
     if (!st->dpy) {
@@ -238,8 +315,9 @@ int main(void) {
 
     XSetErrorHandler(x_error_handler);
 
+    st->has_xsync = wm_sync_init(st->dpy, &st->xsync_event_base, &st->xsync_error_base);
+
     wm_atoms_init(st->dpy, &st->atoms);
-    titlebar_config_init_defaults(&st->tb_cfg);
     publish_wm_identity(st);
 
     st->cfg.mon_x = st->monitors[0].x;
@@ -249,32 +327,44 @@ int main(void) {
     st->cfg.master_count = 1;
     st->cfg.current_workspace = 0;
 
+    config_rules_ensure_files();
+    char theme_mode[32];
+    char theme_backend[32];
+    config_get_theme_mode(theme_mode, sizeof(theme_mode));
+    config_get_theme_backend(theme_backend, sizeof(theme_backend));
+    theme_load(&st->theme, theme_mode, theme_backend);
+    XSetErrorHandler(x_error_handler);
+    beb4u_load(st->dpy, &st->beb4u);
+    st->focus_follows_mouse_enabled = config_is_focus_follows_mouse_enabled();
+    st->desktop_menu_enabled = config_is_desktop_menu_enabled();
+    st->min_window_w = config_get_min_window_width();
+    st->min_window_h = config_get_min_window_height();
+    st->cfg.border_width = beb4u_effective_border_width(&st->beb4u, NULL);
+
     snap_preview_init(st->dpy, st->root, &st->snap_preview);
-    menu_init(st->dpy, &st->desktop_menu, NULL, wm_desktop_menu_callback, st);
+    snap_preview_apply_theme(st->dpy, &st->snap_preview, &st->theme);
+    menu_init(st->dpy, &st->desktop_menu, &st->theme, wm_desktop_menu_callback, st);
     menu_add_item(&st->desktop_menu, "Terminal", DESKTOP_ACTION_TERMINAL);
     menu_add_item(&st->desktop_menu, "Internet", DESKTOP_ACTION_INTERNET);
     menu_add_separator(&st->desktop_menu);
     menu_add_item(&st->desktop_menu, "Settings", DESKTOP_ACTION_SETTINGS);
     menu_add_separator(&st->desktop_menu);
     menu_add_item(&st->desktop_menu, "Log Out", DESKTOP_ACTION_LOGOUT);
-    alttab_init(st->dpy, &st->alttab, NULL);
+    alttab_init(st->dpy, &st->alttab, &st->theme);
 
-    config_rules_ensure_files();
     st->cfg.master_count = config_get_master_count();
-    wm_load_appearance_settings(st);
+    st->new_window_behavior = config_get_new_window_behavior();
     wm_apply_global_keyboard_layout(st, 1);
     st->num_workspaces = config_get_workspace_count();
     workspace_publish_ewmh(st->dpy, st->root, st->num_workspaces, st->cfg.current_workspace);
     st->alttab_enabled = config_is_alttab_enabled();
     shortcuts_load(&st->sc);
+    config_rules_load_window_rules(&st->rules);
     shortcuts_grab_keys(st->dpy, st->root, &st->sc);
     wm_grab_alttab_keys(st, st->alttab_enabled);
-    grab_super_action_keys(st);
 
     wm_refresh_struts_and_workarea(st);
     discover_existing_windows(st);
-    wm_reload_titlebar_config(st);
-    config_run_autostart();
 
     XEvent ev;
     while (running && !st->should_quit) {
@@ -282,10 +372,26 @@ int main(void) {
             XNextEvent(st->dpy, &ev);
             wm_handle_event(st, &ev);
         }
+#ifdef HAVE_GTK3
+        if (st->theme.use_gtk3) {
+            while (gtk_events_pending()) {
+                gtk_main_iteration_do(FALSE);
+            }
+            if (!st->desktop_menu.is_visible && st->desktop_menu.gtk_menu != NULL) {
+                menu_hide(st->dpy, &st->desktop_menu);
+            }
+        }
+#endif
         if (!running || st->should_quit) break;
         wm_flush_pending_reloads(st);
         XFlush(st->dpy);
         int timeout_ms = wm_next_reload_timeout_ms(st);
+#ifdef HAVE_GTK3
+        if (st->desktop_menu.is_visible && st->desktop_menu.gtk_menu != NULL &&
+            (timeout_ms < 0 || timeout_ms > 16)) {
+            timeout_ms = 16;
+        }
+#endif
         int wr = 0;
         if (timeout_ms < 0) {
             wr = wm_wait_x11_or_signal(x11_fd, sig_pipe[0]);

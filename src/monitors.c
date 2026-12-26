@@ -132,6 +132,55 @@ int monitor_find_for_rect(const Monitor *mons, int count, int rx, int ry, int rw
     return best_idx;
 }
 
+int monitor_step_index(int current, int delta, int count) {
+    if (count <= 1) return -1;
+    if (current < 0 || current >= count) current = 0;
+    int step = delta % count;
+    return (current + step + count) % count;
+}
+
+void monitor_map_rect_relative(const Monitor *src, const Monitor *dst,
+                               int x, int y, int w, int h,
+                               int *out_x, int *out_y, int *out_w, int *out_h) {
+    if (!src || !dst) {
+        if (out_x) *out_x = x;
+        if (out_y) *out_y = y;
+        if (out_w) *out_w = w;
+        if (out_h) *out_h = h;
+        return;
+    }
+
+    int swx = src->x + src->left_inset;
+    int swy = src->y + src->top_inset;
+
+    int dwx = dst->x + dst->left_inset;
+    int dwy = dst->y + dst->top_inset;
+    int dww = dst->width - dst->left_inset - dst->right_inset;
+    int dwh = dst->height - dst->top_inset - dst->bottom_inset;
+    if (dww < 1) dww = 1;
+    if (dwh < 1) dwh = 1;
+
+    int rel_x = x - swx;
+    int rel_y = y - swy;
+
+    int nw = (w > 0) ? w : 1;
+    int nh = (h > 0) ? h : 1;
+    if (nw > dww) nw = dww;
+    if (nh > dwh) nh = dwh;
+
+    int nx = dwx + rel_x;
+    int ny = dwy + rel_y;
+    if (nx < dwx) nx = dwx;
+    if (ny < dwy) ny = dwy;
+    if (nx + nw > dwx + dww) nx = dwx + dww - nw;
+    if (ny + nh > dwy + dwh) ny = dwy + dwh - nh;
+
+    if (out_x) *out_x = nx;
+    if (out_y) *out_y = ny;
+    if (out_w) *out_w = nw;
+    if (out_h) *out_h = nh;
+}
+
 static int ranges_overlap(int a1, int a2, int b1, int b2) {
     return (a1 <= b2) && (b1 <= a2);
 }

@@ -21,8 +21,12 @@ test -f config/picom.conf
 test ! -e config/rofi/config.rasi
 test ! -e config/panel/tint2rc
 ! grep -qE "tint2|rofi|plank" bin/muzu-session
-python3 -B -c "import py_compile; py_compile.compile('Python/muzuwm_settings.py', '/tmp/muzuwm_settings_check.pyc', doraise=True); py_compile.compile('Python/muzuwm_updater.py', '/tmp/muzuwm_updater_check.pyc', doraise=True); py_compile.compile('bin/muzu', '/tmp/muzu_cli_check.pyc', doraise=True)"
-rm -f /tmp/muzuwm_settings_check.pyc /tmp/muzuwm_updater_check.pyc /tmp/muzu_cli_check.pyc
+! grep -q "mzshell" bin/muzu-session
+test -f config/muzuwm-portals.conf
+grep -q "org.freedesktop.impl.portal.FileChooser=gtk" config/muzuwm-portals.conf
+python3 -B -c "import py_compile; py_compile.compile('Python/muzuwm_settings.py', '/tmp/muzuwm_settings_check.pyc', doraise=True); py_compile.compile('bin/muzu', '/tmp/muzu_cli_check.pyc', doraise=True)"
+rm -f /tmp/muzuwm_settings_check.pyc /tmp/muzu_cli_check.pyc
+test ! -e Python/muzuwm_updater.py
 test -f desktop/muzuwm.desktop
 
 echo "Testing DESTDIR install (including stale legacy mzml cleanup)..."
@@ -39,17 +43,27 @@ test -x "$DEST/usr/bin/muzu-session"
 test -x "$DEST/usr/bin/muzu"
 test -x "$DEST/usr/bin/muzu-s"
 test -x "$DEST/usr/bin/muzuwm-settings"
-test -x "$DEST/usr/bin/muzuwm-updater"
+test ! -e "$DEST/usr/bin/muzuwm-updater"
 test -f "$DEST/usr/share/xsessions/muzuwm.desktop"
+test -f "$DEST/usr/share/xdg-desktop-portal/muzuwm-portals.conf"
 test -d "$DEST/etc/muzuwm"
+test -f "$DEST/etc/muzuwm/VERSION"
+cmp -s VERSION "$DEST/etc/muzuwm/VERSION"
+test -f "$DEST/etc/muzuwm/b4u.conf"
+test -f "$DEST/etc/muzuwm/shortcuts.conf"
 test -f "$DEST/etc/muzuwm/picom.conf"
 test ! -e "$DEST/etc/muzuwm/tint2rc"
 test ! -e "$DEST/etc/muzuwm/rofi"
 
 "$DEST/usr/bin/muzu" --help >/dev/null
+! "$DEST/usr/bin/muzu" -u >/dev/null 2>&1
+! "$DEST/usr/bin/muzu" --update >/dev/null 2>&1
+! "$DEST/usr/bin/muzu" -c >/dev/null 2>&1
 ! grep -q "5\.2\.445720" bin/muzu
+EXPECTED_VERSION=$(tr -d '\r\n' < VERSION)
 VER_OUT=$("$DEST/usr/bin/muzu" -v)
-echo "$VER_OUT" | grep -qF "MUZUwm 0.5.11(12-20-2026)"
+echo "$VER_OUT" | grep -qF "MUZUwm $EXPECTED_VERSION"
+! echo "$VER_OUT" | grep -qF "0.5.12(12-20-2026)"
 printf '#!/bin/sh\n' > "$DEST/usr/bin/mzml"
 chmod +x "$DEST/usr/bin/mzml"
 "$DEST/usr/bin/muzu" --uninstall --yes --prefix "$DEST/usr" >/dev/null
@@ -59,6 +73,7 @@ test ! -e "$DEST/usr/bin/muzu"
 test ! -e "$DEST/usr/bin/muzu-s"
 test ! -e "$DEST/usr/bin/muzuwm-updater"
 test ! -e "$DEST/usr/share/xsessions/muzuwm.desktop"
+test ! -e "$DEST/usr/share/xdg-desktop-portal/muzuwm-portals.conf"
 test ! -e "$DEST/etc/muzuwm"
 
 mkdir -p "$DEST/usr/bin"
@@ -66,6 +81,7 @@ printf '#!/bin/sh\n' > "$DEST/usr/bin/mzml"
 chmod +x "$DEST/usr/bin/mzml"
 make uninstall DESTDIR="$DEST" PREFIX=/usr
 test ! -e "$DEST/usr/bin/mzml"
+test ! -e "$DEST/usr/share/xdg-desktop-portal/muzuwm-portals.conf"
 
 echo "Testing session script compositor launch, toggle, override, and duplicate guard..."
 STUB_DIR=$(mktemp -d)
@@ -106,5 +122,101 @@ test ! -s "$STUB_DIR/picom.log"
 rm -rf "$STUB_DIR"
 trap - EXIT
 
+echo "Testing session script D-Bus env sync, polkit, Fluid LDE shell, and XDG autostart..."
+STUB_DIR=$(mktemp -d)
+trap 'rm -rf "$STUB_DIR"' EXIT
+mkdir -p "$STUB_DIR/bin" "$STUB_DIR/home/.config/muzuwm"
+printf '#!/bin/sh\nexit 0\n' > "$STUB_DIR/bin/muzuwm"
+printf '#!/bin/sh\necho 1000\n' > "$STUB_DIR/bin/id"
+printf '#!/bin/sh\n[ "${STUB_PGREP_MATCH:-0}" = "1" ] && exit 0 || exit 1\n' > "$STUB_DIR/bin/pgrep"
+cat << EOF > "$STUB_DIR/bin/dbus-update-activation-environment"
+#!/bin/sh
+printf "%s\n" "\$*" >> "$STUB_DIR/dbus.log"
+if [ "\${STUB_DBUS_SYSTEMD_FAIL:-0}" = "1" ] && [ "\${1:-}" = "--systemd" ]; then
+    exit 1
+fi
+exit 0
+EOF
+printf '#!/bin/sh\nprintf "%%s\\n" "$*" >> "%s/fluid-session.log"\n' "$STUB_DIR" > "$STUB_DIR/bin/fluid-session"
+printf '#!/bin/sh\nprintf "%%s\\n" "$*" >> "%s/lxpolkit.log"\n' "$STUB_DIR" > "$STUB_DIR/bin/lxpolkit"
+printf '#!/bin/sh\nprintf "%%s\\n" "$*" >> "%s/dex.log"\n' "$STUB_DIR" > "$STUB_DIR/bin/dex"
+chmod +x "$STUB_DIR/bin/"*
+
+# (1) Default: dbus sync, polkit=1 (lxpolkit once), shell=auto (fluid-session once), xdg_autostart=0 (dex skipped)
+HOME="$STUB_DIR/home" PATH="$STUB_DIR/bin:/usr/bin:/bin" /bin/sh bin/muzu-session
+sleep 0.1
+test "$(wc -l < "$STUB_DIR/dbus.log")" -eq 1
+grep -q -- "--systemd DISPLAY XAUTHORITY XDG_CURRENT_DESKTOP XDG_SESSION_DESKTOP" "$STUB_DIR/dbus.log"
+test "$(wc -l < "$STUB_DIR/lxpolkit.log")" -eq 1
+test "$(wc -l < "$STUB_DIR/fluid-session.log")" -eq 1
+test ! -s "$STUB_DIR/dex.log"
+
+# (2) dbus-update-activation-environment fallback when --systemd returns 1
+: > "$STUB_DIR/dbus.log"
+: > "$STUB_DIR/lxpolkit.log"
+: > "$STUB_DIR/fluid-session.log"
+STUB_DBUS_SYSTEMD_FAIL=1 HOME="$STUB_DIR/home" PATH="$STUB_DIR/bin:/usr/bin:/bin" /bin/sh bin/muzu-session
+sleep 0.1
+test "$(wc -l < "$STUB_DIR/dbus.log")" -eq 2
+grep -qx -- "--systemd DISPLAY XAUTHORITY XDG_CURRENT_DESKTOP XDG_SESSION_DESKTOP" "$STUB_DIR/dbus.log"
+grep -qx -- "DISPLAY XAUTHORITY XDG_CURRENT_DESKTOP XDG_SESSION_DESKTOP" "$STUB_DIR/dbus.log"
+
+# (3) enable_polkit = 0 suppresses lxpolkit
+: > "$STUB_DIR/lxpolkit.log"
+printf 'enable_polkit = 0\n' > "$STUB_DIR/home/.config/muzuwm/muzuwm.conf"
+HOME="$STUB_DIR/home" PATH="$STUB_DIR/bin:/usr/bin:/bin" /bin/sh bin/muzu-session
+sleep 0.1
+test ! -s "$STUB_DIR/lxpolkit.log"
+
+# (4) desktop_shell = none suppresses fluid-session
+: > "$STUB_DIR/fluid-session.log"
+printf 'desktop_shell = none\n' > "$STUB_DIR/home/.config/muzuwm/muzuwm.conf"
+HOME="$STUB_DIR/home" PATH="$STUB_DIR/bin:/usr/bin:/bin" /bin/sh bin/muzu-session
+sleep 0.1
+test ! -s "$STUB_DIR/fluid-session.log"
+
+# (5) STUB_PGREP_MATCH=1 suppresses duplicate lxpolkit launch
+: > "$STUB_DIR/lxpolkit.log"
+printf 'enable_polkit = 1\n' > "$STUB_DIR/home/.config/muzuwm/muzuwm.conf"
+STUB_PGREP_MATCH=1 HOME="$STUB_DIR/home" PATH="$STUB_DIR/bin:/usr/bin:/bin" /bin/sh bin/muzu-session
+sleep 0.1
+test ! -s "$STUB_DIR/lxpolkit.log"
+
+# (6) MUZU_ENABLE_XDG_AUTOSTART=1 launches dex --autostart --environment MUZUwm once
+: > "$STUB_DIR/dex.log"
+MUZU_ENABLE_XDG_AUTOSTART=1 HOME="$STUB_DIR/home" PATH="$STUB_DIR/bin:/usr/bin:/bin" /bin/sh bin/muzu-session
+sleep 0.1
+test "$(wc -l < "$STUB_DIR/dex.log")" -eq 1
+grep -qx -- "--autostart --environment MUZUwm" "$STUB_DIR/dex.log"
+
+# (7) desktop_shell = auto with only fluid-bar present launches fluid-bar once
+rm -f "$STUB_DIR/bin/fluid-session"
+printf '#!/bin/sh\nprintf "%%s\\n" "$*" >> "%s/fluid-bar.log"\n' "$STUB_DIR" > "$STUB_DIR/bin/fluid-bar"
+chmod +x "$STUB_DIR/bin/fluid-bar"
+printf 'desktop_shell = auto\n' > "$STUB_DIR/home/.config/muzuwm/muzuwm.conf"
+HOME="$STUB_DIR/home" PATH="$STUB_DIR/bin:/usr/bin:/bin" /bin/sh bin/muzu-session
+sleep 0.1
+test "$(wc -l < "$STUB_DIR/fluid-bar.log")" -eq 1
+
+rm -rf "$STUB_DIR"
+trap - EXIT
+
 rm -rf "$DEST"
+
+echo "Testing VERSION single source of truth..."
+EXPECTED_VERSION=$(tr -d '\r\n' < VERSION)
+test -n "$EXPECTED_VERSION"
+test "$(./muzuwm --version)" = "MUZUwm $EXPECTED_VERSION"
+test "$(./muzuwm -v)" = "MUZUwm $EXPECTED_VERSION"
+MUZU_VER_OUT=$(python3 bin/muzu -v)
+echo "$MUZU_VER_OUT" | grep -qF "$EXPECTED_VERSION"
+! echo "$MUZU_VER_OUT" | grep -qF "0.5.12(12-20-2026)"
+TMP=$(mktemp -d)
+trap 'rm -rf "$TMP"' EXIT
+make install DESTDIR="$TMP" >/dev/null
+test -f "$TMP/etc/muzuwm/VERSION"
+cmp -s VERSION "$TMP/etc/muzuwm/VERSION"
+rm -rf "$TMP"
+trap - EXIT
+
 echo "test_session_install passed!"

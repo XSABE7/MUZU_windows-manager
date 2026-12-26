@@ -454,10 +454,12 @@ void ewmh_apply_fullscreen(Display *dpy, Client *c, LayoutConfig *cfg, int enabl
 
         if (dpy && c->win != None) {
             Window outer = client_outer_win(c);
+            unsigned int fw = (unsigned int)((c->width > 0) ? c->width : 1);
+            unsigned int fh = (unsigned int)((c->height > 0) ? c->height : 1);
             XSetWindowBorderWidth(dpy, outer, 0);
-            XMoveResizeWindow(dpy, outer, c->x, c->y, c->width, c->height);
+            XMoveResizeWindow(dpy, outer, c->x, c->y, fw, fh);
             if (c->frame != None) {
-                XMoveResizeWindow(dpy, c->win, 0, 0, c->width, c->height);
+                XMoveResizeWindow(dpy, c->win, 0, 0, fw, fh);
                 ewmh_set_frame_extents(dpy, c->win, 0, 0, 0, 0);
             }
             XRaiseWindow(dpy, outer);
@@ -476,14 +478,13 @@ void ewmh_apply_fullscreen(Display *dpy, Client *c, LayoutConfig *cfg, int enabl
         if (dpy && c->win != None) {
             Window outer = client_outer_win(c);
             int bw = (cfg->border_width > 0) ? cfg->border_width : 0;
+            unsigned int fw = (unsigned int)((c->width > 0) ? c->width : 1);
+            unsigned int fh = (unsigned int)((c->height > 0) ? c->height : 1);
             XSetWindowBorderWidth(dpy, outer, (unsigned int)bw);
-            XMoveResizeWindow(dpy, outer, c->x, c->y, c->width, c->height);
+            XMoveResizeWindow(dpy, outer, c->x, c->y, fw, fh);
             if (c->frame != None) {
-                int th = (c->titlebar_height > 0) ? c->titlebar_height : 0;
-                int ch = c->height - th;
-                if (ch < 10) ch = 10;
-                XMoveResizeWindow(dpy, c->win, 0, th, c->width, ch);
-                ewmh_set_frame_extents(dpy, c->win, 0, 0, th, 0);
+                XMoveResizeWindow(dpy, c->win, 0, 0, fw, fh);
+                ewmh_set_frame_extents(dpy, c->win, 0, 0, 0, 0);
             }
             ewmh_sync_client_state_all(dpy, c);
         }

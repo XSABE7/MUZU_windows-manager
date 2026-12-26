@@ -4,13 +4,46 @@
 
 # MUZUwm Desktop Session Manager
 
-# 1. Environment & Cursor
+# 1. Environment, D-Bus Sync & Cursor
 export XDG_CURRENT_DESKTOP=MUZUwm
 export XDG_SESSION_DESKTOP=muzuwm
+
+if command -v dbus-update-activation-environment >/dev/null 2>&1; then
+    dbus-update-activation-environment --systemd DISPLAY XAUTHORITY XDG_CURRENT_DESKTOP XDG_SESSION_DESKTOP >/dev/null 2>&1 || \
+        dbus-update-activation-environment DISPLAY XAUTHORITY XDG_CURRENT_DESKTOP XDG_SESSION_DESKTOP >/dev/null 2>&1 || true
+fi
 
 if command -v xsetroot >/dev/null 2>&1; then
     xsetroot -cursor_name left_ptr
 fi
+
+# Read key from system/user configs with env override ("bool" or "str" mode)
+read_cfg_opt() {
+    _key="$1"
+    _res="$2"
+    _env_val="$3"
+    _mode="$4"
+    for _cfg in "/etc/muzuwm/muzuwm.conf" "${HOME}/.config/muzuwm/muzuwm.conf" "${HOME}/.config/muzuwm/settings.conf"; do
+        if [ -r "$_cfg" ] && command -v grep >/dev/null 2>&1; then
+            _val=$(grep -E "^[[:space:]]*${_key}[[:space:]]*=" "$_cfg" 2>/dev/null | head -n 1 | sed 's/^[^=]*=//;s/#.*$//;s/^[[:space:]]*//;s/[[:space:]]*$//')
+            if [ "$_mode" = "bool" ]; then
+                case "$_val" in
+                    0|1) _res="$_val" ;;
+                esac
+            elif [ -n "$_val" ]; then
+                _res="$_val"
+            fi
+        fi
+    done
+    if [ "$_mode" = "bool" ]; then
+        case "$_env_val" in
+            0|1) _res="$_env_val" ;;
+        esac
+    elif [ -n "$_env_val" ]; then
+        _res="$_env_val"
+    fi
+    printf '%s' "$_res"
+}
 
 # 2. Wallpaper
 WP_PATH="${HOME}/.config/muzuwm/wallpaper.png"
@@ -19,27 +52,20 @@ if [ -f "$WP_PATH" ] && command -v feh >/dev/null 2>&1; then
 elif [ -f "$WP_PATH" ] && command -v xwallpaper >/dev/null 2>&1; then
     xwallpaper --zoom "$WP_PATH" &
 elif command -v xsetroot >/dev/null 2>&1; then
-    xsetroot -solid "#1e1e2e"
+    THEME_MODE=$(read_cfg_opt "theme_mode" "light" "${MUZU_THEME_MODE:-}" "str")
+    case "$THEME_MODE" in
+        dark|Dark|DARK)
+            BG_HEX="#222222"
+            ;;
+        *)
+            BG_HEX="#f5f5f5"
+            ;;
+    esac
+    xsetroot -solid "$BG_HEX"
 fi
 
 # 3. Optional GPU Compositor (picom v12.5+ / v13)
-ENABLE_COMP=1
-for _cfg in "/etc/muzuwm/muzuwm.conf" "${HOME}/.config/muzuwm/muzuwm.conf" "${HOME}/.config/muzuwm/settings.conf"; do
-    if [ -r "$_cfg" ]; then
-        _val=$(grep -E '^[[:space:]]*enable_compositor[[:space:]]*=' "$_cfg" 2>/dev/null | head -n 1 | sed 's/^[^=]*=[[:space:]]*//' | tr -d '[:space:]')
-        if [ "$_val" = "0" ]; then
-            ENABLE_COMP=0
-        elif [ "$_val" = "1" ]; then
-            ENABLE_COMP=1
-        fi
-    fi
-done
-
-if [ -n "${MUZU_ENABLE_COMPOSITOR:-}" ]; then
-    case "$MUZU_ENABLE_COMPOSITOR" in
-        0|1) ENABLE_COMP="$MUZU_ENABLE_COMPOSITOR" ;;
-    esac
-fi
+ENABLE_COMP=$(read_cfg_opt "enable_compositor" "1" "${MUZU_ENABLE_COMPOSITOR:-}" "bool")
 
 if [ "$ENABLE_COMP" = "1" ] && command -v picom >/dev/null 2>&1; then
     _uid=$(id -u)
@@ -66,10 +92,70 @@ if [ "$ENABLE_COMP" = "1" ] && command -v picom >/dev/null 2>&1; then
     fi
 fi
 
-# 4. Desktop Shell (MZshell - optional / future)
-if command -v mzshell >/dev/null 2>&1; then
-    mzshell &
+# 4. Polkit Authentication Agent
+ENABLE_POLKIT=$(read_cfg_opt "enable_polkit" "1" "${MUZU_ENABLE_POLKIT:-}" "bool")
+if [ "$ENABLE_POLKIT" = "1" ]; then
+    POLKIT_BIN=""
+    for _cand in \
+        "/usr/lib/policykit-1-gnome/polkit-gnome-authentication-agent-1" \
+        "/usr/libexec/polkit-gnome-authentication-agent-1" \
+        "lxpolkit" \
+        "lxqt-policykit-agent" \
+        "xfce-polkit"; do
+        case "$_cand" in
+            /*)
+                if [ -x "$_cand" ]; then
+                    POLKIT_BIN="$_cand"
+                    break
+                fi
+                ;;
+            *)
+                if command -v "$_cand" >/dev/null 2>&1; then
+                    POLKIT_BIN="$_cand"
+                    break
+                fi
+                ;;
+        esac
+    done
+
+    if [ -n "$POLKIT_BIN" ]; then
+        _polkit_running=0
+        if command -v pgrep >/dev/null 2>&1 && command -v id >/dev/null 2>&1; then
+            _uid=$(id -u)
+            if pgrep -u "$_uid" -f 'polkit-gnome-authentication-agent-1|lxpolkit|lxqt-policykit-agent|xfce-polkit' >/dev/null 2>&1; then
+                _polkit_running=1
+            fi
+        fi
+        if [ "$_polkit_running" = "0" ]; then
+            "$POLKIT_BIN" >/dev/null 2>&1 &
+        fi
+    fi
 fi
 
-# 5. Launch Core Window Manager
+# 5. Desktop Shell (Fluid LDE / Custom)
+DESKTOP_SHELL=$(read_cfg_opt "desktop_shell" "auto" "${MUZU_DESKTOP_SHELL:-}" "str")
+case "$DESKTOP_SHELL" in
+    none|"")
+        ;;
+    auto)
+        if command -v fluid-session >/dev/null 2>&1; then
+            fluid-session >/dev/null 2>&1 &
+        elif command -v fluid-bar >/dev/null 2>&1; then
+            fluid-bar >/dev/null 2>&1 &
+        fi
+        ;;
+    *)
+        if command -v "$DESKTOP_SHELL" >/dev/null 2>&1; then
+            "$DESKTOP_SHELL" >/dev/null 2>&1 &
+        fi
+        ;;
+esac
+
+# 6. Optional XDG Autostart (off by default)
+ENABLE_XDG_AUTOSTART=$(read_cfg_opt "enable_xdg_autostart" "0" "${MUZU_ENABLE_XDG_AUTOSTART:-}" "bool")
+if [ "$ENABLE_XDG_AUTOSTART" = "1" ] && command -v dex >/dev/null 2>&1; then
+    dex --autostart --environment MUZUwm >/dev/null 2>&1 &
+fi
+
+# 7. Launch Core Window Manager
 exec muzuwm

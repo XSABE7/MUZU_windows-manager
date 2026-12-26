@@ -5,14 +5,15 @@
 #define MUZU_FRAME_H
 
 #include "wm_state.h"
+#include "beb4u.h"
 
 void wm_apply_client_border(WmState *st, const Client *c, int bw);
-void wm_publish_titlebar_state(WmState *st);
 void wm_client_sync_geometry(WmState *st, Client *c);
 void wm_send_synthetic_configure_notify(WmState *st, const Client *c);
-void wm_clamp_floating_vertical(WmState *st, Client *c, int min_h);
-void wm_client_attach_frame(WmState *st, Client *c);
-void wm_client_detach_frame(WmState *st, Client *c, int restore_floating_height);
-void wm_reload_titlebar_config(WmState *st);
+int wm_client_ensure_deco_frame(WmState *st, Client *c, int map_now);
+void wm_client_destroy_deco_frame(WmState *st, Client *c, int remap_client);
+void wm_client_render_titlebar(WmState *st, const Client *c);
+void client_toggle_maximize(Display *dpy, Client *c, LayoutConfig *cfg,
+                            const Beb4uConfig *beb4u);
 
 #endif

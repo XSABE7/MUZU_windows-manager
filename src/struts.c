@@ -6,6 +6,7 @@
 #include "struts.h"
 
 #define STRUT_MAX_VALUE 32768UL
+#define STRUT_MAX_ENTRIES 64
 
 typedef struct {
     Display *dpy;
@@ -33,12 +34,15 @@ int strut_clamp_value(unsigned long raw) {
 
 void strut_list_add_or_update(StrutList **head, Window win, const StrutPartial *strut) {
     if (!head || !strut) return;
+    int count = 0;
     for (StrutList *curr = *head; curr; curr = curr->next) {
         if (curr->win == win) {
             curr->strut = *strut;
             return;
         }
+        count++;
     }
+    if (count >= STRUT_MAX_ENTRIES) return;
     StrutList *node = malloc(sizeof(StrutList));
     if (!node) return;
     node->win = win;

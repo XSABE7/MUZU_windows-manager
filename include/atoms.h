@@ -54,13 +54,13 @@ typedef struct {
     Atom net_num_desktops;
     Atom net_cur_desktop;
     Atom net_wm_desktop;
+    Atom net_wm_sync_request;
+    Atom net_wm_sync_request_counter;
     Atom wm_change_state;
     Atom motif_wm_hints;
     Atom gtk_frame_extents;
     Atom utf8_string;
     Atom muzu_reload_settings;
-    Atom muzu_titlebar_config;
-    Atom muzu_titlebar_state;
 } WmAtoms;
 
 const char *const *wm_atoms_names(size_t *out_count);

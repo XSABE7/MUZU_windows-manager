@@ -6,6 +6,7 @@
 #include <stdlib.h>
 #include <string.h>
 #include "alttab.h"
+#include "theme.h"
 #include "wm.h"
 
 int main(void) {
@@ -123,6 +124,72 @@ int main(void) {
     alttab_populate_workspace(NULL, &at, &ws0, 0);
     assert(at.app_count == 1);
     assert(alttab_get_selected_window(&at) == 401);
+    alttab_cleanup(&at);
+
+    // Test 6: Multi-row grid wrapping stays within ALTTAB_MAX_RATIO of screen width
+    const char *distinct_names[12] = {
+        "Alpha", "Bravo", "Charlie", "Delta", "Echo", "Foxtrot",
+        "Golf", "Hotel", "India", "Juliet", "Kilo", "Lima"
+    };
+    Client many[12] = {0};
+    for (int i = 0; i < 12; i++) {
+        many[i].win = 500 + i;
+        snprintf(many[i].title, sizeof(many[i].title), "%s", distinct_names[i]);
+        many[i].next = (i < 11) ? &many[i + 1] : NULL;
+    }
+    alttab_populate(NULL, &at, &many[0]);
+    assert(at.app_count == 12);
+    alttab_calculate_geometry(&at, 800, 600);
+    assert(at.rows >= 2);
+    assert(at.width <= 800);
+    assert(at.height == at.rows * ALTTAB_ITEM_HEIGHT + ALTTAB_LABEL_HEIGHT + ALTTAB_PADDING_Y * 2);
+    alttab_cleanup(&at);
+
+    // Test 7: Theme initialization, setter, and themed rendering
+    GtkTheme light_theme = {0};
+    GtkTheme dark_theme = {0};
+    theme_load_with_ini(&light_theme, "light", "cairo", NULL);
+    theme_load_with_ini(&dark_theme, "dark", "cairo", NULL);
+
+    alttab_init(NULL, &at, &light_theme);
+    assert(at.theme == &light_theme);
+    alttab_set_theme(&at, &dark_theme);
+    assert(at.theme == &dark_theme);
+
+    Client tc = {.win = 601, .workspace = 0};
+    strncpy(tc.title, "Terminal", sizeof(tc.title) - 1);
+    alttab_populate(NULL, &at, &tc);
+    alttab_calculate_geometry(&at, 1920, 1080);
+    at.surface = cairo_image_surface_create(CAIRO_FORMAT_ARGB32, at.width, at.height);
+    assert(at.surface != NULL);
+
+    alttab_render(NULL, &at);
+    cairo_surface_flush(at.surface);
+    unsigned char *at_data = cairo_image_surface_get_data(at.surface);
+    int at_stride = cairo_image_surface_get_stride(at.surface);
+    unsigned int center_px = ((unsigned int *)(at_data + (at.height / 2) * at_stride))[at.width - 6];
+    assert(((center_px >> 16) & 0xFFu) == 0x22);
+    assert(((center_px >> 8) & 0xFFu) == 0x22);
+    assert((center_px & 0xFFu) == 0x22);
+
+    alttab_set_theme(&at, &light_theme);
+    assert(at.theme == &light_theme);
+    alttab_render(NULL, &at);
+    cairo_surface_flush(at.surface);
+    center_px = ((unsigned int *)(at_data + (at.height / 2) * at_stride))[at.width - 6];
+    assert(((center_px >> 16) & 0xFFu) == 0xf5);
+    assert(((center_px >> 8) & 0xFFu) == 0xf5);
+    assert((center_px & 0xFFu) == 0xf5);
+
+    alttab_set_theme(&at, NULL);
+    assert(at.theme == NULL);
+    alttab_render(NULL, &at);
+    cairo_surface_flush(at.surface);
+    center_px = ((unsigned int *)(at_data + (at.height / 2) * at_stride))[at.width - 6];
+    assert(((center_px >> 16) & 0xFFu) == 0xf5);
+    assert(((center_px >> 8) & 0xFFu) == 0xf5);
+    assert((center_px & 0xFFu) == 0xf5);
+
     alttab_cleanup(&at);
 
     printf("test_alttab passed!\n");

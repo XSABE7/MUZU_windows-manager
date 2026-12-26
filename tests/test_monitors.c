@@ -82,6 +82,35 @@ int main(void) {
     monitor_calculate_global_workarea(dual, 1, NULL, 1920, 1080, &gwx, &gwy, &gww, &gwh);
     assert(gwx == 10 && gwy == 28 && gww == 1910 && gwh == 1052);
 
+    // Test 7: monitor_step_index wrap-around and single/zero monitor no-op
+    assert(monitor_step_index(0, 1, 1) == -1);
+    assert(monitor_step_index(0, -1, 0) == -1);
+    assert(monitor_step_index(1, 1, 2) == 0);
+    assert(monitor_step_index(0, -1, 2) == 1);
+    assert(monitor_step_index(0, -1, 3) == 2);
+    assert(monitor_step_index(2, 1, 3) == 0);
+
+    // Test 8: monitor_map_rect_relative preserves relative offset and clamps to destination workarea
+    Monitor src = { .x = 0, .y = 0, .width = 1920, .height = 1080, .primary = 1 };
+    Monitor dst = { .x = 1920, .y = 0, .width = 1280, .height = 720, .top_inset = 24, .primary = 0 };
+    int mx = 0, my = 0, mw = 0, mh = 0;
+
+    // Fits comfortably: preserves exact relative offset from src workarea origin
+    monitor_map_rect_relative(&src, &dst, 100, 50, 800, 500, &mx, &my, &mw, &mh);
+    assert(mx == 2020 && my == 74 && mw == 800 && mh == 500);
+
+    // Oversized window and off-right/bottom offset: clamps size and origin strictly inside dst workarea
+    monitor_map_rect_relative(&src, &dst, 1600, 900, 1600, 900, &mx, &my, &mw, &mh);
+    assert(mx == 1920 && my == 24 && mw == 1280 && mh == 696);
+
+    // Fits in size, pushed past bottom-right edge: clamps origin inside [1920..3200] x [24..720]
+    monitor_map_rect_relative(&src, &dst, 1200, 600, 600, 400, &mx, &my, &mw, &mh);
+    assert(mx == 2600 && my == 320 && mw == 600 && mh == 400);
+
+    // Negative offset: clamps origin to destination workarea top-left
+    monitor_map_rect_relative(&src, &dst, -40, -20, 500, 300, &mx, &my, &mw, &mh);
+    assert(mx == 1920 && my == 24 && mw == 500 && mh == 300);
+
     printf("test_monitors passed!\n");
     return 0;
 }

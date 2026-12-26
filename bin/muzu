@@ -6,17 +6,14 @@
 MUZUwm Unified CLI (`muzu` / `muzu-s`)
 """
 
-import json
 import os
 import re
 import shutil
 import subprocess
 import sys
 
-BASE_VERSION = "0.5.11(12-20-2026)"
 CONFIG_DIR = os.path.expanduser("~/.config/muzuwm")
 CACHE_DIR = os.path.expanduser("~/.cache/muzuwm")
-STATE_FILE = os.path.join(CONFIG_DIR, "update_state.json")
 
 _SAFE_PREFIX_RE = re.compile(r"^/[A-Za-z0-9._/+@-]+$")
 _FORBIDDEN_PREFIXES = frozenset({
@@ -96,17 +93,35 @@ def _detect_prefix(explicit_prefix=None):
     return "/usr/local"
 
 
-def cmd_version():
-    state = {}
-    if os.path.exists(STATE_FILE):
-        try:
-            with open(STATE_FILE, "r", encoding="utf-8") as f:
-                data = json.load(f)
-            if isinstance(data, dict):
-                state = data
-        except Exception:
-            pass
+def read_version_file():
+    """Return the version string from VERSION file, or 'unknown' if absent."""
+    real_root = os.path.dirname(os.path.dirname(os.path.realpath(__file__)))
+    candidates = [os.path.join(real_root, "VERSION")]
+    if os.path.basename(real_root) == "usr":
+        candidates.append(os.path.join(os.path.dirname(real_root), "etc", "muzuwm", "VERSION"))
+    elif os.path.basename(real_root) == "local" and os.path.basename(os.path.dirname(real_root)) == "usr":
+        candidates.append(os.path.join(os.path.dirname(os.path.dirname(real_root)), "etc", "muzuwm", "VERSION"))
+    candidates.append("/etc/muzuwm/VERSION")
+    prefix = _detect_prefix()
+    if prefix:
+        candidates.append(os.path.join(prefix, "etc", "muzuwm", "VERSION"))
 
+    seen = set()
+    for path in candidates:
+        if path in seen:
+            continue
+        seen.add(path)
+        try:
+            with open(path, "r", encoding="utf-8") as f:
+                text = f.read().strip()
+            if text:
+                return text
+        except OSError:
+            pass
+    return "unknown"
+
+
+def cmd_version():
     real_root = os.path.dirname(os.path.dirname(os.path.realpath(__file__)))
     git_desc = ""
     git_branch = ""
@@ -127,17 +142,14 @@ def cmd_version():
         except Exception:
             pass
 
-    ver = git_desc or BASE_VERSION
+    ver = read_version_file()
     wm_bin = shutil.which("muzuwm") or os.path.join(_detect_prefix(), "bin", "muzuwm")
-    channel = state.get("channel") or git_branch or "local"
-    sha = state.get("short_sha") or ""
+    channel = git_branch or "local"
 
     print(f"MUZUwm {ver}")
     details = [f"channel={channel}"]
-    if sha:
-        details.append(f"commit={sha}")
-    if state.get("updated_at"):
-        details.append(f"updated={state['updated_at']}")
+    if git_desc:
+        details.append(f"git={git_desc}")
     print(f"Status : {', '.join(details)}")
     print(f"Binary : {wm_bin}")
 
@@ -151,12 +163,11 @@ Usage:
   muzu-s [settings options]
 
 Options:
-  -s, --settings          Open MUZUwm Settings
-  -u, --update [CHANNEL]  Open Updater or update from GitHub (Stable | unstable)
-  -c, --check             Check GitHub Stable and unstable versions
-  -v, --version           Show MUZUwm version and channel info
-  -h, --help              Show this help message
-      --uninstall         Uninstall MUZUwm from the system
+  -s, --settings               Open MUZUwm Settings
+  -v, --version                Show MUZUwm version and channel info
+  -h, --help                   Show this help message
+      --reset-config [TARGET]  Reset config files to defaults (all|settings|shortcuts|rules|b4u)
+      --uninstall              Uninstall MUZUwm from the system
 
 Uninstall options:
       --prefix DIR        Override install prefix (default: detected /usr/local or /usr)
@@ -224,6 +235,7 @@ def cmd_uninstall(args):
         os.path.join(bindir, "muzu"),
         os.path.join(bindir, "muzu-s"),
         os.path.join(prefix, "share", "xsessions", "muzuwm.desktop"),
+        os.path.join(prefix, "share", "xdg-desktop-portal", "muzuwm-portals.conf"),
     ]
     if prefix in ("/usr", "/usr/local"):
         system_targets.append("/usr/share/xsessions/muzuwm.desktop")
@@ -303,6 +315,44 @@ def cmd_uninstall(args):
     print("MUZUwm uninstalled successfully.")
 
 
+_VALID_RESET_TARGETS = ("all", "settings", "shortcuts", "rules", "b4u")
+
+
+def cmd_reset_config(args):
+    if len(args) > 1:
+        print("Usage: muzu --reset-config [all|settings|shortcuts|rules|b4u]", file=sys.stderr)
+        sys.exit(2)
+
+    target = args[0] if args else "all"
+    if target not in _VALID_RESET_TARGETS:
+        print(
+            f"Error: invalid config target {target!r} "
+            "(expected one of: all, settings, shortcuts, rules, b4u).",
+            file=sys.stderr,
+        )
+        sys.exit(2)
+
+    wm_bin = _find_tool("muzuwm", "muzuwm")
+    if not wm_bin:
+        print("Error: could not find 'muzuwm' binary.", file=sys.stderr)
+        sys.exit(1)
+
+    proc = subprocess.run([wm_bin, "--gen-config", target, "--force"])
+    if proc.returncode != 0:
+        sys.exit(proc.returncode)
+
+    if os.environ.get("DISPLAY") and shutil.which("xprop"):
+        subprocess.run(
+            ["xprop", "-root", "-f", "_MUZU_RELOAD_SETTINGS", "32c",
+             "-set", "_MUZU_RELOAD_SETTINGS", "1"],
+            stdout=subprocess.DEVNULL,
+            stderr=subprocess.DEVNULL,
+            check=False,
+        )
+
+    print(f"Reset MUZUwm configuration ({target}) to defaults.")
+
+
 def main():
     prog = os.path.basename(sys.argv[0])
     args = sys.argv[1:]
@@ -323,14 +373,8 @@ def main():
         cmd_version()
     elif first in ("-s", "--settings"):
         _exec_helper("muzuwm-settings", "Python/muzuwm_settings.py", rest)
-    elif first in ("-c", "--check"):
-        _exec_helper("muzuwm-updater", "Python/muzuwm_updater.py", ["--check"] + rest)
-    elif first in ("-u", "--update"):
-        if rest and not rest[0].startswith("-"):
-            channel = rest[0]
-            _exec_helper("muzuwm-updater", "Python/muzuwm_updater.py", ["--update", channel] + rest[1:])
-        else:
-            _exec_helper("muzuwm-updater", "Python/muzuwm_updater.py", rest)
+    elif first == "--reset-config":
+        cmd_reset_config(rest)
     elif first == "--uninstall":
         cmd_uninstall(rest)
     else:

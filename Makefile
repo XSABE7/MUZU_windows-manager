@@ -7,67 +7,99 @@ DATADIR ?= /usr/share
 XSESSIONSDIR ?= $(DATADIR)/xsessions
 
 CC ?= gcc
-CFLAGS ?= -Wall -Wextra -pedantic -std=c11 -O2
-CFLAGS += -Iinclude $(shell pkg-config --cflags cairo x11 xrandr)
-LIBS = $(shell pkg-config --libs cairo x11 xrandr)
+MUZUWM_VERSION := $(shell tr -d '\r\n"'\''\\$$' < VERSION)
+CFLAGS ?= -Wall -Wextra -Wformat -Wformat-security -pedantic -std=c11 -O2 -fstack-protector-strong -fstack-clash-protection -D_FORTIFY_SOURCE=2
+CFLAGS += -Iinclude -DMUZUWM_VERSION='"$(MUZUWM_VERSION)"' $(shell pkg-config --cflags cairo x11 xrandr xext)
+LDFLAGS ?= -Wl,-z,relro,-z,now,-z,noexecstack
+LIBS = $(shell pkg-config --libs cairo x11 xrandr xext)
 
-SRCS = src/wm.c src/atoms.c src/titlebar.c src/client_props.c src/ewmh.c src/monitors.c src/workspace.c src/config_rules.c src/struts.c src/snap_preview.c src/menu.c src/alttab.c src/frame.c src/actions.c src/events.c src/main.c
+USE_GTK3 ?= auto
+GTK3_AVAILABLE := $(shell pkg-config --exists gtk+-3.0 && echo 1 || echo 0)
+ifeq ($(USE_GTK3),1)
+    CFLAGS += -DHAVE_GTK3=1 $(shell pkg-config --cflags gtk+-3.0)
+    LIBS += $(shell pkg-config --libs gtk+-3.0)
+else ifeq ($(USE_GTK3),auto)
+    ifeq ($(GTK3_AVAILABLE),1)
+        CFLAGS += -DHAVE_GTK3=1 $(shell pkg-config --cflags gtk+-3.0)
+        LIBS += $(shell pkg-config --libs gtk+-3.0)
+    endif
+endif
+
+SRCS = src/wm.c src/atoms.c src/client_props.c src/ewmh.c src/monitors.c src/workspace.c src/config_rules.c src/config_gen.c src/theme.c src/beb4u.c src/struts.c src/snap_preview.c src/menu.c src/alttab.c src/bsp.c src/wm_sync.c src/frame.c src/moveresize.c src/actions.c src/events.c src/main.c
 OBJS = $(SRCS:.c=.o)
 
 all: muzuwm
 
-tests: test_atoms test_struts test_titlebar test_snap_preview test_layout test_client_props test_ewmh test_monitors test_workspace test_config_rules test_menu test_alttab
+tests: test_atoms test_struts test_snap_preview test_layout test_client_props test_ewmh test_monitors test_workspace test_config_rules test_config_gen test_theme test_beb4u test_menu test_alttab test_bsp test_wm_sync test_moveresize
 
 %.o: %.c
 	$(CC) $(CFLAGS) -MMD -MP -c $< -o $@
 
 test_atoms: tests/test_atoms.c src/atoms.c
-	$(CC) $(CFLAGS) $^ -o $@ $(LIBS)
+	$(CC) $(CFLAGS) $(LDFLAGS) $^ -o $@ $(LIBS)
 
 test_struts: tests/test_struts.c src/struts.c
-	$(CC) $(CFLAGS) $^ -o $@ $(LIBS)
+	$(CC) $(CFLAGS) $(LDFLAGS) $^ -o $@ $(LIBS)
 
-test_titlebar: tests/test_titlebar.c src/titlebar.c
-	$(CC) $(CFLAGS) $^ -o $@ $(LIBS)
+test_snap_preview: tests/test_snap_preview.c src/snap_preview.c src/theme.c
+	$(CC) $(CFLAGS) $(LDFLAGS) $^ -o $@ $(LIBS)
 
-test_snap_preview: tests/test_snap_preview.c src/snap_preview.c
-	$(CC) $(CFLAGS) $^ -o $@ $(LIBS)
-
-test_layout: tests/test_layout.c src/wm.c src/titlebar.c
-	$(CC) $(CFLAGS) $^ -o $@ $(LIBS)
+test_layout: tests/test_layout.c src/wm.c
+	$(CC) $(CFLAGS) $(LDFLAGS) $^ -o $@ $(LIBS)
 
 test_client_props: tests/test_client_props.c src/client_props.c
-	$(CC) $(CFLAGS) $^ -o $@ $(LIBS)
+	$(CC) $(CFLAGS) $(LDFLAGS) $^ -o $@ $(LIBS)
 
 test_ewmh: tests/test_ewmh.c src/ewmh.c src/wm.c
-	$(CC) $(CFLAGS) $^ -o $@ $(LIBS)
+	$(CC) $(CFLAGS) $(LDFLAGS) $^ -o $@ $(LIBS)
 
 test_monitors: tests/test_monitors.c src/monitors.c src/struts.c
-	$(CC) $(CFLAGS) $^ -o $@ $(LIBS)
+	$(CC) $(CFLAGS) $(LDFLAGS) $^ -o $@ $(LIBS)
 
 test_workspace: tests/test_workspace.c src/workspace.c src/wm.c
-	$(CC) $(CFLAGS) $^ -o $@ $(LIBS)
+	$(CC) $(CFLAGS) $(LDFLAGS) $^ -o $@ $(LIBS)
 
-test_config_rules: tests/test_config_rules.c src/config_rules.c
-	$(CC) $(CFLAGS) $^ -o $@ $(LIBS)
+test_config_rules: tests/test_config_rules.c src/config_rules.c src/config_gen.c
+	$(CC) $(CFLAGS) $(LDFLAGS) $^ -o $@ $(LIBS)
 
-test_menu: tests/test_menu.c src/menu.c
-	$(CC) $(CFLAGS) $^ -o $@ $(LIBS)
+test_config_gen: tests/test_config_gen.c src/config_gen.c
+	$(CC) $(CFLAGS) $(LDFLAGS) $^ -o $@ $(LIBS)
 
-test_alttab: tests/test_alttab.c src/alttab.c
-	$(CC) $(CFLAGS) $^ -o $@ $(LIBS)
+test_theme: tests/test_theme.c src/theme.c
+	$(CC) $(CFLAGS) $(LDFLAGS) $^ -o $@ $(LIBS)
+
+test_beb4u: tests/test_beb4u.c src/beb4u.c src/theme.c
+	$(CC) $(CFLAGS) $(LDFLAGS) $^ -o $@ $(LIBS)
+
+test_menu: tests/test_menu.c src/menu.c src/theme.c
+	$(CC) $(CFLAGS) $(LDFLAGS) $^ -o $@ $(LIBS)
+
+test_alttab: tests/test_alttab.c src/alttab.c src/theme.c
+	$(CC) $(CFLAGS) $(LDFLAGS) $^ -o $@ $(LIBS)
+
+test_bsp: tests/test_bsp.c src/bsp.c
+	$(CC) $(CFLAGS) $(LDFLAGS) $^ -o $@ $(LIBS)
+
+test_wm_sync: tests/test_wm_sync.c src/wm_sync.c
+	$(CC) $(CFLAGS) $(LDFLAGS) $^ -o $@ $(LIBS)
+
+test_moveresize: tests/test_moveresize.c include/moveresize.h
+	$(CC) $(CFLAGS) $(LDFLAGS) tests/test_moveresize.c -o $@ $(LIBS)
 
 -include $(OBJS:.o=.d)
 
-muzuwm: $(OBJS)
-	$(CC) $(CFLAGS) $^ -o $@ $(LIBS)
+src/main.o: VERSION
 
-asan: CFLAGS += -fsanitize=address -g -O1
-asan: LIBS += -fsanitize=address
+muzuwm: $(OBJS)
+	$(CC) $(CFLAGS) $(LDFLAGS) $^ -o $@ $(LIBS)
+
+asan: CFLAGS += -fsanitize=address,undefined -fno-omit-frame-pointer -g -O1
+asan: LDFLAGS += -fsanitize=address,undefined
+asan: LIBS += -fsanitize=address,undefined
 asan: clean all
 
 clean:
-	rm -f src/*.o src/*.d test_atoms test_struts test_titlebar test_snap_preview test_layout test_client_props test_ewmh test_monitors test_workspace test_config_rules test_menu test_alttab muzuwm
+	rm -f src/*.o src/*.d test_atoms test_struts test_snap_preview test_layout test_client_props test_ewmh test_monitors test_workspace test_config_rules test_config_gen test_theme test_beb4u test_menu test_alttab test_bsp test_wm_sync test_moveresize muzuwm
 
 install: muzuwm
 	install -d "$(DESTDIR)$(BINDIR)"
@@ -77,11 +109,16 @@ install: muzuwm
 	install -m 755 bin/muzu "$(DESTDIR)$(BINDIR)/muzu"
 	ln -sf muzu "$(DESTDIR)$(BINDIR)/muzu-s"
 	install -m 755 Python/muzuwm_settings.py "$(DESTDIR)$(BINDIR)/muzuwm-settings"
-	install -m 755 Python/muzuwm_updater.py "$(DESTDIR)$(BINDIR)/muzuwm-updater"
+	rm -f -- "$(DESTDIR)$(BINDIR)/muzuwm-updater"
 	install -d "$(DESTDIR)$(XSESSIONSDIR)"
 	install -m 644 desktop/muzuwm.desktop "$(DESTDIR)$(XSESSIONSDIR)/muzuwm.desktop"
+	install -d "$(DESTDIR)$(PREFIX)/share/xdg-desktop-portal"
+	install -m 644 config/muzuwm-portals.conf "$(DESTDIR)$(PREFIX)/share/xdg-desktop-portal/muzuwm-portals.conf"
 	install -d "$(DESTDIR)/etc/muzuwm"
+	install -m 644 VERSION "$(DESTDIR)/etc/muzuwm/VERSION"
 	install -m 644 config/muzuwm.conf "$(DESTDIR)/etc/muzuwm/muzuwm.conf"
+	install -m 644 config/shortcuts.conf "$(DESTDIR)/etc/muzuwm/shortcuts.conf"
+	install -m 644 config/b4u.conf "$(DESTDIR)/etc/muzuwm/b4u.conf"
 	install -m 644 config/picom.conf "$(DESTDIR)/etc/muzuwm/picom.conf"
 
 uninstall:
@@ -93,6 +130,7 @@ uninstall:
 	rm -f -- "$(DESTDIR)$(BINDIR)/muzuwm-settings"
 	rm -f -- "$(DESTDIR)$(BINDIR)/muzuwm-updater"
 	rm -f -- "$(DESTDIR)$(XSESSIONSDIR)/muzuwm.desktop"
+	rm -f -- "$(DESTDIR)$(PREFIX)/share/xdg-desktop-portal/muzuwm-portals.conf"
 	rm -rf -- "$(DESTDIR)/etc/muzuwm"
 
 .PHONY: all tests clean asan install uninstall
