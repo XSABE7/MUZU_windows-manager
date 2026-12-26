@@ -25,7 +25,13 @@ else ifeq ($(USE_GTK3),auto)
     endif
 endif
 
-SRCS = src/wm.c src/atoms.c src/client_props.c src/ewmh.c src/monitors.c src/workspace.c src/config_rules.c src/config_gen.c src/theme.c src/beb4u.c src/struts.c src/snap_preview.c src/menu.c src/alttab.c src/bsp.c src/wm_sync.c src/frame.c src/moveresize.c src/actions.c src/events.c src/main.c
+SRCS = \
+	src/core/wm.c src/core/atoms.c src/core/events.c src/core/wm_sync.c src/core/main.c \
+	src/actions/actions.c src/actions/actions_layout.c src/actions/actions_stack.c src/actions/actions_client.c \
+	src/client/client_props.c src/client/ewmh.c src/client/frame.c src/client/moveresize.c \
+	src/layout/bsp.c src/layout/monitors.c src/layout/workspace.c src/layout/struts.c \
+	src/ui/theme.c src/ui/beb4u.c src/ui/menu.c src/ui/alttab.c src/ui/snap_preview.c \
+	src/config/config_rules.c src/config/config_gen.c
 OBJS = $(SRCS:.c=.o)
 
 all: muzuwm
@@ -35,52 +41,52 @@ tests: test_atoms test_struts test_snap_preview test_layout test_client_props te
 %.o: %.c
 	$(CC) $(CFLAGS) -MMD -MP -c $< -o $@
 
-test_atoms: tests/test_atoms.c src/atoms.c
+test_atoms: tests/test_atoms.c src/core/atoms.c
 	$(CC) $(CFLAGS) $(LDFLAGS) $^ -o $@ $(LIBS)
 
-test_struts: tests/test_struts.c src/struts.c
+test_struts: tests/test_struts.c src/layout/struts.c
 	$(CC) $(CFLAGS) $(LDFLAGS) $^ -o $@ $(LIBS)
 
-test_snap_preview: tests/test_snap_preview.c src/snap_preview.c src/theme.c
+test_snap_preview: tests/test_snap_preview.c src/ui/snap_preview.c src/ui/theme.c
 	$(CC) $(CFLAGS) $(LDFLAGS) $^ -o $@ $(LIBS)
 
-test_layout: tests/test_layout.c src/wm.c
+test_layout: tests/test_layout.c src/core/wm.c
 	$(CC) $(CFLAGS) $(LDFLAGS) $^ -o $@ $(LIBS)
 
-test_client_props: tests/test_client_props.c src/client_props.c
+test_client_props: tests/test_client_props.c src/client/client_props.c
 	$(CC) $(CFLAGS) $(LDFLAGS) $^ -o $@ $(LIBS)
 
-test_ewmh: tests/test_ewmh.c src/ewmh.c src/wm.c
+test_ewmh: tests/test_ewmh.c src/client/ewmh.c src/core/wm.c
 	$(CC) $(CFLAGS) $(LDFLAGS) $^ -o $@ $(LIBS)
 
-test_monitors: tests/test_monitors.c src/monitors.c src/struts.c
+test_monitors: tests/test_monitors.c src/layout/monitors.c src/layout/struts.c
 	$(CC) $(CFLAGS) $(LDFLAGS) $^ -o $@ $(LIBS)
 
-test_workspace: tests/test_workspace.c src/workspace.c src/wm.c
+test_workspace: tests/test_workspace.c src/layout/workspace.c src/core/wm.c
 	$(CC) $(CFLAGS) $(LDFLAGS) $^ -o $@ $(LIBS)
 
-test_config_rules: tests/test_config_rules.c src/config_rules.c src/config_gen.c
+test_config_rules: tests/test_config_rules.c src/config/config_rules.c src/config/config_gen.c
 	$(CC) $(CFLAGS) $(LDFLAGS) $^ -o $@ $(LIBS)
 
-test_config_gen: tests/test_config_gen.c src/config_gen.c
+test_config_gen: tests/test_config_gen.c src/config/config_gen.c
 	$(CC) $(CFLAGS) $(LDFLAGS) $^ -o $@ $(LIBS)
 
-test_theme: tests/test_theme.c src/theme.c
+test_theme: tests/test_theme.c src/ui/theme.c
 	$(CC) $(CFLAGS) $(LDFLAGS) $^ -o $@ $(LIBS)
 
-test_beb4u: tests/test_beb4u.c src/beb4u.c src/theme.c
+test_beb4u: tests/test_beb4u.c src/ui/beb4u.c src/ui/theme.c
 	$(CC) $(CFLAGS) $(LDFLAGS) $^ -o $@ $(LIBS)
 
-test_menu: tests/test_menu.c src/menu.c src/theme.c
+test_menu: tests/test_menu.c src/ui/menu.c src/ui/theme.c
 	$(CC) $(CFLAGS) $(LDFLAGS) $^ -o $@ $(LIBS)
 
-test_alttab: tests/test_alttab.c src/alttab.c src/theme.c
+test_alttab: tests/test_alttab.c src/ui/alttab.c src/ui/theme.c
 	$(CC) $(CFLAGS) $(LDFLAGS) $^ -o $@ $(LIBS)
 
-test_bsp: tests/test_bsp.c src/bsp.c
+test_bsp: tests/test_bsp.c src/layout/bsp.c
 	$(CC) $(CFLAGS) $(LDFLAGS) $^ -o $@ $(LIBS)
 
-test_wm_sync: tests/test_wm_sync.c src/wm_sync.c
+test_wm_sync: tests/test_wm_sync.c src/core/wm_sync.c
 	$(CC) $(CFLAGS) $(LDFLAGS) $^ -o $@ $(LIBS)
 
 test_moveresize: tests/test_moveresize.c include/moveresize.h
@@ -88,7 +94,7 @@ test_moveresize: tests/test_moveresize.c include/moveresize.h
 
 -include $(OBJS:.o=.d)
 
-src/main.o: VERSION
+src/core/main.o: VERSION
 
 muzuwm: $(OBJS)
 	$(CC) $(CFLAGS) $(LDFLAGS) $^ -o $@ $(LIBS)
@@ -99,7 +105,7 @@ asan: LIBS += -fsanitize=address,undefined
 asan: clean all
 
 clean:
-	rm -f src/*.o src/*.d test_atoms test_struts test_snap_preview test_layout test_client_props test_ewmh test_monitors test_workspace test_config_rules test_config_gen test_theme test_beb4u test_menu test_alttab test_bsp test_wm_sync test_moveresize muzuwm
+	rm -f src/*.o src/*.d src/*/*.o src/*/*.d test_atoms test_struts test_snap_preview test_layout test_client_props test_ewmh test_monitors test_workspace test_config_rules test_config_gen test_theme test_beb4u test_menu test_alttab test_bsp test_wm_sync test_moveresize muzuwm
 
 install: muzuwm
 	install -d "$(DESTDIR)$(BINDIR)"
@@ -134,3 +140,4 @@ uninstall:
 	rm -rf -- "$(DESTDIR)/etc/muzuwm"
 
 .PHONY: all tests clean asan install uninstall
+# dont forget this file and fix it if you add something new ok?

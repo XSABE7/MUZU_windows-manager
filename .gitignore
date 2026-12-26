@@ -2,6 +2,7 @@
 .worktrees/
 .superpowers
 .superpowers/
+.vscode/
 *.o
 muzuwm
 test_layout
@@ -39,3 +40,5 @@ test_workspace
 test_atoms
 test_bsp
 test_wm_sync
+tests/__pycache__
+Python/__pycache__

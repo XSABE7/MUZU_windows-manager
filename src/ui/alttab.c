@@ -589,3 +589,4 @@ void alttab_cleanup(AltTab *at) {
     at->win = None;
     at->is_visible = 0;
 }
+// Mom it fucking 591 line of alttab what da fuck?
