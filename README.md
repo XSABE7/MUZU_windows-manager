@@ -157,7 +157,7 @@ MUZUwm is currently in **0.5.x (Cheetah)** focusing on core WM stability and har
 - [AUTHORS](AUTHORS) — Contributors and maintainers
 
 
-## [Discorad](https://discord.gg/jc3QngErz8) — Contributors and maintainers place
+## [Discord](https://discord.gg/jc3QngErz8) — Contributors and maintainers place
 
 ## License
 
