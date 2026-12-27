@@ -666,6 +666,22 @@ int main(void) {
     assert(shortcuts_match_event(&tsc, 0, XStringToKeysym("XF86AudioLowerVolume")) != NULL);
     assert(shortcuts_match_event(&tsc, 0, XStringToKeysym("XF86AudioMute")) != NULL);
 
+    // Verify repo config/shortcuts.conf parses all essential app, screenshot, and audio bindings
+    memset(&tsc, 0, sizeof(tsc));
+    shortcuts_load_file(&tsc, "config/shortcuts.conf");
+    assert(shortcuts_match_event(&tsc, Mod4Mask, XK_Return) != NULL);
+    assert(shortcuts_match_event(&tsc, Mod4Mask, XK_b) != NULL);
+    assert(shortcuts_match_event(&tsc, Mod4Mask, XK_e) != NULL);
+    assert(shortcuts_match_event(&tsc, Mod4Mask, XK_d) != NULL);
+    assert(shortcuts_match_event(&tsc, Mod4Mask, XK_v) != NULL);
+    assert(shortcuts_match_event(&tsc, 0, XK_Print) != NULL);
+    assert(shortcuts_match_event(&tsc, ShiftMask, XK_Print) != NULL);
+    assert(shortcuts_match_event(&tsc, Mod1Mask, XK_Print) != NULL);
+    assert(shortcuts_match_event(&tsc, Mod4Mask, XK_Print) != NULL);
+    assert(shortcuts_match_event(&tsc, 0, XStringToKeysym("XF86AudioRaiseVolume")) != NULL);
+    assert(shortcuts_match_event(&tsc, 0, XStringToKeysym("XF86AudioLowerVolume")) != NULL);
+    assert(shortcuts_match_event(&tsc, 0, XStringToKeysym("XF86AudioMute")) != NULL);
+
     // Overlong exec command (>= 256 bytes) must be rejected instead of silently truncated
     char sc_overlong_path[512];
     snprintf(sc_overlong_path, sizeof(sc_overlong_path), "%s/shortcuts_overlong.conf", tmp_dir);

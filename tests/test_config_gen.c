@@ -174,6 +174,29 @@ static void test_config_gen_templates_clean(void) {
     assert(strstr(shortcuts, "balance") != NULL);
     assert(strstr(shortcuts, "equalize") != NULL);
 
+    const char *sec_apps = strstr(shortcuts, "# --- Essential Apps ---");
+    const char *sec_media = strstr(shortcuts, "# --- Screenshot & Audio ---");
+    assert(sec_apps != NULL && sec_media != NULL && sec_apps < sec_media);
+    const char *s_term = strstr(shortcuts, "Super+Return = exec wezterm start --always-new-process || alacritty || xterm");
+    const char *s_browser = strstr(shortcuts, "Super+b = exec x-www-browser || firefox || google-chrome");
+    assert(s_term != NULL && s_term > sec_apps && s_term < sec_media);
+    assert(s_browser != NULL && s_browser > sec_apps && s_browser < sec_media);
+    assert(strstr(shortcuts, "Super+e = exec thunar || pcmanfm || nautilus || xdg-open \"$HOME\"") != NULL);
+    assert(strstr(shortcuts, "Super+d = launcher") != NULL);
+    assert(strstr(shortcuts, "Super+v = exec if command -v copyq") != NULL);
+    assert(strstr(shortcuts, "Print = exec if command -v xfce4-screenshooter") != NULL);
+    assert(strstr(shortcuts, "Shift+Print = exec if command -v xfce4-screenshooter") != NULL);
+    assert(strstr(shortcuts, "Alt+Print = exec xfce4-screenshooter -w -c") != NULL);
+    assert(strstr(shortcuts, "Super+Print = exec xfce4-screenshooter -r") != NULL);
+    assert(strstr(shortcuts, "XF86AudioRaiseVolume =") != NULL);
+    assert(strstr(shortcuts, "XF86AudioLowerVolume =") != NULL);
+    assert(strstr(shortcuts, "XF86AudioMute =") != NULL);
+
+    const char *rules = config_gen_template(CONFIG_GEN_RULES);
+    assert(strstr(rules, "# class:Xfce4-appfinder =") != NULL);
+    assert(strstr(rules, "# class:Xfce4-screenshooter =") != NULL);
+    assert(strstr(rules, "# class:copyq =") != NULL);
+
     const char *b4u = config_gen_template(CONFIG_GEN_B4U);
     assert(strstr(b4u, "enabled_border = 0") != NULL);
     assert(strstr(b4u, "width = 1") != NULL);

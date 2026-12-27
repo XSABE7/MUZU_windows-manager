@@ -110,11 +110,21 @@ static const char TEMPLATE_SHORTCUTS[] =
     "# --- Keyboard Language Layout ---\n"
     "Super+Space = layout_next\n"
     "\n"
-    "# --- Apps, Launcher & Clipboard ---\n"
+    "# --- Essential Apps ---\n"
     "Super+Return = exec wezterm start --always-new-process || alacritty || xterm\n"
     "Super+b = exec x-www-browser || firefox || google-chrome\n"
+    "Super+e = exec thunar || pcmanfm || nautilus || xdg-open \"$HOME\"\n"
     "Super+d = launcher\n"
-    "# Super+v = exec copyq toggle\n"
+    "Super+v = exec if command -v copyq >/dev/null 2>&1; then exec copyq toggle; elif command -v xfce4-popup-clipman >/dev/null 2>&1; then exec xfce4-popup-clipman; fi\n"
+    "\n"
+    "# --- Screenshot & Audio ---\n"
+    "Print = exec if command -v xfce4-screenshooter >/dev/null 2>&1; then exec xfce4-screenshooter -r -c; elif command -v flameshot >/dev/null 2>&1; then exec flameshot gui; fi\n"
+    "Shift+Print = exec if command -v xfce4-screenshooter >/dev/null 2>&1; then exec xfce4-screenshooter -f -c; elif command -v flameshot >/dev/null 2>&1; then exec flameshot full -c; fi\n"
+    "Alt+Print = exec xfce4-screenshooter -w -c\n"
+    "Super+Print = exec xfce4-screenshooter -r\n"
+    "XF86AudioRaiseVolume = exec wpctl set-volume -l 1.5 @DEFAULT_AUDIO_SINK@ 5%+ || pactl set-sink-volume @DEFAULT_SINK@ +5%\n"
+    "XF86AudioLowerVolume = exec wpctl set-volume @DEFAULT_AUDIO_SINK@ 5%- || pactl set-sink-volume @DEFAULT_SINK@ -5%\n"
+    "XF86AudioMute = exec wpctl set-mute @DEFAULT_AUDIO_SINK@ toggle || pactl set-sink-mute @DEFAULT_SINK@ toggle\n"
     "\n"
     "# --- Session ---\n"
     "Super+Shift+e = logout\n";
@@ -128,7 +138,11 @@ static const char TEMPLATE_RULES[] =
     "# class:Gimp = workspace=2, mode=float, center=1\n"
     "# class:pavucontrol = mode=float, center=1, size=720x520\n"
     "# class:Picture-in-Picture = mode=float, sticky=1, layer=above\n"
-    "# instance:scratchterm = mode=float, center=1, size=900x540\n";
+    "# instance:scratchterm = mode=float, center=1, size=900x540\n"
+    "# class:Xfce4-appfinder = mode=float, center=1, size=620x420\n"
+    "# class:Xfce4-screenshooter = mode=float, center=1\n"
+    "# class:Xfce4-clipman = mode=float, center=1\n"
+    "# class:copyq = mode=float, center=1, size=600x450\n";
 
 static const char TEMPLATE_B4U[] =
     "# MUZUwm Border & Decoration Theme Configuration (~/.config/muzuwm/b4u.conf)\n"
