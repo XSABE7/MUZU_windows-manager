@@ -11,6 +11,7 @@
 #define MAX_SHORTCUTS 96
 #define MAX_MOUSE_BINDINGS 16
 #define MAX_WINDOW_RULES 64
+#define MAX_EXEC_CMD 256
 
 typedef enum {
     SHORTCUT_ACT_NONE = 0,
@@ -58,7 +59,7 @@ typedef struct {
     unsigned int mod_mask;
     unsigned int button; /* Button1, Button2, Button3 */
     ShortcutActionType type;
-    char exec_cmd[256];
+    char exec_cmd[MAX_EXEC_CMD];
 } MouseBinding;
 
 typedef struct {
@@ -66,7 +67,7 @@ typedef struct {
     KeySym keysym;
     ShortcutActionType type;
     int target_ws;
-    char exec_cmd[256];
+    char exec_cmd[MAX_EXEC_CMD];
 } ShortcutBinding;
 
 typedef struct {

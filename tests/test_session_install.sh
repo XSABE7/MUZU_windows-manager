@@ -219,6 +219,48 @@ test ! -s "$STUB_DIR/clipman.log"
 rm -rf "$STUB_DIR"
 trap - EXIT
 
+echo "Testing wm_spawn_launcher fallback chain (rofi -> xfce4-appfinder -> dmenu_run)..."
+LDIR=$(mktemp -d)
+trap 'rm -rf "$LDIR"' EXIT
+mkdir -p "$LDIR/bin"
+cat << 'EOF' > "$LDIR/print_launcher.c"
+#include <stdio.h>
+#include "actions.h"
+int main(void) {
+    puts(WM_LAUNCHER_CMD);
+    return 0;
+}
+EOF
+${CC:-gcc} -Iinclude $(pkg-config --cflags cairo x11 xrandr xext) "$LDIR/print_launcher.c" -o "$LDIR/print_launcher"
+LAUNCHER_CMD=$("$LDIR/print_launcher")
+printf '#!/bin/sh\nprintf "rofi %%s\\n" "$*" >> "%s/launcher.log"\n' "$LDIR" > "$LDIR/bin/rofi"
+printf '#!/bin/sh\nprintf "appfinder %%s\\n" "$*" >> "%s/launcher.log"\n' "$LDIR" > "$LDIR/bin/xfce4-appfinder"
+printf '#!/bin/sh\nprintf "dmenu %%s\\n" "$*" >> "%s/launcher.log"\n' "$LDIR" > "$LDIR/bin/dmenu_run"
+chmod +x "$LDIR/bin/"*
+
+# (a) All three present -> rofi -show drun
+: > "$LDIR/launcher.log"
+PATH="$LDIR/bin" /bin/sh -c "$LAUNCHER_CMD"
+test "$(cat "$LDIR/launcher.log")" = "rofi -show drun"
+# (b) No rofi -> xfce4-appfinder --collapsed
+rm -f "$LDIR/bin/rofi"
+: > "$LDIR/launcher.log"
+PATH="$LDIR/bin" /bin/sh -c "$LAUNCHER_CMD"
+test "$(cat "$LDIR/launcher.log")" = "appfinder --collapsed"
+# (c) Only dmenu_run -> dmenu_run
+rm -f "$LDIR/bin/xfce4-appfinder"
+: > "$LDIR/launcher.log"
+PATH="$LDIR/bin" /bin/sh -c "$LAUNCHER_CMD"
+test "$(cat "$LDIR/launcher.log")" = "dmenu "
+# (d) None present -> clean exit 0, nothing invoked
+rm -f "$LDIR/bin/dmenu_run"
+: > "$LDIR/launcher.log"
+PATH="$LDIR/bin" /bin/sh -c "$LAUNCHER_CMD"
+test ! -s "$LDIR/launcher.log"
+
+rm -rf "$LDIR"
+trap - EXIT
+
 rm -rf "$DEST"
 
 echo "Testing VERSION single source of truth..."

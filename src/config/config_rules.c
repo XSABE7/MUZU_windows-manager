@@ -574,7 +574,7 @@ void shortcuts_load_file(ShortcutConfig *sc, const char *path) {
         if (!parse_combo_target(combo, &mods, &is_mouse, &sym, &button)) continue;
         ShortcutActionType type;
         int target_ws = 0;
-        char cmd[sizeof(sc->bindings[0].exec_cmd)];
+        char cmd[MAX_EXEC_CMD];
         if (!parse_action(action, &type, &target_ws, cmd, sizeof(cmd))) continue;
         if (is_mouse) {
             shortcuts_set_mouse(sc, mods, button, type, cmd);

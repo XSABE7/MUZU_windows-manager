@@ -183,11 +183,11 @@ static void test_config_gen_templates_clean(void) {
     assert(s_browser != NULL && s_browser > sec_apps && s_browser < sec_media);
     assert(strstr(shortcuts, "Super+e = exec thunar || pcmanfm || nautilus || xdg-open \"$HOME\"") != NULL);
     assert(strstr(shortcuts, "Super+d = launcher") != NULL);
-    assert(strstr(shortcuts, "Super+v = exec if command -v copyq") != NULL);
-    assert(strstr(shortcuts, "Print = exec if command -v xfce4-screenshooter") != NULL);
-    assert(strstr(shortcuts, "Shift+Print = exec if command -v xfce4-screenshooter") != NULL);
-    assert(strstr(shortcuts, "Alt+Print = exec xfce4-screenshooter -w -c") != NULL);
-    assert(strstr(shortcuts, "Super+Print = exec xfce4-screenshooter -r") != NULL);
+    assert(strstr(shortcuts, "Super+v = exec if command -v copyq >/dev/null 2>&1; then exec copyq toggle; elif command -v xfce4-popup-clipman >/dev/null 2>&1; then exec xfce4-popup-clipman; fi") != NULL);
+    assert(strstr(shortcuts, "Print = exec if command -v xfce4-screenshooter >/dev/null 2>&1; then exec xfce4-screenshooter -r -c; elif command -v flameshot >/dev/null 2>&1; then exec flameshot gui; fi") != NULL);
+    assert(strstr(shortcuts, "Shift+Print = exec if command -v xfce4-screenshooter >/dev/null 2>&1; then exec xfce4-screenshooter -f -c; elif command -v flameshot >/dev/null 2>&1; then exec flameshot full -c; fi") != NULL);
+    assert(strstr(shortcuts, "Alt+Print = exec if command -v xfce4-screenshooter >/dev/null 2>&1; then exec xfce4-screenshooter -w -c; fi") != NULL);
+    assert(strstr(shortcuts, "Super+Print = exec if command -v xfce4-screenshooter >/dev/null 2>&1; then exec xfce4-screenshooter -r; elif command -v flameshot >/dev/null 2>&1; then exec flameshot gui; fi") != NULL);
     assert(strstr(shortcuts, "XF86AudioRaiseVolume =") != NULL);
     assert(strstr(shortcuts, "XF86AudioLowerVolume =") != NULL);
     assert(strstr(shortcuts, "XF86AudioMute =") != NULL);

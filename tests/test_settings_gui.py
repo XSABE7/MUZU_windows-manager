@@ -63,6 +63,11 @@ class TestMuzuwmSettings(unittest.TestCase):
         self.assertNotIn("shortcuts_group", node_ids)
         self.assertNotIn("backup_group", node_ids)
         self.assertIn("b4u.conf", mod._ALLOWED_BACKUP_FILES)
+        nodes_by_id = {n[0]: n[2] for n in mod.TREE_NODES}
+        for kw in ("clipboard", "copyq", "clipman"):
+            self.assertIn(kw, nodes_by_id["session"])
+        self.assertNotIn("fluid desktop shell", nodes_by_id["session"])
+        self.assertNotIn("shell", nodes_by_id["general_group"])
 
     def test_shortcuts_table_roundtrip(self):
         sample = (

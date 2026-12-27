@@ -562,8 +562,8 @@ class ConfigManager:
 # Lean collapsible category tree matching the REAPER-style preferences layout.
 # Tuples: (page_id, label, search_keywords, parent_id_or_None)
 TREE_NODES = [
-    ("general_group", "General", "general session polkit shell autostart compositor keyboard workspace", None),
-    ("session", "Session", "session compositor picom polkit fluid desktop shell xdg autostart dex", "general_group"),
+    ("general_group", "General", "general session polkit clipboard copyq clipman autostart compositor keyboard workspace", None),
+    ("session", "Session", "session compositor picom polkit clipboard copyq clipman xdg autostart dex", "general_group"),
     ("keyboard", "Keyboard", "keyboard layout xkb us th switch super space", "general_group"),
     ("workspaces", "Workspaces", "workspace count alttab desktop menu right click", "general_group"),
     ("wm_group", "Window Manager", "window manager behavior tiling rules keybindings shortcuts bsp float", None),
@@ -1188,7 +1188,7 @@ def build_and_run_gui(initial_category=None):
                             text="Backup Contains Executable Commands",
                         )
                         warn.format_secondary_text(
-                            "This backup configures shell/session commands that will run on keypress or login:\n\n"
+                            "This backup configures shortcut commands that will run on keypress:\n\n"
                             f"{preview}\n\nRestore this backup?"
                         )
                         proceed = (warn.run() == Gtk.ResponseType.OK)

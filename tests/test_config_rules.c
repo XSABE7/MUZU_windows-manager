@@ -674,26 +674,46 @@ int main(void) {
     assert(shortcuts_match_event(&tsc, Mod4Mask, XK_b) != NULL);
     assert(shortcuts_match_event(&tsc, Mod4Mask, XK_e) != NULL);
     assert(shortcuts_match_event(&tsc, Mod4Mask, XK_d) != NULL);
-    assert(shortcuts_match_event(&tsc, Mod4Mask, XK_v) != NULL);
-    assert(shortcuts_match_event(&tsc, 0, XK_Print) != NULL);
-    assert(shortcuts_match_event(&tsc, ShiftMask, XK_Print) != NULL);
-    assert(shortcuts_match_event(&tsc, Mod1Mask, XK_Print) != NULL);
-    assert(shortcuts_match_event(&tsc, Mod4Mask, XK_Print) != NULL);
+    tb = shortcuts_match_event(&tsc, Mod4Mask, XK_v);
+    assert(tb != NULL && tb->type == SHORTCUT_ACT_EXEC &&
+           strcmp(tb->exec_cmd,
+                  "if command -v copyq >/dev/null 2>&1; then exec copyq toggle; "
+                  "elif command -v xfce4-popup-clipman >/dev/null 2>&1; then exec xfce4-popup-clipman; fi") == 0);
+    tb = shortcuts_match_event(&tsc, 0, XK_Print);
+    assert(tb != NULL && tb->type == SHORTCUT_ACT_EXEC && strcmp(tb->exec_cmd, shot_cmd) == 0);
+    tb = shortcuts_match_event(&tsc, ShiftMask, XK_Print);
+    assert(tb != NULL && tb->type == SHORTCUT_ACT_EXEC &&
+           strcmp(tb->exec_cmd,
+                  "if command -v xfce4-screenshooter >/dev/null 2>&1; then exec xfce4-screenshooter -f -c; "
+                  "elif command -v flameshot >/dev/null 2>&1; then exec flameshot full -c; fi") == 0);
+    tb = shortcuts_match_event(&tsc, Mod1Mask, XK_Print);
+    assert(tb != NULL && tb->type == SHORTCUT_ACT_EXEC &&
+           strcmp(tb->exec_cmd,
+                  "if command -v xfce4-screenshooter >/dev/null 2>&1; then exec xfce4-screenshooter -w -c; fi") == 0);
+    tb = shortcuts_match_event(&tsc, Mod4Mask, XK_Print);
+    assert(tb != NULL && tb->type == SHORTCUT_ACT_EXEC &&
+           strcmp(tb->exec_cmd,
+                  "if command -v xfce4-screenshooter >/dev/null 2>&1; then exec xfce4-screenshooter -r; "
+                  "elif command -v flameshot >/dev/null 2>&1; then exec flameshot gui; fi") == 0);
     assert(shortcuts_match_event(&tsc, 0, XStringToKeysym("XF86AudioRaiseVolume")) != NULL);
     assert(shortcuts_match_event(&tsc, 0, XStringToKeysym("XF86AudioLowerVolume")) != NULL);
     assert(shortcuts_match_event(&tsc, 0, XStringToKeysym("XF86AudioMute")) != NULL);
 
-    // Overlong exec command (>= 256 bytes) must be rejected instead of silently truncated
+    // Exact boundary: MAX_EXEC_CMD - 1 (255 bytes) accepted, MAX_EXEC_CMD (256 bytes) rejected
     char sc_overlong_path[512];
     snprintf(sc_overlong_path, sizeof(sc_overlong_path), "%s/shortcuts_overlong.conf", tmp_dir);
     f = fopen(sc_overlong_path, "w");
     assert(f != NULL);
-    fprintf(f, "Super+y = exec ");
-    for (int i = 0; i < 256; i++) fputc('a', f);
+    fprintf(f, "Super+u = exec ");
+    for (int i = 0; i < MAX_EXEC_CMD - 1; i++) fputc('b', f);
+    fprintf(f, "\nSuper+y = exec ");
+    for (int i = 0; i < MAX_EXEC_CMD; i++) fputc('a', f);
     fputc('\n', f);
     fclose(f);
     memset(&tsc, 0, sizeof(tsc));
     shortcuts_load_file(&tsc, sc_overlong_path);
+    tb = shortcuts_match_event(&tsc, Mod4Mask, XK_u);
+    assert(tb != NULL && tb->type == SHORTCUT_ACT_EXEC && strlen(tb->exec_cmd) == MAX_EXEC_CMD - 1);
     assert(shortcuts_match_event(&tsc, Mod4Mask, XK_y) == NULL);
 
     if (orig_home) setenv("HOME", orig_home, 1);

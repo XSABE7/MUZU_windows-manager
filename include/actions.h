@@ -10,6 +10,15 @@ void wm_load_appearance_settings(WmState *st);
 void wm_apply_global_keyboard_layout(WmState *st, int force);
 void wm_cycle_global_xkb_group(WmState *st);
 void wm_launch_settings_app(void);
+#define WM_LAUNCHER_CMD \
+    "if command -v rofi >/dev/null 2>&1; then " \
+    "  exec rofi -show drun; " \
+    "elif command -v xfce4-appfinder >/dev/null 2>&1; then " \
+    "  exec xfce4-appfinder --collapsed; " \
+    "elif command -v dmenu_run >/dev/null 2>&1; then " \
+    "  exec dmenu_run; " \
+    "fi"
+
 void wm_spawn_launcher(void);
 void wm_spawn_terminal(void);
 void wm_desktop_menu_callback(int action_id, void *userdata);
