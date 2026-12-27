@@ -137,7 +137,8 @@ static void test_config_gen_templates_clean(void) {
     const char *settings = config_gen_template(CONFIG_GEN_SETTINGS);
     assert(strstr(settings, "enable_compositor") != NULL);
     assert(strstr(settings, "enable_polkit") != NULL);
-    assert(strstr(settings, "desktop_shell") != NULL);
+    assert(strstr(settings, "desktop_shell") == NULL);
+    assert(strstr(settings, "enable_clipboard = 1") != NULL);
     assert(strstr(settings, "enable_xdg_autostart") != NULL);
     assert(strstr(settings, "keyboard_layouts") != NULL);
     assert(strstr(settings, "layout_switch_option") != NULL);

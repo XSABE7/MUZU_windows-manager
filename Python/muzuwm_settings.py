@@ -44,7 +44,7 @@ BACKUP_DIR = os.path.join(CONFIG_DIR, "backups")
 DEFAULT_SETTINGS = {
     "enable_compositor": "1",
     "enable_polkit": "1",
-    "desktop_shell": "auto",
+    "enable_clipboard": "1",
     "enable_xdg_autostart": "0",
     "keyboard_layouts": "us,th",
     "layout_switch_option": "none",
@@ -445,7 +445,7 @@ class ConfigManager:
 
     @staticmethod
     def inspect_backup_commands(archive_path):
-        """Return executable entries (shortcuts exec / custom desktop_shell) found in a backup."""
+        """Return executable entries (shortcuts exec) found in a backup."""
         if not archive_path or not os.path.isfile(archive_path):
             return []
         findings = []
@@ -454,7 +454,7 @@ class ConfigManager:
                 name = os.path.basename(member.name)
                 if (
                     member.name != name
-                    or name not in ("shortcuts.conf", "settings.conf")
+                    or name != "shortcuts.conf"
                     or not member.isreg()
                     or member.size < 0
                     or member.size > 1024 * 1024
@@ -469,10 +469,8 @@ class ConfigManager:
                     if not stripped or stripped.startswith("#") or "=" not in stripped:
                         continue
                     k, v = [p.strip() for p in stripped.split("=", 1)]
-                    if name == "shortcuts.conf" and v.lower().startswith("exec "):
+                    if v.lower().startswith("exec "):
                         findings.append(f"shortcuts.conf: {k} = {v}")
-                    elif name == "settings.conf" and k == "desktop_shell" and v not in ("auto", "none", "fluid-session", "fluid-bar", ""):
-                        findings.append(f"settings.conf: desktop_shell = {v}")
         return findings
 
     @staticmethod
@@ -865,16 +863,9 @@ def build_and_run_gui(initial_category=None):
         def _build_pages(self):
             # 1. Session
             frame, vbox = self._make_page_frame("Session settings")
-            grid = self._make_grid()
-            self._add_combo(grid, 0, "desktop_shell", "Desktop shell:", [
-                ("auto", "Auto (fluid-session / fluid-bar)"),
-                ("fluid-session", "fluid-session"),
-                ("fluid-bar", "fluid-bar"),
-                ("none", "None (pure WM)"),
-            ])
-            vbox.pack_start(grid, False, False, 0)
             self._add_check(vbox, "enable_compositor", "Enable compositor (picom)")
             self._add_check(vbox, "enable_polkit", "Enable polkit authentication agent")
+            self._add_check(vbox, "enable_clipboard", "Enable clipboard history manager (copyq / xfce4-clipman)")
             self._add_check(vbox, "enable_xdg_autostart", "Enable XDG autostart (~/.config/autostart via dex)")
             note = Gtk.Label(
                 label="Tip: File Chooser portals use xdg-desktop-portal-gtk via D-Bus activation.\n"

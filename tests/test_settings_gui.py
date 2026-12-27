@@ -21,6 +21,8 @@ class TestMuzuwmSettings(unittest.TestCase):
         for legacy in (
             "auto_allowlist",
             "mzshell",
+            "desktop_shell",
+            "fluid-session",
             "FREE_MOVE_MOD_OPTIONS",
             "free_move_combo",
             'self._add_combo(grid, 1, "layout_switch_option"',
@@ -40,6 +42,8 @@ class TestMuzuwmSettings(unittest.TestCase):
         self.assertEqual(mod.DEFAULT_SETTINGS["theme_mode"], "light")
         self.assertEqual(mod.DEFAULT_SETTINGS["theme_backend"], "gtk3")
         self.assertEqual(mod.DEFAULT_SETTINGS["new_window_behavior"], "float")
+        self.assertNotIn("desktop_shell", mod.DEFAULT_SETTINGS)
+        self.assertEqual(mod.DEFAULT_SETTINGS["enable_clipboard"], "1")
         self.assertNotIn("focus_border_color", mod.DEFAULT_SETTINGS)
         self.assertNotIn("unfocus_border_color", mod.DEFAULT_SETTINGS)
         self.assertNotIn("border_width", mod.DEFAULT_SETTINGS)
@@ -209,17 +213,22 @@ class TestMuzuwmSettings(unittest.TestCase):
                 with self.assertRaises(ValueError):
                     mod.ConfigManager.validate_xkb_token(";rm -rf /")
 
+                with open(mod.SETTINGS_FILE, "a", encoding="utf-8") as fh:
+                    fh.write("desktop_shell = custom-shell\n")
                 archive = mod.ConfigManager.create_backup()
                 self.assertTrue(os.path.isfile(archive))
                 self.assertEqual(os.stat(archive).st_mode & 0o777, 0o600)
                 cmds = mod.ConfigManager.inspect_backup_commands(archive)
                 self.assertTrue(any("shortcuts.conf:" in c for c in cmds))
+                self.assertFalse(any("desktop_shell" in c for c in cmds))
                 os.unlink(mod.SETTINGS_FILE)
                 os.unlink(mod.B4U_FILE)
                 restored = mod.ConfigManager.restore_backup(archive)
                 self.assertIn("settings.conf", restored)
                 self.assertIn("b4u.conf", restored)
-                self.assertEqual(mod.ConfigManager.load_settings()["theme_mode"], "dark")
+                loaded_after = mod.ConfigManager.load_settings()
+                self.assertEqual(loaded_after["theme_mode"], "dark")
+                self.assertEqual(loaded_after["enable_clipboard"], "1")
                 self.assertEqual(mod.ConfigManager.load_b4u()["windowdeco"], "0")
             finally:
                 mod.CONFIG_DIR = orig_dir

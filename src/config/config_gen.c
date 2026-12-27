@@ -15,7 +15,7 @@ static const char TEMPLATE_SETTINGS[] =
     "# Optional Features (1 = enabled, 0 = disabled)\n"
     "enable_compositor = 1\n"
     "enable_polkit = 1\n"
-    "desktop_shell = auto\n"
+    "enable_clipboard = 1\n"
     "enable_xdg_autostart = 0\n"
     "\n"
     "# Global Keyboard Layout (language switch shortcut lives in shortcuts.conf as layout_next)\n"
