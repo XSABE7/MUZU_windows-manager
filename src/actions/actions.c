@@ -152,7 +152,14 @@ void wm_cycle_global_xkb_group(WmState *st) {
 }
 
 void wm_spawn_launcher(void) {
-    config_spawn_command("if command -v rofi >/dev/null 2>&1; then exec rofi -show drun; fi");
+    config_spawn_command(
+        "if command -v rofi >/dev/null 2>&1; then "
+        "  exec rofi -show drun; "
+        "elif command -v xfce4-appfinder >/dev/null 2>&1; then "
+        "  exec xfce4-appfinder --collapsed; "
+        "elif command -v dmenu_run >/dev/null 2>&1; then "
+        "  exec dmenu_run; "
+        "fi");
 }
 
 void wm_spawn_terminal(void) {

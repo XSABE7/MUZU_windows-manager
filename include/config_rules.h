@@ -58,7 +58,7 @@ typedef struct {
     unsigned int mod_mask;
     unsigned int button; /* Button1, Button2, Button3 */
     ShortcutActionType type;
-    char exec_cmd[128];
+    char exec_cmd[256];
 } MouseBinding;
 
 typedef struct {
@@ -66,7 +66,7 @@ typedef struct {
     KeySym keysym;
     ShortcutActionType type;
     int target_ws;
-    char exec_cmd[128];
+    char exec_cmd[256];
 } ShortcutBinding;
 
 typedef struct {

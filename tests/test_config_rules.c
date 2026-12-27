@@ -637,13 +637,42 @@ int main(void) {
     mb_m3 = shortcuts_match_mouse(&tsc, Mod4Mask, Button3);
     assert(mb_m3 && mb_m3->type == SHORTCUT_ACT_RESIZE_WINDOW);
 
-    // Overlong exec command (>= 128 bytes) must be rejected instead of silently truncated
+    // 14. Long exec command (158 bytes) and Print / XF86Audio* keysyms parse cleanly
+    const char *shot_cmd =
+        "if command -v xfce4-screenshooter >/dev/null 2>&1; then exec xfce4-screenshooter -r -c; "
+        "elif command -v flameshot >/dev/null 2>&1; then exec flameshot gui; fi";
+    char sc_media_path[512];
+    snprintf(sc_media_path, sizeof(sc_media_path), "%s/shortcuts_media.conf", tmp_dir);
+    f = fopen(sc_media_path, "w");
+    assert(f != NULL);
+    fprintf(f,
+            "Print = exec %s\n"
+            "Shift+Print = exec xfce4-screenshooter -f -c\n"
+            "Alt+Print = exec xfce4-screenshooter -w -c\n"
+            "Super+Print = exec xfce4-screenshooter -r\n"
+            "XF86AudioRaiseVolume = exec wpctl set-volume -l 1.5 @DEFAULT_AUDIO_SINK@ 5%%+\n"
+            "XF86AudioLowerVolume = exec wpctl set-volume @DEFAULT_AUDIO_SINK@ 5%%-\n"
+            "XF86AudioMute = exec wpctl set-mute @DEFAULT_AUDIO_SINK@ toggle\n",
+            shot_cmd);
+    fclose(f);
+    memset(&tsc, 0, sizeof(tsc));
+    shortcuts_load_file(&tsc, sc_media_path);
+    tb = shortcuts_match_event(&tsc, 0, XK_Print);
+    assert(tb != NULL && tb->type == SHORTCUT_ACT_EXEC && strcmp(tb->exec_cmd, shot_cmd) == 0);
+    assert(shortcuts_match_event(&tsc, ShiftMask, XK_Print) != NULL);
+    assert(shortcuts_match_event(&tsc, Mod1Mask, XK_Print) != NULL);
+    assert(shortcuts_match_event(&tsc, Mod4Mask, XK_Print) != NULL);
+    assert(shortcuts_match_event(&tsc, 0, XStringToKeysym("XF86AudioRaiseVolume")) != NULL);
+    assert(shortcuts_match_event(&tsc, 0, XStringToKeysym("XF86AudioLowerVolume")) != NULL);
+    assert(shortcuts_match_event(&tsc, 0, XStringToKeysym("XF86AudioMute")) != NULL);
+
+    // Overlong exec command (>= 256 bytes) must be rejected instead of silently truncated
     char sc_overlong_path[512];
     snprintf(sc_overlong_path, sizeof(sc_overlong_path), "%s/shortcuts_overlong.conf", tmp_dir);
     f = fopen(sc_overlong_path, "w");
     assert(f != NULL);
     fprintf(f, "Super+y = exec ");
-    for (int i = 0; i < 160; i++) fputc('a', f);
+    for (int i = 0; i < 256; i++) fputc('a', f);
     fputc('\n', f);
     fclose(f);
     memset(&tsc, 0, sizeof(tsc));
