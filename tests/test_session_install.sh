@@ -92,7 +92,7 @@ trap 'rm -rf "$STUB_DIR"' EXIT
 mkdir -p "$STUB_DIR/bin" "$STUB_DIR/home/.config/muzuwm"
 printf '#!/bin/sh\nexit 0\n' > "$STUB_DIR/bin/muzuwm"
 printf '#!/bin/sh\nexit 0\n' > "$STUB_DIR/bin/id"
-printf '#!/bin/sh\n[ "${STUB_PGREP_MATCH:-0}" = "1" ] && exit 0 || exit 1\n' > "$STUB_DIR/bin/pgrep"
+printf '#!/bin/sh\nprintf "%%s\\n" "$*" >> "%s/pgrep.log"\n[ "${STUB_PGREP_MATCH:-0}" = "1" ] && exit 0 || exit 1\n' "$STUB_DIR" > "$STUB_DIR/bin/pgrep"
 printf '#!/bin/sh\nprintf "%%s\\n" "$*" >> "%s/picom.log"\n' "$STUB_DIR" > "$STUB_DIR/bin/picom"
 chmod +x "$STUB_DIR/bin/"*
 printf '# stub picom.conf\n' > "$STUB_DIR/home/.config/muzuwm/picom.conf"
@@ -131,7 +131,7 @@ trap 'rm -rf "$STUB_DIR"' EXIT
 mkdir -p "$STUB_DIR/bin" "$STUB_DIR/home/.config/muzuwm"
 printf '#!/bin/sh\nexit 0\n' > "$STUB_DIR/bin/muzuwm"
 printf '#!/bin/sh\necho 1000\n' > "$STUB_DIR/bin/id"
-printf '#!/bin/sh\n[ "${STUB_PGREP_MATCH:-0}" = "1" ] && exit 0 || exit 1\n' > "$STUB_DIR/bin/pgrep"
+printf '#!/bin/sh\nprintf "%%s\\n" "$*" >> "%s/pgrep.log"\n[ "${STUB_PGREP_MATCH:-0}" = "1" ] && exit 0 || exit 1\n' "$STUB_DIR" > "$STUB_DIR/bin/pgrep"
 cat << EOF > "$STUB_DIR/bin/dbus-update-activation-environment"
 #!/bin/sh
 printf "%s\n" "\$*" >> "$STUB_DIR/dbus.log"
@@ -147,6 +147,7 @@ printf '#!/bin/sh\nprintf "%%s\\n" "$*" >> "%s/dex.log"\n' "$STUB_DIR" > "$STUB_
 chmod +x "$STUB_DIR/bin/"*
 
 # (1) Default: dbus sync, polkit=1 (lxpolkit once), clipboard=1 (copyq preferred over xfce4-clipman), xdg_autostart=0 (dex skipped)
+: > "$STUB_DIR/pgrep.log"
 HOME="$STUB_DIR/home" PATH="$STUB_DIR/bin:/usr/bin:/bin" /bin/sh bin/muzu-session
 sleep 0.1
 test "$(wc -l < "$STUB_DIR/dbus.log")" -eq 1
@@ -155,6 +156,9 @@ test "$(wc -l < "$STUB_DIR/lxpolkit.log")" -eq 1
 test "$(wc -l < "$STUB_DIR/copyq.log")" -eq 1
 test ! -s "$STUB_DIR/clipman.log"
 test ! -s "$STUB_DIR/dex.log"
+grep -q -- "-u 1000 -f .*polkit-mate-authentication-agent-1" "$STUB_DIR/pgrep.log"
+grep -qx -- "-u 1000 -x copyq" "$STUB_DIR/pgrep.log"
+grep -qx -- "-u 1000 -x xfce4-clipman" "$STUB_DIR/pgrep.log"
 
 # (2) dbus-update-activation-environment fallback when --systemd returns 1
 : > "$STUB_DIR/dbus.log"
@@ -204,6 +208,13 @@ MUZU_ENABLE_XDG_AUTOSTART=1 HOME="$STUB_DIR/home" PATH="$STUB_DIR/bin:/usr/bin:/
 sleep 0.1
 test "$(wc -l < "$STUB_DIR/dex.log")" -eq 1
 grep -qx -- "--autostart --environment MUZUwm" "$STUB_DIR/dex.log"
+
+# (8) enable_clipboard = 0 in config file suppresses clipboard daemon launch
+: > "$STUB_DIR/clipman.log"
+printf 'enable_clipboard = 0\n' > "$STUB_DIR/home/.config/muzuwm/muzuwm.conf"
+HOME="$STUB_DIR/home" PATH="$STUB_DIR/bin:/usr/bin:/bin" /bin/sh bin/muzu-session
+sleep 0.1
+test ! -s "$STUB_DIR/clipman.log"
 
 rm -rf "$STUB_DIR"
 trap - EXIT

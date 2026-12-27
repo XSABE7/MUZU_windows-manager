@@ -17,6 +17,7 @@ int main(void) {
     assert(mkdtemp(tmp_dir) != NULL);
     const char *orig_home = getenv("HOME");
     setenv("HOME", tmp_dir, 1);
+    setenv("MUZUWM_SYSTEM_CONFIG", "", 1);
 
     // 1. Ensure default config files are created
     config_rules_ensure_files();

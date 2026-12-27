@@ -94,7 +94,9 @@ int config_get_setting(const char *key, char *out, size_t out_len) {
         read_setting_from_file(path, key, out, out_len)) {
         return 1;
     }
-    if (read_setting_from_file("/etc/muzuwm/muzuwm.conf", key, out, out_len)) {
+    const char *sys_conf = getenv("MUZUWM_SYSTEM_CONFIG");
+    if (!sys_conf) sys_conf = "/etc/muzuwm/muzuwm.conf";
+    if (sys_conf[0] != '\0' && read_setting_from_file(sys_conf, key, out, out_len)) {
         return 1;
     }
     return 0;
