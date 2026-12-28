@@ -34,6 +34,9 @@ typedef struct WmState {
     int has_xsync;
     int xsync_event_base;
     int xsync_error_base;
+    int has_xshape;
+    int xshape_event_base;
+    int xshape_error_base;
     WmAtoms atoms;
     Time last_x_time;
 

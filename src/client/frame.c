@@ -4,6 +4,7 @@
 #include <string.h>
 #include "frame.h"
 #include "ewmh.h"
+#include "shape.h"
 
 #define FRAME_EVENT_MASK (SubstructureRedirectMask | SubstructureNotifyMask | \
                           ButtonPressMask | ButtonReleaseMask | PointerMotionMask | \
@@ -49,6 +50,7 @@ void wm_client_sync_geometry(WmState *st, Client *c) {
     if (c->frame != None) {
         frame_sync_inner_window(d, &st->beb4u, c);
         wm_client_render_titlebar(st, c);
+        wm_shape_sync_frame(st, c);
     }
 }
 
@@ -152,6 +154,7 @@ int wm_client_ensure_deco_frame(WmState *st, Client *c, int map_now) {
         XMapWindow(d, c->frame);
         wm_client_render_titlebar(st, c);
     }
+    wm_shape_sync_frame(st, c);
     return 1;
 }
 

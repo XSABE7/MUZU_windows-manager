@@ -6,12 +6,14 @@
 #include <X11/Xlib.h>
 #include <X11/extensions/Xrandr.h>
 #include <X11/extensions/sync.h>
+#include <X11/extensions/shape.h>
 #include "events_internal.h"
 #include "actions.h"
 #include "frame.h"
 #include "client_props.h"
 #include "ewmh.h"
 #include "wm_sync.h"
+#include "shape.h"
 
 unsigned long long ev_monotonic_ms(void) {
     struct timespec ts;
@@ -246,6 +248,8 @@ void wm_handle_event(WmState *st, XEvent *ev) {
                 handle_randr_event(st, ev);
             } else if (st->has_xsync && ev->type == st->xsync_event_base + XSyncAlarmNotify) {
                 wm_sync_handle_alarm(st, ev);
+            } else if (st->has_xshape && ev->type == st->xshape_event_base + ShapeNotify) {
+                wm_shape_handle_event(st, ev);
             }
             break;
     }

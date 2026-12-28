@@ -25,6 +25,7 @@
 #include "events.h"
 #include "workspace.h"
 #include "wm_sync.h"
+#include "shape.h"
 #include "config_gen.h"
 #include "theme.h"
 
@@ -316,6 +317,7 @@ int main(int argc, char **argv) {
     XSetErrorHandler(x_error_handler);
 
     st->has_xsync = wm_sync_init(st->dpy, &st->xsync_event_base, &st->xsync_error_base);
+    st->has_xshape = wm_shape_init(st->dpy, &st->xshape_event_base, &st->xshape_error_base);
 
     wm_atoms_init(st->dpy, &st->atoms);
     publish_wm_identity(st);

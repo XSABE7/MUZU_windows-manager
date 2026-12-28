@@ -13,6 +13,7 @@
 #include "ewmh.h"
 #include "workspace.h"
 #include "wm_sync.h"
+#include "shape.h"
 
 void wm_sync_client_deco_frame(WmState *st, Client *c, int map_now) {
     if (!st || !st->dpy || !c) return;
@@ -218,6 +219,7 @@ void wm_client_manage(WmState *st, Window w) {
 
     XAddToSaveSet(d, w);
     XSelectInput(d, w, CLIENT_EVENT_MASK);
+    wm_shape_select_input(d, st->has_xshape, w);
 
     wm_grab_client_mod_buttons(st, w);
     wm_update_client_focus_button_grabs(d, c);

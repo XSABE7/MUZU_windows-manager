@@ -41,7 +41,7 @@ SRCS = \
 	src/core/wm.c src/core/atoms.c src/core/wm_sync.c src/core/main.c \
 	src/eventcore/events.c src/eventcore/events_keys.c src/eventcore/events_pointer.c src/eventcore/events_property.c src/eventcore/events_ewmh.c \
 	src/actions/actions.c src/actions/actions_layout.c src/actions/actions_stack.c src/actions/actions_client.c \
-	src/client/client_props.c src/client/ewmh.c src/client/frame.c src/client/moveresize.c \
+	src/client/client_props.c src/client/ewmh.c src/client/frame.c src/client/moveresize.c src/client/shape.c \
 	src/layout/bsp.c src/layout/monitors.c src/layout/workspace.c src/layout/struts.c \
 	src/ui/theme.c src/ui/beb4u.c src/ui/menu.c src/ui/alttab.c src/ui/snap_preview.c \
 	src/config/config_rules.c src/config/config_gen.c
@@ -49,7 +49,7 @@ OBJS = $(SRCS:.c=.o)
 
 all: muzuwm
 
-tests: test_atoms test_struts test_snap_preview test_layout test_client_props test_ewmh test_monitors test_workspace test_config_rules test_config_gen test_theme test_beb4u test_menu test_alttab test_bsp test_wm_sync test_moveresize
+tests: test_atoms test_struts test_snap_preview test_layout test_client_props test_ewmh test_monitors test_workspace test_config_rules test_config_gen test_theme test_beb4u test_menu test_alttab test_bsp test_wm_sync test_moveresize test_shape
 
 %.o: %.c
 	$(CC) $(CFLAGS) -MMD -MP -c $< -o $@
@@ -105,6 +105,9 @@ test_wm_sync: tests/test_wm_sync.c src/core/wm_sync.c
 test_moveresize: tests/test_moveresize.c include/moveresize.h
 	$(CC) $(CFLAGS) $(LDFLAGS) tests/test_moveresize.c -o $@ $(LIBS)
 
+test_shape: tests/test_shape.c src/client/shape.c src/core/wm.c
+	$(CC) $(CFLAGS) $(LDFLAGS) $^ -o $@ $(LIBS)
+
 -include $(OBJS:.o=.d)
 
 src/core/main.o: VERSION
@@ -118,7 +121,7 @@ asan: LIBS += -fsanitize=address,undefined
 asan: clean all
 
 clean:
-	rm -f src/*.o src/*.d src/*/*.o src/*/*.d test_atoms test_struts test_snap_preview test_layout test_client_props test_ewmh test_monitors test_workspace test_config_rules test_config_gen test_theme test_beb4u test_menu test_alttab test_bsp test_wm_sync test_moveresize muzuwm
+	rm -f src/*.o src/*.d src/*/*.o src/*/*.d test_atoms test_struts test_snap_preview test_layout test_client_props test_ewmh test_monitors test_workspace test_config_rules test_config_gen test_theme test_beb4u test_menu test_alttab test_bsp test_wm_sync test_moveresize test_shape muzuwm
 
 install: muzuwm
 	install -d "$(DESTDIR)$(BINDIR)"
