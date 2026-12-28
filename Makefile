@@ -25,6 +25,18 @@ else ifeq ($(USE_GTK3),auto)
     endif
 endif
 
+USE_XINERAMA ?= auto
+XINERAMA_AVAILABLE := $(shell pkg-config --exists xinerama && echo 1 || echo 0)
+ifeq ($(USE_XINERAMA),1)
+    CFLAGS += -DHAVE_XINERAMA=1 $(shell pkg-config --cflags xinerama)
+    LIBS += $(shell pkg-config --libs xinerama)
+else ifeq ($(USE_XINERAMA),auto)
+    ifeq ($(XINERAMA_AVAILABLE),1)
+        CFLAGS += -DHAVE_XINERAMA=1 $(shell pkg-config --cflags xinerama)
+        LIBS += $(shell pkg-config --libs xinerama)
+    endif
+endif
+
 SRCS = \
 	src/core/wm.c src/core/atoms.c src/core/wm_sync.c src/core/main.c \
 	src/eventcore/events.c src/eventcore/events_keys.c src/eventcore/events_pointer.c src/eventcore/events_property.c src/eventcore/events_ewmh.c \

@@ -111,6 +111,60 @@ int main(void) {
     monitor_map_rect_relative(&src, &dst, -40, -20, 500, 300, &mx, &my, &mw, &mh);
     assert(mx == 1920 && my == 24 && mw == 500 && mh == 300);
 
+    // Test 9 (Review Focus #5): monitors_from_raw_rects validation, deduplication, and capping
+    Monitor raw_out[20];
+    assert(monitors_from_raw_rects(NULL, 4, raw_out, MAX_MONITORS) == 0);
+    MonitorRect single_rect = { .x = 0, .y = 0, .width = 800, .height = 600 };
+    assert(monitors_from_raw_rects(&single_rect, 0, raw_out, MAX_MONITORS) == 0);
+    assert(monitors_from_raw_rects(&single_rect, -1, raw_out, MAX_MONITORS) == 0);
+    assert(monitors_from_raw_rects(&single_rect, 1, NULL, MAX_MONITORS) == 0);
+    assert(monitors_from_raw_rects(&single_rect, 1, raw_out, 0) == 0);
+    assert(monitors_from_raw_rects(&single_rect, 1, raw_out, -2) == 0);
+
+    MonitorRect mixed_rects[5] = {
+        { .x = 0, .y = 0, .width = 0, .height = 720 },
+        { .x = 0, .y = 0, .width = 1280, .height = -10 },
+        { .x = 0, .y = 0, .width = 1280, .height = 720 },
+        { .x = 0, .y = 0, .width = 1280, .height = 720 },
+        { .x = 1280, .y = 0, .width = 1920, .height = 1080 }
+    };
+    memset(raw_out, 0x5A, sizeof(raw_out));
+    int raw_count = monitors_from_raw_rects(mixed_rects, 5, raw_out, MAX_MONITORS);
+    assert(raw_count == 2);
+    assert(raw_out[0].x == 0 && raw_out[0].y == 0 && raw_out[0].width == 1280 && raw_out[0].height == 720);
+    assert(raw_out[0].primary == 1);
+    assert(raw_out[0].left_inset == 0 && raw_out[0].right_inset == 0 &&
+           raw_out[0].top_inset == 0 && raw_out[0].bottom_inset == 0);
+    assert(raw_out[1].x == 1280 && raw_out[1].y == 0 && raw_out[1].width == 1920 && raw_out[1].height == 1080);
+    assert(raw_out[1].primary == 0);
+
+    MonitorRect many_rects[20];
+    for (int i = 0; i < 20; i++) {
+        many_rects[i].x = i * 1920;
+        many_rects[i].y = 0;
+        many_rects[i].width = 1920;
+        many_rects[i].height = 1080;
+    }
+    memset(raw_out, 0, sizeof(raw_out));
+    raw_out[16].width = 9999;
+    int capped = monitors_from_raw_rects(many_rects, 20, raw_out, MAX_MONITORS);
+    assert(capped == MAX_MONITORS);
+    assert(raw_out[0].primary == 1);
+    assert(raw_out[15].x == 15 * 1920);
+    assert(raw_out[15].primary == 0);
+    assert(raw_out[16].width == 9999);
+
+    // Invalid/duplicate leading entries past max_monitors don't drop valid trailing entries
+    MonitorRect filtered_rects[18];
+    filtered_rects[0] = (MonitorRect){ .x = 0, .y = 0, .width = 0, .height = 1080 };
+    filtered_rects[1] = (MonitorRect){ .x = 0, .y = 0, .width = 1920, .height = 1080 };
+    for (int i = 0; i < 16; i++) {
+        filtered_rects[i + 2] = (MonitorRect){ .x = i * 1920, .y = 0, .width = 1920, .height = 1080 };
+    }
+    memset(raw_out, 0, sizeof(raw_out));
+    assert(monitors_from_raw_rects(filtered_rects, 18, raw_out, MAX_MONITORS) == MAX_MONITORS);
+    assert(raw_out[15].x == 15 * 1920);
+
     printf("test_monitors passed!\n");
     return 0;
 }
