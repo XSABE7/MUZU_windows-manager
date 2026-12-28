@@ -33,7 +33,11 @@ if pkg-config --exists gtk+-3.0; then
     CFLAGS="$CFLAGS -DHAVE_GTK3=1 $(pkg-config --cflags gtk+-3.0)"
     LIBS="$LIBS $(pkg-config --libs gtk+-3.0)"
 fi
-SRCS="src/core/wm.c src/core/atoms.c src/core/wm_sync.c src/core/main.c src/eventcore/events.c src/eventcore/events_keys.c src/eventcore/events_pointer.c src/eventcore/events_property.c src/eventcore/events_ewmh.c src/actions/actions.c src/actions/actions_layout.c src/actions/actions_stack.c src/actions/actions_client.c src/client/client_props.c src/client/ewmh.c src/client/frame.c src/client/moveresize.c src/layout/bsp.c src/layout/monitors.c src/layout/workspace.c src/layout/struts.c src/ui/theme.c src/ui/beb4u.c src/ui/menu.c src/ui/alttab.c src/ui/snap_preview.c src/config/config_rules.c src/config/config_gen.c"
+if pkg-config --exists xinerama; then
+    CFLAGS="$CFLAGS -DHAVE_XINERAMA=1 $(pkg-config --cflags xinerama)"
+    LIBS="$LIBS $(pkg-config --libs xinerama)"
+fi
+SRCS="src/core/wm.c src/core/atoms.c src/core/wm_sync.c src/core/startup_notify.c src/core/main.c src/eventcore/events.c src/eventcore/events_keys.c src/eventcore/events_pointer.c src/eventcore/events_property.c src/eventcore/events_ewmh.c src/actions/actions.c src/actions/actions_layout.c src/actions/actions_stack.c src/actions/actions_client.c src/client/client_props.c src/client/ewmh.c src/client/frame.c src/client/moveresize.c src/client/shape.c src/layout/bsp.c src/layout/monitors.c src/layout/workspace.c src/layout/struts.c src/ui/theme.c src/ui/beb4u.c src/ui/menu.c src/ui/alttab.c src/ui/snap_preview.c src/config/config_rules.c src/config/config_gen.c"
 
 echo "Building ASan+UBSan muzuwm in $TMP_DIR..."
 gcc -Wall -Wextra -pedantic -std=c11 -O1 -g -fsanitize=address,undefined -Iinclude \
@@ -52,6 +56,72 @@ cat > "$TMP_DIR/x11_driver.c" << 'EOF'
 #include <X11/Xatom.h>
 #include <X11/Xutil.h>
 #include <X11/keysym.h>
+#include <X11/extensions/shape.h>
+
+static int g_x_errors = 0;
+
+static int test_x_error_handler(Display *dpy, XErrorEvent *ev) {
+    (void)dpy;
+    (void)ev;
+    g_x_errors++;
+    return 0;
+}
+
+static int prop_has_atom(Display *dpy, Window w, Atom prop, Atom target) {
+    Atom type;
+    int fmt;
+    unsigned long n, after;
+    unsigned char *data = NULL;
+    int found = 0;
+    if (XGetWindowProperty(dpy, w, prop, 0, 128, False, XA_ATOM, &type, &fmt, &n, &after, &data) == Success && data) {
+        if (type == XA_ATOM && fmt == 32) {
+            Atom *atoms = (Atom *)data;
+            for (unsigned long i = 0; i < n; i++) {
+                if (atoms[i] == target) {
+                    found = 1;
+                    break;
+                }
+            }
+        }
+        XFree(data);
+    }
+    return found;
+}
+
+static void send_startup_notify_chunks(Display *dpy, Window root, Window sender,
+                                       Atom a_begin, Atom a_info, const char *msg) {
+    size_t total = strlen(msg) + 1;
+    size_t off = 0;
+    while (off < total) {
+        XEvent ev;
+        memset(&ev, 0, sizeof(ev));
+        ev.xclient.type = ClientMessage;
+        ev.xclient.display = dpy;
+        ev.xclient.window = sender;
+        ev.xclient.message_type = (off == 0) ? a_begin : a_info;
+        ev.xclient.format = 8;
+        size_t chunk = total - off;
+        if (chunk > 20) chunk = 20;
+        memcpy(ev.xclient.data.b, msg + off, chunk);
+        XSendEvent(dpy, root, False, PropertyChangeMask, &ev);
+        off += chunk;
+    }
+    XSync(dpy, False);
+}
+
+static int query_bounding_shaped(Display *dpy, Window w, int *out_shaped,
+                                 unsigned int *out_w, unsigned int *out_h) {
+    int bs = 0, xb = 0, yb = 0, cs = 0, xc = 0, yc = 0;
+    unsigned int wb = 0, hb = 0, wc = 0, hc = 0;
+    if (!XShapeQueryExtents(dpy, w, &bs, &xb, &yb, &wb, &hb,
+                            &cs, &xc, &yc, &wc, &hc)) {
+        return 0;
+    }
+    if (out_shaped) *out_shaped = bs;
+    if (out_w) *out_w = wb;
+    if (out_h) *out_h = hb;
+    return 1;
+}
 
 static int get_cardinal(Display *dpy, Window w, Atom prop, unsigned long *out) {
     Atom type;
@@ -560,12 +630,160 @@ int main(void) {
     XDestroyWindow(dpy, fb);
     XDestroyWindow(dpy, fa);
     printf("PASS: Focus borders, EnterNotify, WM_TAKE_FOCUS, global XKB group, live reload, CSD protocols, and non-intercepted Ctrl+Alt+Delete verified\n");
+
+    // 10. _NET_SUPPORTED advertises startup-notification atoms
+    Atom a_supported = XInternAtom(dpy, "_NET_SUPPORTED", False);
+    Atom a_sn_id = XInternAtom(dpy, "_NET_STARTUP_ID", False);
+    Atom a_sn_begin = XInternAtom(dpy, "_NET_STARTUP_INFO_BEGIN", False);
+    Atom a_sn_info = XInternAtom(dpy, "_NET_STARTUP_INFO", False);
+    assert(prop_has_atom(dpy, root, a_supported, a_sn_id));
+    assert(prop_has_atom(dpy, root, a_supported, a_sn_begin));
+    assert(prop_has_atom(dpy, root, a_supported, a_sn_info));
+    printf("PASS: _NET_SUPPORTED contains _NET_STARTUP_ID, _NET_STARTUP_INFO_BEGIN, and _NET_STARTUP_INFO\n");
+
+    // 11. Multi-chunk _NET_STARTUP_INFO_BEGIN/_NET_STARTUP_INFO -> map with _NET_STARTUP_ID -> remove: broadcast
+    XSelectInput(dpy, root, PropertyChangeMask);
+    XSync(dpy, False);
+    while (XPending(dpy) > 0) {
+        XEvent drain;
+        XNextEvent(dpy, &drain);
+    }
+
+    Window sn_sender = XCreateSimpleWindow(dpy, root, 0, 0, 10, 10, 0, 0, 0);
+    send_startup_notify_chunks(dpy, root, sn_sender, a_sn_begin, a_sn_info,
+                               "new: ID=test-sn-1 NAME=demo");
+    usleep(40000);
+    XSync(dpy, False);
+
+    Window sn_win = XCreateSimpleWindow(dpy, root, 50, 50, 260, 180, 0, 0, 0);
+    const char *sn_id_val = "test-sn-1";
+    XChangeProperty(dpy, sn_win, a_sn_id, a_utf8, 8, PropModeReplace,
+                    (const unsigned char *)sn_id_val, (int)strlen(sn_id_val));
+    XMapWindow(dpy, sn_win);
+    XSync(dpy, False);
+
+    int got_sn_remove = 0;
+    int sn_accum_active = 0;
+    char sn_msg_buf[128];
+    size_t sn_msg_len = 0;
+    memset(sn_msg_buf, 0, sizeof(sn_msg_buf));
+    for (int t = 0; t < 100 && !got_sn_remove; t++) {
+        while (XPending(dpy) > 0) {
+            XEvent sev;
+            XNextEvent(dpy, &sev);
+            if (sev.type != ClientMessage || sev.xclient.format != 8) continue;
+            if (sev.xclient.message_type == a_sn_begin) {
+                sn_accum_active = 1;
+                sn_msg_len = 0;
+                sn_msg_buf[0] = '\0';
+            } else if (sev.xclient.message_type != a_sn_info || !sn_accum_active) {
+                continue;
+            }
+            for (int i = 0; i < 20; i++) {
+                char ch = sev.xclient.data.b[i];
+                if (ch == '\0') {
+                    sn_msg_buf[sn_msg_len] = '\0';
+                    if (strncmp(sn_msg_buf, "remove:", 7) == 0 &&
+                        strcmp(sn_msg_buf, "remove: ID=test-sn-1") == 0) {
+                        got_sn_remove = 1;
+                    }
+                    sn_accum_active = 0;
+                    sn_msg_len = 0;
+                    break;
+                }
+                if (sn_msg_len + 1 < sizeof(sn_msg_buf)) {
+                    sn_msg_buf[sn_msg_len++] = ch;
+                } else {
+                    sn_accum_active = 0;
+                    sn_msg_len = 0;
+                    break;
+                }
+            }
+            if (got_sn_remove) break;
+        }
+        if (!got_sn_remove) {
+            usleep(20000);
+            XSync(dpy, False);
+        }
+    }
+    assert(got_sn_remove == 1);
+    XSelectInput(dpy, root, 0);
+    XDestroyWindow(dpy, sn_win);
+    XDestroyWindow(dpy, sn_sender);
+    XSync(dpy, False);
+    printf("PASS: Multi-chunk startup-notification new: + window map emits remove: broadcast\n");
+
+    // 12. Shaped window (XShapeCombineRectangles) with beb4u frame sync and zero X errors
+    int shape_ev_base = 0, shape_err_base = 0;
+    assert(XShapeQueryExtension(dpy, &shape_ev_base, &shape_err_base));
+    XErrorHandler prev_err_handler = XSetErrorHandler(test_x_error_handler);
+    g_x_errors = 0;
+
+    write_text_file(b4u_path,
+                    "enabled_border = 1\n"
+                    "width = 2\n"
+                    "focus_color = #4a4a4a\n"
+                    "unfocus_color = #b8b8b8\n"
+                    "windowdeco = 1\n");
+    trigger_reload(dpy, root, a_reload, 7);
+    usleep(60000);
+    XSync(dpy, False);
+
+    Window sh_win = XCreateSimpleWindow(dpy, root, 80, 80, 240, 180, 0, 0, 0);
+    XRectangle sh_rects[2] = {
+        { 0, 0, 120, 90 },
+        { 120, 90, 120, 90 }
+    };
+    XShapeCombineRectangles(dpy, sh_win, ShapeBounding, 0, 0, sh_rects, 2, ShapeSet, Unsorted);
+    XMapWindow(dpy, sh_win);
+    XSync(dpy, False);
+
+    Window sh_parent = None;
+    unsigned long sh_fe_top = 0;
+    WAIT_UNTIL(get_parent_and_extents_top(dpy, sh_win, a_frame_extents, &sh_parent, &sh_fe_top) &&
+               sh_parent != root && sh_parent != None && sh_fe_top == 24);
+
+    int cli_shaped = 0, frm_shaped = 0;
+    unsigned int cli_bw = 0, cli_bh = 0, frm_bw = 0, frm_bh = 0;
+    WAIT_UNTIL(query_bounding_shaped(dpy, sh_win, &cli_shaped, &cli_bw, &cli_bh) &&
+               cli_shaped == 1 && cli_bw > 0 && cli_bh > 0);
+    WAIT_UNTIL(query_bounding_shaped(dpy, sh_parent, &frm_shaped, &frm_bw, &frm_bh) &&
+               frm_shaped == 1 && frm_bw > 0 && frm_bh > 0);
+
+    // Update shape dynamically after map to exercise ShapeNotify handling as well
+    XRectangle sh_rect2 = { 10, 10, 160, 110 };
+    XShapeCombineRectangles(dpy, sh_win, ShapeBounding, 0, 0, &sh_rect2, 1, ShapeSet, Unsorted);
+    XSync(dpy, False);
+    usleep(60000);
+    XSync(dpy, False);
+    assert(query_bounding_shaped(dpy, sh_win, &cli_shaped, &cli_bw, &cli_bh) &&
+           cli_shaped == 1 && cli_bw == 160 && cli_bh == 110);
+    assert(query_bounding_shaped(dpy, sh_parent, &frm_shaped, &frm_bw, &frm_bh) &&
+           frm_shaped == 1 && frm_bw > 0 && frm_bh > 0);
+
+    XDestroyWindow(dpy, sh_win);
+    XSync(dpy, False);
+    assert(g_x_errors == 0);
+    XSetErrorHandler(prev_err_handler);
+
+    // Restore b4u.conf defaults for subsequent Xvfb checks
+    write_text_file(b4u_path,
+                    "enabled_border = 1\n"
+                    "width = 8\n"
+                    "focus_color = #4a4a4a\n"
+                    "unfocus_color = #b8b8b8\n"
+                    "windowdeco = 0\n");
+    trigger_reload(dpy, root, a_reload, 8);
+    usleep(60000);
+    XSync(dpy, False);
+    printf("PASS: Shaped window bounding mask and beb4u frame sync verified with zero X errors\n");
+
     XCloseDisplay(dpy);
     return 0;
 }
 EOF
 
-gcc -Wall -Wextra -pedantic -std=c11 -O1 "$TMP_DIR/x11_driver.c" -o "$TMP_DIR/x11_driver" -lX11
+gcc -Wall -Wextra -pedantic -std=c11 -O1 "$TMP_DIR/x11_driver.c" -o "$TMP_DIR/x11_driver" -lX11 -lXext
 
 export HOME="$TMP_DIR/home"
 mkdir -p "$HOME/.config/muzuwm"
