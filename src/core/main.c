@@ -11,6 +11,7 @@
 #include <fcntl.h>
 #include <poll.h>
 #include <pwd.h>
+#include <time.h>
 #include <sys/wait.h>
 #include <X11/Xlib.h>
 #include <X11/keysym.h>
@@ -114,6 +115,13 @@ static void discover_existing_windows(WmState *st) {
     wm_reflow_all(st);
 }
 
+static unsigned long long main_monotonic_ms(void) {
+    struct timespec ts;
+    if (clock_gettime(CLOCK_MONOTONIC, &ts) != 0) return 0ULL;
+    return (unsigned long long)ts.tv_sec * 1000ULL +
+           (unsigned long long)(ts.tv_nsec / 1000000L);
+}
+
 static void shutdown_wm(WmState *st) {
     wm_cancel_active_drag(st);
     if (st->desktop_menu.is_visible && !st->desktop_menu.gtk_menu) {
@@ -154,6 +162,7 @@ static void shutdown_wm(WmState *st) {
         XDestroyWindow(st->dpy, st->wm_check_win);
         st->wm_check_win = None;
     }
+    sn_cleanup(st->dpy, st->root, &st->sn);
     XSync(st->dpy, True);
     XCloseDisplay(st->dpy);
     cairo_debug_reset_static_data();
@@ -320,6 +329,7 @@ int main(int argc, char **argv) {
     st->has_xshape = wm_shape_init(st->dpy, &st->xshape_event_base, &st->xshape_error_base);
 
     wm_atoms_init(st->dpy, &st->atoms);
+    sn_init(st->dpy, &st->sn);
     publish_wm_identity(st);
 
     st->cfg.mon_x = st->monitors[0].x;
@@ -386,8 +396,15 @@ int main(int argc, char **argv) {
 #endif
         if (!running || st->should_quit) break;
         wm_flush_pending_reloads(st);
+        unsigned long long now_ms = main_monotonic_ms();
+        sn_expire(&st->sn, now_ms);
+        sn_update_root_cursor(st->dpy, st->root, &st->sn);
         XFlush(st->dpy);
         int timeout_ms = wm_next_reload_timeout_ms(st);
+        int sn_timeout_ms = sn_next_timeout_ms(&st->sn, now_ms);
+        if (sn_timeout_ms >= 0 && (timeout_ms < 0 || sn_timeout_ms < timeout_ms)) {
+            timeout_ms = sn_timeout_ms;
+        }
 #ifdef HAVE_GTK3
         if (st->desktop_menu.is_visible && st->desktop_menu.gtk_menu != NULL &&
             (timeout_ms < 0 || timeout_ms > 16)) {

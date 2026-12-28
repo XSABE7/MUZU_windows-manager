@@ -255,6 +255,9 @@ void ev_handle_client_message(WmState *st, XEvent *ev) {
                 wm_move_client_to_workspace(st, c, target_ws);
             }
         }
+    } else if (cm->message_type == st->atoms.net_startup_info_begin ||
+               cm->message_type == st->atoms.net_startup_info) {
+        sn_handle_client_message(st, cm);
     }
 }
 

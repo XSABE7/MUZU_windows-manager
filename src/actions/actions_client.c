@@ -369,6 +369,7 @@ void wm_client_manage(WmState *st, Window w) {
         }
     }
     wm_restack_layers(st);
+    sn_complete_client_window(st, w);
 }
 
 void wm_client_teardown_ex(WmState *st, Window w, int remap_client) {
