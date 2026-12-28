@@ -33,7 +33,7 @@ if pkg-config --exists gtk+-3.0; then
     CFLAGS="$CFLAGS -DHAVE_GTK3=1 $(pkg-config --cflags gtk+-3.0)"
     LIBS="$LIBS $(pkg-config --libs gtk+-3.0)"
 fi
-SRCS="src/core/wm.c src/core/atoms.c src/core/events.c src/core/wm_sync.c src/core/main.c src/actions/actions.c src/actions/actions_layout.c src/actions/actions_stack.c src/actions/actions_client.c src/client/client_props.c src/client/ewmh.c src/client/frame.c src/client/moveresize.c src/layout/bsp.c src/layout/monitors.c src/layout/workspace.c src/layout/struts.c src/ui/theme.c src/ui/beb4u.c src/ui/menu.c src/ui/alttab.c src/ui/snap_preview.c src/config/config_rules.c src/config/config_gen.c"
+SRCS="src/core/wm.c src/core/atoms.c src/core/wm_sync.c src/core/main.c src/eventcore/events.c src/eventcore/events_keys.c src/eventcore/events_pointer.c src/eventcore/events_property.c src/eventcore/events_ewmh.c src/actions/actions.c src/actions/actions_layout.c src/actions/actions_stack.c src/actions/actions_client.c src/client/client_props.c src/client/ewmh.c src/client/frame.c src/client/moveresize.c src/layout/bsp.c src/layout/monitors.c src/layout/workspace.c src/layout/struts.c src/ui/theme.c src/ui/beb4u.c src/ui/menu.c src/ui/alttab.c src/ui/snap_preview.c src/config/config_rules.c src/config/config_gen.c"
 
 echo "Building ASan+UBSan muzuwm in $TMP_DIR..."
 gcc -Wall -Wextra -pedantic -std=c11 -O1 -g -fsanitize=address,undefined -Iinclude \
@@ -1267,6 +1267,25 @@ static void send_cm(Display *dpy, Window root, Window w, Atom type, long l0, lon
     XSync(dpy, False);
 }
 
+static int has_frame_extents(Display *dpy, Window w, Atom a_fe,
+                             unsigned long l, unsigned long r,
+                             unsigned long t, unsigned long b) {
+    Atom rt;
+    int rf;
+    unsigned long rn, ra;
+    unsigned char *rd = NULL;
+    int ok = 0;
+    if (XGetWindowProperty(dpy, w, a_fe, 0, 4, False, XA_CARDINAL,
+                           &rt, &rf, &rn, &ra, &rd) == Success && rd) {
+        if (rt == XA_CARDINAL && rf == 32 && rn == 4) {
+            unsigned long *v = (unsigned long *)rd;
+            ok = (v[0] == l && v[1] == r && v[2] == t && v[3] == b);
+        }
+        XFree(rd);
+    }
+    return ok;
+}
+
 static int has_snap_preview_visible(Display *dpy, Window root) {
     Window rr = None, pr = None, *children = NULL;
     unsigned int n = 0;
@@ -1360,21 +1379,21 @@ int main(void) {
 
     XWindowAttributes wa1, wa2, wa3;
 
-    /* 1. Float-like-tile placement with new_window_behavior = float */
+    /* 1. True free-floating placement with new_window_behavior = float */
     Window f1 = XCreateSimpleWindow(dpy, root, 30, 30, 250, 180, 0, 0, 0);
     XMapWindow(dpy, f1);
     XSync(dpy, False);
     WAIT_UNTIL(XGetWindowAttributes(dpy, f1, &wa1) &&
-               wa1.x == 0 && wa1.y == 0 && wa1.width == 1276 && wa1.height == 716);
+               wa1.x == 30 && wa1.y == 30 && wa1.width == 250 && wa1.height == 180);
 
     Window f2 = XCreateSimpleWindow(dpy, root, 60, 60, 250, 180, 0, 0, 0);
     XMapWindow(dpy, f2);
     XSync(dpy, False);
     WAIT_UNTIL(XGetWindowAttributes(dpy, f2, &wa2) &&
-               wa2.x == 640 && wa2.y == 0 && wa2.width == 636 && wa2.height == 716);
+               wa2.x == 60 && wa2.y == 60 && wa2.width == 250 && wa2.height == 180);
     /* f1 must NOT be locked or resized by f2 mapping in float mode */
     assert(XGetWindowAttributes(dpy, f1, &wa1));
-    assert(wa1.x == 0 && wa1.y == 0 && wa1.width == 1276 && wa1.height == 716);
+    assert(wa1.x == 30 && wa1.y == 30 && wa1.width == 250 && wa1.height == 180);
 
     /* f2 must remain CLIENT_FLOATING (free to move/resize via ConfigureRequest) */
     XMoveResizeWindow(dpy, f2, 100, 120, 420, 310);
@@ -1527,11 +1546,83 @@ int main(void) {
     /* Restore float mode cleanly */
     reload_behavior(dpy, root, a_reload, cfg_path, "float", 9);
 
+    /* Verify left-edge resize keeps right edge fixed (both _NET_WM_MOVERESIZE and beb4u resize_border without Super) */
+    XMoveResizeWindow(dpy, f1, 300, 100, 400, 300);
+    XSync(dpy, False);
+    WAIT_UNTIL(XGetWindowAttributes(dpy, f1, &wa1) && wa1.x == 300 && wa1.width == 400);
+    XWarpPointer(dpy, None, root, 0, 0, 0, 0, 305, 250);
+    XSync(dpy, False);
+    usleep(30000);
+    send_cm(dpy, root, f1, a_mr, 305, 250, 7 /* _NET_WM_MOVERESIZE_SIZE_LEFT */);
+    usleep(50000);
+    XWarpPointer(dpy, None, root, 0, 0, 0, 0, 205, 250);
+    XSync(dpy, False);
+    WAIT_UNTIL(XGetWindowAttributes(dpy, f1, &wa1) && wa1.x == 200 && wa1.width == 500);
+    send_cm(dpy, root, f1, a_mr, 0, 0, 11 /* _NET_WM_MOVERESIZE_CANCEL */);
+    usleep(30000);
+
+    /* Enable beb4u resize_border = 6 with windowdeco = 0 -> frame extents {6,6,6,6} and left-edge drag without Super */
+    bf = fopen(b4u_path, "w");
+    assert(bf != NULL);
+    fprintf(bf,
+            "enabled_border = 1\n"
+            "width = 2\n"
+            "focus_color = #4a4a4a\n"
+            "unfocus_color = #b8b8b8\n"
+            "windowdeco = 0\n"
+            "resize_border = 6\n");
+    fclose(bf);
+    reload_behavior(dpy, root, a_reload, cfg_path, "float", 10);
+    Atom a_fe = XInternAtom(dpy, "_NET_FRAME_EXTENTS", False);
+    WAIT_UNTIL(has_frame_extents(dpy, f1, a_fe, 6, 6, 6, 6));
+    Window rr = None, f1_parent = None, *ch = NULL;
+    unsigned int nc = 0;
+    assert(XQueryTree(dpy, f1, &rr, &f1_parent, &ch, &nc) && f1_parent != root && f1_parent != None);
+    if (ch) XFree(ch);
+    XWindowAttributes pwa1;
+    assert(XGetWindowAttributes(dpy, f1_parent, &pwa1));
+    int orig_right = pwa1.x + pwa1.width;
+    int orig_px = pwa1.x;
+    XWarpPointer(dpy, None, root, 0, 0, 0, 0, orig_px + 2, pwa1.y + pwa1.height / 2);
+    XSync(dpy, False);
+    XEvent rbev;
+    memset(&rbev, 0, sizeof(rbev));
+    rbev.type = ButtonPress;
+    rbev.xbutton.display = dpy;
+    rbev.xbutton.window = f1_parent;
+    rbev.xbutton.root = root;
+    rbev.xbutton.button = Button1;
+    rbev.xbutton.x = 2;
+    rbev.xbutton.y = pwa1.height / 2;
+    rbev.xbutton.x_root = orig_px + 2;
+    rbev.xbutton.y_root = pwa1.y + pwa1.height / 2;
+    rbev.xbutton.same_screen = True;
+    XSendEvent(dpy, f1_parent, False, ButtonPressMask, &rbev);
+    XSync(dpy, False);
+    usleep(50000);
+    XWarpPointer(dpy, None, root, 0, 0, 0, 0, orig_px - 48, pwa1.y + pwa1.height / 2);
+    XSync(dpy, False);
+    WAIT_UNTIL(XGetWindowAttributes(dpy, f1_parent, &pwa1) &&
+               pwa1.x == orig_px - 50 && (pwa1.x + pwa1.width) == orig_right);
+    send_cm(dpy, root, f1, a_mr, 0, 0, 11 /* _NET_WM_MOVERESIZE_CANCEL */);
+    /* Restore b4u.conf resize_border = 0 cleanly */
+    bf = fopen(b4u_path, "w");
+    assert(bf != NULL);
+    fprintf(bf,
+            "enabled_border = 1\n"
+            "width = 2\n"
+            "focus_color = #4a4a4a\n"
+            "unfocus_color = #b8b8b8\n"
+            "windowdeco = 0\n"
+            "resize_border = 0\n");
+    fclose(bf);
+    reload_behavior(dpy, root, a_reload, cfg_path, "float", 11);
+
     XDestroyWindow(dpy, f2);
     XDestroyWindow(dpy, f1);
     XSync(dpy, False);
     XCloseDisplay(dpy);
-    printf("PASS: new_window_behavior=tile live reload, BSP tiling, Super+Left/Right, exit geometry preservation, and float-like-tile placement verified\n");
+    printf("PASS: new_window_behavior=tile live reload, BSP tiling, Super+Left/Right, exit geometry preservation, true free-floating placement, and left/beb4u resize verified\n");
     return 0;
 }
 EOF

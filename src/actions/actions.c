@@ -10,6 +10,7 @@
 #include <unistd.h>
 #include <X11/Xlib.h>
 #include <X11/XKBlib.h>
+#include <X11/cursorfont.h>
 #include "actions_internal.h"
 #include "ewmh.h"
 #include "moveresize.h"
@@ -247,6 +248,20 @@ static BspDir pick_resize_fence_dir(const BspTree *tree, Window win,
     return (BspDir)-1;
 }
 
+static unsigned int resize_dir_cursor_shape(int dir) {
+    switch (dir) {
+        case WM_MOVERESIZE_SIZE_TOPLEFT:     return XC_top_left_corner;
+        case WM_MOVERESIZE_SIZE_TOP:         return XC_top_side;
+        case WM_MOVERESIZE_SIZE_TOPRIGHT:    return XC_top_right_corner;
+        case WM_MOVERESIZE_SIZE_RIGHT:       return XC_right_side;
+        case WM_MOVERESIZE_SIZE_BOTTOMRIGHT: return XC_bottom_right_corner;
+        case WM_MOVERESIZE_SIZE_BOTTOM:      return XC_bottom_side;
+        case WM_MOVERESIZE_SIZE_BOTTOMLEFT:  return XC_bottom_left_corner;
+        case WM_MOVERESIZE_SIZE_LEFT:        return XC_left_side;
+        default:                             return XC_sizing;
+    }
+}
+
 void wm_start_client_drag(WmState *st, Client *c, int is_resize, int resize_dir,
                           int start_x, int start_y) {
     if (!st || !st->dpy || !c || !ewmh_can_drag_client(c)) return;
@@ -255,10 +270,14 @@ void wm_start_client_drag(WmState *st, Client *c, int is_resize, int resize_dir,
         return;
     }
     if (!c->can_fullscreen) return;
+    Cursor cur = XCreateFontCursor(st->dpy, resize_dir_cursor_shape(resize_dir));
     int gs = XGrabPointer(st->dpy, st->root, False,
                           ButtonReleaseMask | PointerMotionMask,
                           GrabModeAsync, GrabModeAsync,
-                          None, None, CurrentTime);
+                          None, cur, CurrentTime);
+    if (cur != None) {
+        XFreeCursor(st->dpy, cur);
+    }
     if (!wm_drag_commit_with_dir(&st->drag, c, is_resize, resize_dir, start_x, start_y, gs)) {
         return;
     }

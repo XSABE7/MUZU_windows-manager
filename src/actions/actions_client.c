@@ -16,13 +16,34 @@
 
 void wm_sync_client_deco_frame(WmState *st, Client *c, int map_now) {
     if (!st || !st->dpy || !c) return;
-    int want_frame = (beb4u_effective_titlebar_height(&st->beb4u, c) > 0);
+    int fl = 0, fr = 0, ft = 0, fb = 0;
+    beb4u_frame_extents(&st->beb4u, c, &fl, &fr, &ft, &fb);
+    int want_frame = (fl > 0 || fr > 0 || ft > 0 || fb > 0);
     if (want_frame) {
         if (c->frame == None) {
             if (wm_client_ensure_deco_frame(st, c, map_now) && c->frame != None) {
                 wm_grab_client_mod_buttons(st, c->frame);
             }
         } else {
+            int dl = fl - c->frame_left;
+            int dr = fr - c->frame_right;
+            int dt = ft - c->frame_th;
+            int db = fb - c->frame_bottom;
+            if (dl != 0 || dr != 0 || dt != 0 || db != 0) {
+                if (c->is_maximized && !c->is_fullscreen) {
+                    c->saved_width = (c->saved_width + dl + dr > 10) ? (c->saved_width + dl + dr) : 10;
+                    c->saved_height = (c->saved_height + dt + db > 10) ? (c->saved_height + dt + db) : 10;
+                } else if (c->mode == CLIENT_FLOATING && !c->is_fullscreen) {
+                    c->width = (c->width + dl + dr > fl + fr + 1) ? (c->width + dl + dr) : (fl + fr + 1);
+                    c->height = (c->height + dt + db > ft + fb + 1) ? (c->height + dt + db) : (ft + fb + 1);
+                }
+                c->frame_left = fl;
+                c->frame_right = fr;
+                c->frame_th = ft;
+                c->frame_bottom = fb;
+                ewmh_set_frame_extents(st->dpy, c->win, fl, fr, ft, fb);
+                wm_client_sync_geometry(st, c);
+            }
             wm_client_render_titlebar(st, c);
         }
     } else if (c->frame != None) {
@@ -297,18 +318,6 @@ void wm_client_manage(WmState *st, Window w) {
         c->mode = (st->new_window_behavior == CLIENT_TILED)
             ? CLIENT_TILED
             : CLIENT_FLOATING;
-    }
-    int float_like_tile = (!want_fs && is_normal_auto && c->mode == CLIENT_FLOATING &&
-                           !(rule_matched && (rule.has_mode || rule.has_size || rule.has_center)));
-    if (float_like_tile) {
-        BspRect slot;
-        if (wm_bsp_preview_float_slot(st, c->workspace, &mon_cfg, mon_idx, c, &slot)) {
-            wm_apply_bsp_rect_to_client(st, c, slot);
-            int th = beb4u_effective_titlebar_height(&st->beb4u, c);
-            if (th > 0) {
-                c->height = (c->height > th + 10) ? (c->height - th) : 10;
-            }
-        }
     }
 
     c->ws_hidden = (!c->is_sticky && c->workspace != st->cfg.current_workspace) ? 1U : 0U;

@@ -65,6 +65,7 @@ DEFAULT_B4U = {
     "focus_color": "#4a4a4a",
     "unfocus_color": "#b8b8b8",
     "windowdeco": "0",
+    "resize_border": "0",
 }
 
 _GEN_CONFIG_TARGET_FILES = {
@@ -906,7 +907,7 @@ def build_and_run_gui(initial_category=None):
             frame, vbox = self._make_page_frame("Window Manager behavior")
             grid = self._make_grid()
             self._add_combo(grid, 0, "new_window_behavior", "New window behavior:", [
-                ("float", "Float (BSP-guided, unlocked)"),
+                ("float", "Float (free floating)"),
                 ("tile", "Tile (BSP tree)"),
             ])
             self._add_spin(grid, 1, "min_window_width", "Default min width (px):", 32, 1024, 10)
@@ -994,6 +995,10 @@ def build_and_run_gui(initial_category=None):
                     ("1", "Windows (Right)"),
                     ("2", "macOS (Left)"),
                 ],
+                store=self.b4u_widgets, data=self.b4u,
+            )
+            self._add_spin(
+                grid, 4, "resize_border", "Resize border grip (px):", 0, 16,
                 store=self.b4u_widgets, data=self.b4u,
             )
             vbox.pack_start(grid, False, False, 0)

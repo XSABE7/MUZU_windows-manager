@@ -50,6 +50,7 @@ void client_add(Client **head, Window win, ClientMode mode) {
     c->skip_taskbar = 0;
     c->skip_pager = 0;
     c->ignore_unmap = 0;
+    c->frame_cursor_dir = -1;
     c->transient_for = None;
 
     int used_slots[16] = {0};
@@ -215,6 +216,29 @@ int wm_drag_commit_if_grabbed(DragState *drag, Client *c, int is_resize,
                               int start_x, int start_y, int grab_status) {
     return wm_drag_commit_with_dir(drag, c, is_resize, WM_MOVERESIZE_SIZE_BOTTOMRIGHT,
                                    start_x, start_y, grab_status);
+}
+
+/* Port of xfwm4/src/events.c edgeGetPart() using cross-multiplication
+ * to avoid integer division truncation on non-corner sides. */
+int wm_resolve_resize_dir(int x, int y, int w, int h, int px, int py) {
+    if (w <= 0 || h <= 0) return WM_MOVERESIZE_SIZE_BOTTOMRIGHT;
+    int lx = px - x;
+    int ly = py - y;
+    int x_corner = (w / 3 > 50) ? (w / 3) : 50;
+    int y_corner = (h / 3 > 50) ? (h / 3) : 50;
+    int x_dist = w / 2 - abs(w / 2 - lx);
+    int y_dist = h / 2 - abs(h / 2 - ly);
+
+    if (x_dist < x_corner && y_dist < y_corner) {
+        if (lx < w / 2) {
+            return (ly < h / 2) ? WM_MOVERESIZE_SIZE_TOPLEFT : WM_MOVERESIZE_SIZE_BOTTOMLEFT;
+        }
+        return (ly < h / 2) ? WM_MOVERESIZE_SIZE_TOPRIGHT : WM_MOVERESIZE_SIZE_BOTTOMRIGHT;
+    }
+    if ((long)x_dist * (long)y_corner < (long)y_dist * (long)x_corner) {
+        return (lx < w / 2) ? WM_MOVERESIZE_SIZE_LEFT : WM_MOVERESIZE_SIZE_RIGHT;
+    }
+    return (ly < h / 2) ? WM_MOVERESIZE_SIZE_TOP : WM_MOVERESIZE_SIZE_BOTTOM;
 }
 
 static long snap_dim_to_inc(long dim, int base, int inc, long min_d, long max_d) {

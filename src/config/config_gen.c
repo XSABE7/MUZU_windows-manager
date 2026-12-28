@@ -152,7 +152,9 @@ static const char TEMPLATE_B4U[] =
     "unfocus_color = #b8b8b8\n"
     "# if no color code is NaN and it no show anything\n"
     "windowdeco = 0\n"
-    "# 0 is no 1 windows like on right side 2 is mac left\n";
+    "# 0 is no 1 windows like on right side 2 is mac left\n"
+    "resize_border = 0\n"
+    "# 0..16 px clickable resize grip border (works without Super)\n";
 
 typedef struct {
     ConfigGenTarget flag;

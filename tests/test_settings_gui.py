@@ -102,6 +102,7 @@ class TestMuzuwmSettings(unittest.TestCase):
                     "focus_color = #112233 # focused color\n"
                     'unfocus_color = "#aabbcc" # quoted hex\n'
                     "windowdeco = 0 # 0 is no 1 windows like on right side 2 is mac left\n"
+                    "resize_border = 6 # grab border px\n"
                 )
             loaded = mod.ConfigManager.load_b4u(b4u_path)
             self.assertEqual(loaded["enabled_border"], "1")
@@ -109,6 +110,7 @@ class TestMuzuwmSettings(unittest.TestCase):
             self.assertEqual(loaded["focus_color"], "#112233")
             self.assertEqual(loaded["unfocus_color"], "#aabbcc")
             self.assertEqual(loaded["windowdeco"], "0")
+            self.assertEqual(loaded["resize_border"], "6")
 
             mod.ConfigManager.save_b4u({
                 "enabled_border": "1",
@@ -116,12 +118,14 @@ class TestMuzuwmSettings(unittest.TestCase):
                 "focus_color": "#224466",
                 "unfocus_color": "#778899",
                 "windowdeco": "2",
+                "resize_border": "8",
             }, path=b4u_path)
             reloaded = mod.ConfigManager.load_b4u(b4u_path)
             self.assertEqual(reloaded["width"], "4")
             self.assertEqual(reloaded["focus_color"], "#224466")
             self.assertEqual(reloaded["unfocus_color"], "#778899")
             self.assertEqual(reloaded["windowdeco"], "2")
+            self.assertEqual(reloaded["resize_border"], "8")
 
     def test_run_gen_config_real_binary(self):
         with tempfile.TemporaryDirectory() as tmp:
@@ -135,6 +139,7 @@ class TestMuzuwmSettings(unittest.TestCase):
             self.assertEqual(parsed["focus_color"], "#4a4a4a")
             self.assertEqual(parsed["unfocus_color"], "#b8b8b8")
             self.assertEqual(parsed["windowdeco"], "0")
+            self.assertEqual(parsed["resize_border"], "0")
 
             ok_all = mod.ConfigManager.run_gen_config("all", force=True, out_dir=tmp)
             self.assertTrue(ok_all)

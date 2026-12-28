@@ -84,6 +84,10 @@ typedef struct Client {
     unsigned int skip_pager : 1;
     unsigned int ignore_unmap;
     int frame_th;
+    int frame_left;
+    int frame_right;
+    int frame_bottom;
+    int frame_cursor_dir;
     unsigned long sync_counter;
     unsigned long sync_alarm;
     unsigned int sync_val_hi, sync_val_lo;
@@ -169,6 +173,7 @@ typedef struct {
     int inc_h;
 } SizeLimits;
 
+int wm_resolve_resize_dir(int x, int y, int w, int h, int px, int py);
 void wm_compute_resize_rect(int orig_x, int orig_y, int orig_w, int orig_h,
                             int dx, int dy, int dir, int min_w, int min_h,
                             int *out_x, int *out_y, int *out_w, int *out_h);

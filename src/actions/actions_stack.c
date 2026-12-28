@@ -336,14 +336,26 @@ void wm_move_client_to_monitor_step(WmState *st, Client *c, int delta) {
         if (ny + nh > dwy + dwh) ny = dwy + dwh - nh;
         int def_min_w = (st->min_window_w > 0) ? st->min_window_w : 100;
         int def_min_h = (st->min_window_h > 0) ? st->min_window_h : 100;
-        int th = (c->frame != None)
-            ? ((c->frame_th > 0) ? c->frame_th : beb4u_effective_titlebar_height(&st->beb4u, c))
-            : 0;
+        int fl = 0, fr = 0, ft = 0, fb = 0;
+        if (c->frame != None) {
+            fl = c->frame_left;
+            fr = c->frame_right;
+            ft = c->frame_th;
+            fb = c->frame_bottom;
+            if (fl <= 0 && fr <= 0 && ft <= 0 && fb <= 0) {
+                beb4u_frame_extents(&st->beb4u, c, &fl, &fr, &ft, &fb);
+            }
+        }
+        int fw = fl + fr;
+        int fh = ft + fb;
         SizeLimits lim;
-        client_get_size_limits_ex(st->dpy, c->win, dww, (dwh > th ? dwh - th : 1), 0, def_min_w, def_min_h, &lim);
-        if (lim.min_h < 1000000) lim.min_h += th;
-        if (lim.max_h > 0 && lim.max_h < 1000000) lim.max_h += th;
-        if (lim.base_h > 0 && lim.base_h < 1000000) lim.base_h += th;
+        client_get_size_limits_ex(st->dpy, c->win, (dww > fw ? dww - fw : 1), (dwh > fh ? dwh - fh : 1), 0, def_min_w, def_min_h, &lim);
+        if (lim.min_w < 1000000) lim.min_w += fw;
+        if (lim.max_w > 0 && lim.max_w < 1000000) lim.max_w += fw;
+        if (lim.base_w > 0 && lim.base_w < 1000000) lim.base_w += fw;
+        if (lim.min_h < 1000000) lim.min_h += fh;
+        if (lim.max_h > 0 && lim.max_h < 1000000) lim.max_h += fh;
+        if (lim.base_h > 0 && lim.base_h < 1000000) lim.base_h += fh;
         wm_compute_resize_rect_in_bounds(nx, ny, nw, nh, 0, 0,
                                          WM_MOVERESIZE_SIZE_BOTTOMRIGHT, &lim,
                                          dwx, dwy, dww, dwh,

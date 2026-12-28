@@ -1,0 +1,204 @@
+// this for MUZU made in 2026-11-29 by peachyx86SABE7, Fix and verify by Gemini 4 Hydorgen, Gemini 4 Helium and peachyX86SABE7
+// MODIFINE AND PR ARE OPEN WITH APPOVE BY peachyX86SABE7 ONLY
+
+#include <X11/Xlib.h>
+#include <X11/Xatom.h>
+#include "events_internal.h"
+#include "actions.h"
+#include "frame.h"
+#include "client_props.h"
+#include "ewmh.h"
+#include "workspace.h"
+#include "wm_sync.h"
+
+static void apply_settings_reload(WmState *st) {
+    st->cfg.master_count = config_get_master_count();
+    int new_ws_count = config_get_workspace_count();
+    if (new_ws_count != st->num_workspaces) {
+        st->num_workspaces = new_ws_count;
+        for (Client *curr = st->clients; curr; curr = curr->next) {
+            if (curr->workspace >= st->num_workspaces) {
+                int old_ws = curr->workspace;
+                curr->workspace = st->num_workspaces - 1;
+                if (old_ws >= 0 && old_ws < MAX_WORKSPACE_COUNT) {
+                    for (int m = 0; m < MAX_MONITORS; m++) {
+                        if (st->bsp_trees[m][old_ws].root != NULL) {
+                            bsp_tree_remove(&st->bsp_trees[m][old_ws], curr->win);
+                        }
+                    }
+                }
+                if (curr->mode == CLIENT_TILED &&
+                    !curr->is_minimized && !curr->is_fullscreen && !curr->is_maximized &&
+                    curr->workspace >= 0 && curr->workspace < MAX_WORKSPACE_COUNT) {
+                    int mon_idx = wm_client_monitor_idx(st, curr);
+                    if (curr->is_sticky) {
+                        int ws_limit = (st->num_workspaces < MAX_WORKSPACE_COUNT) ? st->num_workspaces : MAX_WORKSPACE_COUNT;
+                        for (int ws = 0; ws < ws_limit; ws++) {
+                            bsp_tree_remove(&st->bsp_trees[mon_idx][ws], curr->win);
+                            bsp_tree_insert(&st->bsp_trees[mon_idx][ws], curr->win, None, BSP_PRESEL_NONE, 0.5);
+                        }
+                    } else {
+                        bsp_tree_insert(&st->bsp_trees[mon_idx][curr->workspace], curr->win, None, BSP_PRESEL_NONE, 0.5);
+                    }
+                }
+                workspace_set_client_sticky(st->dpy, curr->win, curr->is_sticky, curr->workspace);
+                if (curr->workspace == st->cfg.current_workspace && curr->ws_hidden) {
+                    curr->ws_hidden = 0;
+                    if (!curr->is_minimized) {
+                        if (curr->frame != None && curr->win != None) {
+                            XMapWindow(st->dpy, curr->win);
+                        }
+                        if (client_outer_win(curr) != None) {
+                            workspace_set_slide_hint(st->dpy, client_outer_win(curr), NULL);
+                            XMapWindow(st->dpy, client_outer_win(curr));
+                        }
+                    }
+                }
+            } else if (curr->is_sticky &&
+                       curr->mode == CLIENT_TILED && !curr->is_minimized &&
+                       !curr->is_fullscreen && !curr->is_maximized) {
+                int mon_idx = wm_client_monitor_idx(st, curr);
+                int ws_limit = (st->num_workspaces < MAX_WORKSPACE_COUNT) ? st->num_workspaces : MAX_WORKSPACE_COUNT;
+                for (int ws = 0; ws < ws_limit; ws++) {
+                    bsp_tree_insert(&st->bsp_trees[mon_idx][ws], curr->win, None, BSP_PRESEL_NONE, 0.5);
+                }
+            }
+        }
+        for (int m = 0; m < MAX_MONITORS; m++) {
+            for (int ws = st->num_workspaces; ws < MAX_WORKSPACE_COUNT; ws++) {
+                bsp_tree_free(&st->bsp_trees[m][ws]);
+                bsp_tree_init(&st->bsp_trees[m][ws], BSP_SCHEME_LONGEST_SIDE);
+            }
+        }
+        if (st->cfg.current_workspace >= st->num_workspaces) {
+            wm_switch_to_workspace(st, st->num_workspaces - 1);
+        } else {
+            workspace_publish_ewmh(st->dpy, st->root, st->num_workspaces, st->cfg.current_workspace);
+        }
+        wm_refresh_struts_and_workarea(st);
+    }
+    int new_alttab = config_is_alttab_enabled();
+    if (new_alttab != st->alttab_enabled) {
+        st->alttab_enabled = new_alttab;
+        wm_grab_alttab_keys(st, st->alttab_enabled);
+        if (!st->alttab_enabled && st->alttab.is_visible) {
+            XUngrabKeyboard(st->dpy, CurrentTime);
+            alttab_hide(st->dpy, &st->alttab);
+        }
+    }
+    wm_load_appearance_settings(st);
+    ClientMode next_behavior = config_get_new_window_behavior();
+    int behavior_changed = (next_behavior != st->new_window_behavior);
+    st->new_window_behavior = next_behavior;
+    config_rules_load_window_rules(&st->rules);
+    XUngrabKey(st->dpy, AnyKey, AnyModifier, st->root);
+    shortcuts_load(&st->sc);
+    shortcuts_grab_keys(st->dpy, st->root, &st->sc);
+    if (st->alttab_enabled) {
+        wm_grab_alttab_keys(st, 1);
+    }
+    if (behavior_changed) {
+        wm_apply_new_window_behavior_change(st, next_behavior);
+    }
+    wm_apply_global_keyboard_layout(st, 0);
+    for (Client *curr = st->clients; curr; curr = curr->next) {
+        wm_sync_client_deco_frame(st, curr, 1);
+        XUngrabButton(st->dpy, AnyButton, AnyModifier, curr->win);
+        wm_grab_client_mod_buttons(st, curr->win);
+        wm_update_client_focus_button_grabs(st->dpy, curr);
+        if (curr->frame != None) {
+            XUngrabButton(st->dpy, AnyButton, AnyModifier, curr->frame);
+            wm_grab_client_mod_buttons(st, curr->frame);
+        }
+        wm_apply_client_border(st, curr, 0);
+        wm_client_render_titlebar(st, curr);
+    }
+    wm_reflow_all(st);
+}
+
+int wm_next_reload_timeout_ms(const WmState *st) {
+    if (!st || !st->pending_settings_reload) {
+        return -1;
+    }
+    unsigned long long now_ms = ev_monotonic_ms();
+    int rem = 0;
+    if (st->last_settings_reload_ms != 0 && now_ms >= st->last_settings_reload_ms &&
+        (now_ms - st->last_settings_reload_ms) < 100ULL) {
+        rem = (int)(100ULL - (now_ms - st->last_settings_reload_ms));
+    }
+    return rem;
+}
+
+void wm_flush_pending_reloads(WmState *st) {
+    if (!st || !st->pending_settings_reload) {
+        return;
+    }
+    unsigned long long now_ms = ev_monotonic_ms();
+    if (st->last_settings_reload_ms == 0 || now_ms < st->last_settings_reload_ms ||
+        (now_ms - st->last_settings_reload_ms) >= 100ULL) {
+        st->pending_settings_reload = 0;
+        st->last_settings_reload_ms = now_ms;
+        apply_settings_reload(st);
+    }
+}
+
+void ev_handle_property_notify(WmState *st, XEvent *ev) {
+    st->last_x_time = ev->xproperty.time;
+    Atom atom = ev->xproperty.atom;
+    Window w = ev->xproperty.window;
+
+    if (w == st->root && atom == st->atoms.muzu_reload_settings) {
+        if (st->drag.client != NULL) {
+            st->pending_settings_reload = 1;
+            return;
+        }
+        unsigned long long now_ms = ev_monotonic_ms();
+        if (st->last_settings_reload_ms != 0 && now_ms >= st->last_settings_reload_ms &&
+            (now_ms - st->last_settings_reload_ms) < 100ULL) {
+            st->pending_settings_reload = 1;
+            return;
+        }
+        st->pending_settings_reload = 0;
+        st->last_settings_reload_ms = now_ms;
+        apply_settings_reload(st);
+    } else if (atom == st->atoms.net_wm_strut || atom == st->atoms.net_wm_strut_partial) {
+        StrutPartial sp;
+        if (strut_read_window_property(st->dpy, w, &sp)) {
+            strut_list_add_or_update(&st->strut_list, w, &sp);
+        } else {
+            strut_list_remove(&st->strut_list, w);
+        }
+        wm_refresh_struts_and_workarea(st);
+        wm_reflow_all(st);
+    } else {
+        Client *c = client_find_by_any(st->clients, w);
+        if (c) {
+            if (atom == XA_WM_NAME || atom == st->atoms.net_wm_name) {
+                client_get_title(st->dpy, c->win, c->title, sizeof(c->title));
+                wm_client_render_titlebar(st, c);
+            } else if (atom == XA_WM_NORMAL_HINTS) {
+                c->can_fullscreen = client_supports_fullscreen(st->dpy, c->win);
+            } else if (w == c->win && atom == XA_WM_HINTS) {
+                int urgent = ewmh_window_has_urgency_hint(st->dpy, c->win);
+                int want = ewmh_should_mark_attention(c, urgent);
+                if (want != (int)c->is_urgent) {
+                    int prev_eff = (c->demands_attention || c->is_urgent);
+                    c->is_urgent = (unsigned int)want;
+                    int next_eff = (c->demands_attention || c->is_urgent);
+                    if (prev_eff != next_eff) {
+                        ewmh_sync_client_state_all(st->dpy, c);
+                    }
+                }
+            } else if (w == c->win &&
+                       (atom == st->atoms.motif_wm_hints || atom == st->atoms.gtk_frame_extents)) {
+                c->is_csd = client_is_csd(st->dpy, c->win);
+                wm_sync_client_deco_frame(st, c, 1);
+                wm_client_sync_geometry(st, c);
+            } else if (w == c->win && atom == st->atoms.net_wm_sync_request_counter &&
+                       st->has_xsync) {
+                wm_sync_client_attach(st->dpy, c, st->atoms.net_wm_sync_request_counter);
+            }
+        }
+    }
+}
+

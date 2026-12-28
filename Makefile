@@ -26,7 +26,8 @@ else ifeq ($(USE_GTK3),auto)
 endif
 
 SRCS = \
-	src/core/wm.c src/core/atoms.c src/core/events.c src/core/wm_sync.c src/core/main.c \
+	src/core/wm.c src/core/atoms.c src/core/wm_sync.c src/core/main.c \
+	src/eventcore/events.c src/eventcore/events_keys.c src/eventcore/events_pointer.c src/eventcore/events_property.c src/eventcore/events_ewmh.c \
 	src/actions/actions.c src/actions/actions_layout.c src/actions/actions_stack.c src/actions/actions_client.c \
 	src/client/client_props.c src/client/ewmh.c src/client/frame.c src/client/moveresize.c \
 	src/layout/bsp.c src/layout/monitors.c src/layout/workspace.c src/layout/struts.c \

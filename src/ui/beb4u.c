@@ -128,6 +128,7 @@ void beb4u_init_defaults(Beb4uConfig *cfg) {
     memset(cfg, 0, sizeof(*cfg));
     cfg->enabled_border = 0;
     cfg->width = 1;
+    cfg->resize_border = 0;
     snprintf(cfg->focus_color, sizeof(cfg->focus_color), "#4a4a4a");
     snprintf(cfg->unfocus_color, sizeof(cfg->unfocus_color), "#b8b8b8");
     cfg->windowdeco = BEB4U_DECO_NONE;
@@ -173,6 +174,14 @@ int beb4u_load_file(Beb4uConfig *cfg, const char *path) {
                 if (w < 0) w = 0;
                 if (w > 16) w = 16;
                 cfg->width = (int)w;
+            }
+        } else if (ascii_strcasecmp(key, "resize_border") == 0) {
+            char *endptr = NULL;
+            long rb = strtol(val, &endptr, 10);
+            if (endptr != val && *endptr == '\0') {
+                if (rb < 0) rb = 0;
+                if (rb > 16) rb = 16;
+                cfg->resize_border = (int)rb;
             }
         } else if (ascii_strcasecmp(key, "focus_color") == 0) {
             if (is_valid_hex_color(val)) {
@@ -268,11 +277,78 @@ int beb4u_effective_titlebar_height(const Beb4uConfig *cfg, const Client *c) {
     return BEB4U_TITLEBAR_HEIGHT;
 }
 
+int beb4u_effective_resize_border(const Beb4uConfig *cfg, const Client *c) {
+    if (!cfg || cfg->resize_border <= 0) return 0;
+    if (c && (c->is_fullscreen || c->is_borderless || c->is_csd || c->is_splash)) {
+        return 0;
+    }
+    int rb = cfg->resize_border;
+    if (rb > 16) rb = 16;
+    return rb;
+}
+
+void beb4u_frame_extents(const Beb4uConfig *cfg, const Client *c,
+                         int *out_left, int *out_right, int *out_top, int *out_bottom) {
+    int th = beb4u_effective_titlebar_height(cfg, c);
+    int rb = beb4u_effective_resize_border(cfg, c);
+    if (out_left) *out_left = rb;
+    if (out_right) *out_right = rb;
+    if (out_bottom) *out_bottom = rb;
+    if (out_top) *out_top = (th > 0) ? th : rb;
+}
+
+int beb4u_hit_test_resize(const Beb4uConfig *cfg, const Client *c,
+                          int frame_w, int frame_h, int x, int y) {
+    if (frame_w <= 0 || frame_h <= 0 || x < 0 || y < 0 || x >= frame_w || y >= frame_h) {
+        return -1;
+    }
+    int rb = beb4u_effective_resize_border(cfg, c);
+    if (rb <= 0) return -1;
+
+    int th = beb4u_effective_titlebar_height(cfg, c);
+    int top_hit = (th > 0) ? ((rb > 4) ? 4 : rb) : rb;
+    int left = rb;
+    int right = rb;
+    int bottom = rb;
+
+    int in_l = (x < left);
+    int in_r = (x >= frame_w - right);
+    int in_t = (y < top_hit);
+    int in_b = (y >= frame_h - bottom);
+    if (!in_l && !in_r && !in_t && !in_b) {
+        return -1;
+    }
+
+    int corner = (rb * 3 > 20) ? (rb * 3) : 20;
+    int max_cw = frame_w / 3;
+    int max_ch = frame_h / 3;
+    if (max_cw < corner) corner = max_cw;
+    if (max_ch < corner) corner = max_ch;
+    if (corner < rb) corner = rb;
+
+    int near_l = (x < corner);
+    int near_r = (x >= frame_w - corner);
+    int near_t = (y < corner);
+    int near_b = (y >= frame_h - corner);
+
+    if ((in_l && near_t) || (in_t && near_l)) return WM_MOVERESIZE_SIZE_TOPLEFT;
+    if ((in_r && near_t) || (in_t && near_r)) return WM_MOVERESIZE_SIZE_TOPRIGHT;
+    if ((in_l && near_b) || (in_b && near_l)) return WM_MOVERESIZE_SIZE_BOTTOMLEFT;
+    if ((in_r && near_b) || (in_b && near_r)) return WM_MOVERESIZE_SIZE_BOTTOMRIGHT;
+    if (in_l) return WM_MOVERESIZE_SIZE_LEFT;
+    if (in_r) return WM_MOVERESIZE_SIZE_RIGHT;
+    if (in_t) return WM_MOVERESIZE_SIZE_TOP;
+    if (in_b) return WM_MOVERESIZE_SIZE_BOTTOM;
+    return -1;
+}
+
 void beb4u_apply_border(Display *dpy, const Beb4uConfig *cfg, const Client *c) {
     if (!dpy || !cfg || !c || c->win == None) return;
     Window outer = client_outer_win(c);
     if (c->frame != None) {
         XSetWindowBorderWidth(dpy, c->win, 0);
+        XSetWindowBackground(dpy, c->frame, c->is_focused ? cfg->focus_pixel : cfg->unfocus_pixel);
+        XClearWindow(dpy, c->frame);
     }
     int bw = beb4u_effective_border_width(cfg, c);
     XSetWindowBorderWidth(dpy, outer, (unsigned int)bw);

@@ -204,6 +204,22 @@ int main(void) {
     assert(client_outer_win(NULL) == None);
     free_clients(&frame_head);
 
+    // Test 9: wm_resolve_resize_dir (8-direction xfwm4 edgeGetPart port)
+    /* Window at (100, 100), size 600x400 -> corners 200x133 */
+    assert(wm_resolve_resize_dir(100, 100, 600, 400, 110, 110) == WM_MOVERESIZE_SIZE_TOPLEFT);
+    assert(wm_resolve_resize_dir(100, 100, 600, 400, 690, 110) == WM_MOVERESIZE_SIZE_TOPRIGHT);
+    assert(wm_resolve_resize_dir(100, 100, 600, 400, 110, 490) == WM_MOVERESIZE_SIZE_BOTTOMLEFT);
+    assert(wm_resolve_resize_dir(100, 100, 600, 400, 690, 490) == WM_MOVERESIZE_SIZE_BOTTOMRIGHT);
+    /* Pure sides: left/right/top/bottom */
+    assert(wm_resolve_resize_dir(100, 100, 600, 400, 110, 300) == WM_MOVERESIZE_SIZE_LEFT);
+    assert(wm_resolve_resize_dir(100, 100, 600, 400, 690, 300) == WM_MOVERESIZE_SIZE_RIGHT);
+    assert(wm_resolve_resize_dir(100, 100, 600, 400, 400, 110) == WM_MOVERESIZE_SIZE_TOP);
+    assert(wm_resolve_resize_dir(100, 100, 600, 400, 400, 490) == WM_MOVERESIZE_SIZE_BOTTOM);
+    /* Degenerate/tiny window still resolves valid corner */
+    assert(wm_resolve_resize_dir(0, 0, 80, 60, 10, 30) == WM_MOVERESIZE_SIZE_TOPLEFT ||
+           wm_resolve_resize_dir(0, 0, 80, 60, 10, 30) == WM_MOVERESIZE_SIZE_BOTTOMLEFT);
+    assert(wm_resolve_resize_dir(0, 0, 0, 0, 0, 0) == WM_MOVERESIZE_SIZE_BOTTOMRIGHT);
+
     printf("test_layout passed!\n");
     return 0;
 }

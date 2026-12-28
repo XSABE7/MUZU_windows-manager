@@ -11,10 +11,16 @@
 
 static void frame_sync_inner_window(Display *d, const Beb4uConfig *beb4u, const Client *c) {
     if (!d || !beb4u || !c || c->frame == None || c->win == None) return;
-    int th = (c->frame_th > 0) ? c->frame_th : beb4u_effective_titlebar_height(beb4u, c);
-    int inner_w = (c->width > 0) ? c->width : 1;
-    int inner_h = (c->height > th) ? (c->height - th) : 1;
-    XMoveResizeWindow(d, c->win, 0, th, (unsigned int)inner_w, (unsigned int)inner_h);
+    int fl = c->frame_left;
+    int fr = c->frame_right;
+    int ft = c->frame_th;
+    int fb = c->frame_bottom;
+    if (fl <= 0 && fr <= 0 && ft <= 0 && fb <= 0) {
+        beb4u_frame_extents(beb4u, c, &fl, &fr, &ft, &fb);
+    }
+    int inner_w = (c->width > fl + fr) ? (c->width - fl - fr) : 1;
+    int inner_h = (c->height > ft + fb) ? (c->height - ft - fb) : 1;
+    XMoveResizeWindow(d, c->win, fl, ft, (unsigned int)inner_w, (unsigned int)inner_h);
 }
 
 void wm_client_render_titlebar(WmState *st, const Client *c) {
@@ -28,6 +34,9 @@ void wm_apply_client_border(WmState *st, const Client *c, int bw) {
     if (!st || !st->dpy || !c || c->win == None) return;
     (void)bw;
     beb4u_apply_border(st->dpy, &st->beb4u, c);
+    if (c->frame != None) {
+        wm_client_render_titlebar(st, c);
+    }
 }
 
 void wm_client_sync_geometry(WmState *st, Client *c) {
@@ -45,19 +54,27 @@ void wm_client_sync_geometry(WmState *st, Client *c) {
 
 void wm_send_synthetic_configure_notify(WmState *st, const Client *c) {
     if (!st || !st->dpy || !c || c->win == None) return;
-    int th = (c->frame != None)
-        ? ((c->frame_th > 0) ? c->frame_th : beb4u_effective_titlebar_height(&st->beb4u, c))
-        : 0;
-    int inner_h = (c->height > th) ? (c->height - th) : 1;
+    int fl = 0, fr = 0, ft = 0, fb = 0;
+    if (c->frame != None) {
+        fl = c->frame_left;
+        fr = c->frame_right;
+        ft = c->frame_th;
+        fb = c->frame_bottom;
+        if (fl <= 0 && fr <= 0 && ft <= 0 && fb <= 0) {
+            beb4u_frame_extents(&st->beb4u, c, &fl, &fr, &ft, &fb);
+        }
+    }
+    int inner_w = (c->width > fl + fr) ? (c->width - fl - fr) : 1;
+    int inner_h = (c->height > ft + fb) ? (c->height - ft - fb) : 1;
     XEvent ce;
     memset(&ce, 0, sizeof(ce));
     ce.type = ConfigureNotify;
     ce.xconfigure.display = st->dpy;
     ce.xconfigure.event = c->win;
     ce.xconfigure.window = c->win;
-    ce.xconfigure.x = c->x;
-    ce.xconfigure.y = c->y + th;
-    ce.xconfigure.width = c->width;
+    ce.xconfigure.x = c->x + fl;
+    ce.xconfigure.y = c->y + ft;
+    ce.xconfigure.width = inner_w;
     ce.xconfigure.height = inner_h;
     ce.xconfigure.border_width = 0;
     ce.xconfigure.above = None;
@@ -67,41 +84,48 @@ void wm_send_synthetic_configure_notify(WmState *st, const Client *c) {
 
 int wm_client_ensure_deco_frame(WmState *st, Client *c, int map_now) {
     if (!st || !st->dpy || !c || c->win == None || c->frame != None) return 0;
-    int th = beb4u_effective_titlebar_height(&st->beb4u, c);
-    if (th <= 0) return 0;
+    int fl = 0, fr = 0, ft = 0, fb = 0;
+    beb4u_frame_extents(&st->beb4u, c, &fl, &fr, &ft, &fb);
+    if (fl <= 0 && fr <= 0 && ft <= 0 && fb <= 0) return 0;
 
     Display *d = st->dpy;
     XWindowAttributes wa;
     int was_mapped = (XGetWindowAttributes(d, c->win, &wa) && wa.map_state == IsViewable);
 
     if (c->is_maximized && !c->is_fullscreen) {
-        c->saved_height += th;
+        c->saved_width += fl + fr;
+        c->saved_height += ft + fb;
     } else if (c->mode == CLIENT_FLOATING && !c->is_fullscreen) {
-        c->height += th;
+        c->width += fl + fr;
+        c->height += ft + fb;
     }
-    int frame_h = (c->height > th) ? c->height : (th + 1);
-    int inner_h = (frame_h > th) ? (frame_h - th) : 1;
+    int frame_w = (c->width > fl + fr) ? c->width : (fl + fr + 1);
+    int frame_h = (c->height > ft + fb) ? c->height : (ft + fb + 1);
+    int inner_w = (frame_w > fl + fr) ? (frame_w - fl - fr) : 1;
+    int inner_h = (frame_h > ft + fb) ? (frame_h - ft - fb) : 1;
     int bw = beb4u_effective_border_width(&st->beb4u, c);
 
     XSetWindowAttributes attrs;
     memset(&attrs, 0, sizeof(attrs));
-    attrs.background_pixel = BlackPixel(d, st->screen);
+    attrs.background_pixel = c->is_focused ? st->beb4u.focus_pixel : st->beb4u.unfocus_pixel;
     attrs.border_pixel = c->is_focused ? st->beb4u.focus_pixel : st->beb4u.unfocus_pixel;
     attrs.event_mask = FRAME_EVENT_MASK;
 
     Window frame = XCreateWindow(d, st->root,
                                  c->x, c->y,
-                                 (unsigned int)(c->width > 0 ? c->width : 1),
+                                 (unsigned int)frame_w,
                                  (unsigned int)frame_h,
                                  (unsigned int)bw,
                                  CopyFromParent, InputOutput, CopyFromParent,
                                  CWBackPixel | CWBorderPixel | CWEventMask,
                                  &attrs);
     if (frame == None) {
-        if (c->is_maximized && !c->is_fullscreen && c->saved_height > th) {
-            c->saved_height -= th;
-        } else if (c->mode == CLIENT_FLOATING && !c->is_fullscreen && c->height > th) {
-            c->height -= th;
+        if (c->is_maximized && !c->is_fullscreen) {
+            if (c->saved_width > fl + fr) c->saved_width -= fl + fr;
+            if (c->saved_height > ft + fb) c->saved_height -= ft + fb;
+        } else if (c->mode == CLIENT_FLOATING && !c->is_fullscreen) {
+            if (c->width > fl + fr) c->width -= fl + fr;
+            if (c->height > ft + fb) c->height -= ft + fb;
         }
         return 0;
     }
@@ -110,14 +134,17 @@ int wm_client_ensure_deco_frame(WmState *st, Client *c, int map_now) {
         c->ignore_unmap++;
     }
     XSetWindowBorderWidth(d, c->win, 0);
-    XReparentWindow(d, c->win, frame, 0, th);
-    XMoveResizeWindow(d, c->win, 0, th,
-                      (unsigned int)(c->width > 0 ? c->width : 1),
-                      (unsigned int)inner_h);
+    XReparentWindow(d, c->win, frame, fl, ft);
+    XMoveResizeWindow(d, c->win, fl, ft, (unsigned int)inner_w, (unsigned int)inner_h);
     c->frame = frame;
-    c->frame_th = th;
+    c->frame_left = fl;
+    c->frame_right = fr;
+    c->frame_th = ft;
+    c->frame_bottom = fb;
+    c->frame_cursor_dir = -1;
+    c->width = frame_w;
     c->height = frame_h;
-    ewmh_set_frame_extents(d, c->win, 0, 0, th, 0);
+    ewmh_set_frame_extents(d, c->win, fl, fr, ft, fb);
     beb4u_apply_border(d, &st->beb4u, c);
 
     if ((map_now || was_mapped) && !c->is_minimized && !c->ws_hidden) {
@@ -132,19 +159,33 @@ void wm_client_destroy_deco_frame(WmState *st, Client *c, int remap_client) {
     if (!st || !st->dpy || !c || c->frame == None) return;
     Display *d = st->dpy;
     Window old_frame = c->frame;
-    int prev_th = (c->frame_th > 0) ? c->frame_th : BEB4U_TITLEBAR_HEIGHT;
+    int prev_l = c->frame_left;
+    int prev_r = c->frame_right;
+    int prev_t = c->frame_th;
+    int prev_b = c->frame_bottom;
+    if (prev_l <= 0 && prev_r <= 0 && prev_t <= 0 && prev_b <= 0) {
+        prev_t = BEB4U_TITLEBAR_HEIGHT;
+    }
 
     XWindowAttributes wa;
     int client_alive = (c->win != None && XGetWindowAttributes(d, c->win, &wa));
     int was_mapped = (client_alive && wa.map_state == IsViewable);
 
     c->frame = None;
+    c->frame_left = 0;
+    c->frame_right = 0;
     c->frame_th = 0;
+    c->frame_bottom = 0;
+    c->frame_cursor_dir = -1;
     if (client_alive) {
+        int dw = prev_l + prev_r;
+        int dh = prev_t + prev_b;
         if (c->is_maximized && !c->is_fullscreen) {
-            c->saved_height = (c->saved_height > prev_th + 10) ? (c->saved_height - prev_th) : 10;
+            c->saved_width = (c->saved_width > dw + 10) ? (c->saved_width - dw) : 10;
+            c->saved_height = (c->saved_height > dh + 10) ? (c->saved_height - dh) : 10;
         } else if (c->mode == CLIENT_FLOATING && !c->is_fullscreen) {
-            c->height = (c->height > prev_th + 10) ? (c->height - prev_th) : 10;
+            c->width = (c->width > dw + 10) ? (c->width - dw) : 10;
+            c->height = (c->height > dh + 10) ? (c->height - dh) : 10;
         }
         if (was_mapped) {
             c->ignore_unmap++;
