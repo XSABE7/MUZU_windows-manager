@@ -55,7 +55,10 @@ static const char *const ATOM_NAMES[WM_ATOM_COUNT] = {
     "_MOTIF_WM_HINTS",
     "_GTK_FRAME_EXTENTS",
     "UTF8_STRING",
-    "_MUZU_RELOAD_SETTINGS"
+    "_MUZU_RELOAD_SETTINGS",
+    "_NET_STARTUP_ID",
+    "_NET_STARTUP_INFO_BEGIN",
+    "_NET_STARTUP_INFO"
 };
 
 const char *const *wm_atoms_names(size_t *out_count) {
@@ -133,6 +136,9 @@ void wm_atoms_init(Display *dpy, WmAtoms *atoms) {
     atoms->gtk_frame_extents = tmp[idx++];
     atoms->utf8_string = tmp[idx++];
     atoms->muzu_reload_settings = tmp[idx++];
+    atoms->net_startup_id = tmp[idx++];
+    atoms->net_startup_info_begin = tmp[idx++];
+    atoms->net_startup_info = tmp[idx++];
 }
 
 int wm_atoms_get_supported_list(const WmAtoms *a, Atom *out, int max_count) {
@@ -183,7 +189,10 @@ int wm_atoms_get_supported_list(const WmAtoms *a, Atom *out, int max_count) {
         a->net_cur_desktop,
         a->net_wm_desktop,
         a->net_wm_sync_request,
-        a->net_wm_sync_request_counter
+        a->net_wm_sync_request_counter,
+        a->net_startup_id,
+        a->net_startup_info_begin,
+        a->net_startup_info
     };
 
     int n = (max_count < WM_SUPPORTED_ATOM_COUNT) ? max_count : WM_SUPPORTED_ATOM_COUNT;
