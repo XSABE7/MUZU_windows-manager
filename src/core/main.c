@@ -29,6 +29,7 @@
 #include "shape.h"
 #include "config_gen.h"
 #include "theme.h"
+#include "ipc.h"
 
 #ifndef MUZUWM_VERSION
 #define MUZUWM_VERSION "unknown"
@@ -163,9 +164,95 @@ static void shutdown_wm(WmState *st) {
         st->wm_check_win = None;
     }
     sn_cleanup(st->dpy, st->root, &st->sn);
+    ipc_server_close(&st->ipc);
     XSync(st->dpy, True);
     XCloseDisplay(st->dpy);
     cairo_debug_reset_static_data();
+}
+
+static void ipc_dispatch_request(void *userdata, const char *line, IpcBuf *resp) {
+    WmState *st = (WmState *)userdata;
+    IpcRequest req;
+    if (!st || !ipc_parse_request(line, &req)) {
+        ipc_buf_append(resp, "{\"ok\":false,\"error\":\"invalid_request\"}\n");
+        return;
+    }
+
+    switch (req.kind) {
+        case IPC_REQ_VERSION: {
+            char esc_ver[128];
+            ipc_json_escape(MUZUWM_VERSION, esc_ver, sizeof(esc_ver));
+            ipc_buf_appendf(resp, "{\"ok\":true,\"version\":\"%s\"}\n", esc_ver);
+            break;
+        }
+        case IPC_REQ_STATE:
+            ipc_format_state_json(st, resp);
+            break;
+        case IPC_REQ_WORKSPACES:
+            ipc_format_workspaces_json(st, resp);
+            break;
+        case IPC_REQ_MONITORS:
+            ipc_format_monitors_json(st, resp);
+            break;
+        case IPC_REQ_CLIENTS:
+            ipc_format_clients_json(st, resp);
+            break;
+        case IPC_REQ_RELOAD:
+            st->pending_settings_reload = 1;
+            ipc_buf_append(resp, "{\"ok\":true,\"reloading\":true}\n");
+            break;
+        case IPC_REQ_FOCUS: {
+            Client *c = client_find_by_any(st->clients, (Window)req.window_id);
+            if (!c) {
+                ipc_buf_append(resp, "{\"ok\":false,\"error\":\"client_not_found\"}\n");
+                return;
+            }
+            wm_activate_client(st, c);
+            XFlush(st->dpy);
+            ipc_buf_appendf(resp, "{\"ok\":true,\"window\":\"0x%lx\"}\n", (unsigned long)c->win);
+            break;
+        }
+        case IPC_REQ_CMD: {
+            ShortcutActionType type = SHORTCUT_ACT_NONE;
+            int target_ws = 0;
+            char exec_cmd[MAX_EXEC_CMD];
+            if (!shortcuts_parse_action_name(req.arg, &type, &target_ws,
+                                             exec_cmd, sizeof(exec_cmd))) {
+                ipc_buf_append(resp, "{\"ok\":false,\"error\":\"unknown_action\"}\n");
+                return;
+            }
+            if (!ipc_is_action_allowed(type)) {
+                ipc_buf_append(resp, "{\"ok\":false,\"error\":\"action_not_allowed\"}\n");
+                return;
+            }
+            if ((type == SHORTCUT_ACT_WS_SWITCH || type == SHORTCUT_ACT_WS_MOVE) &&
+                (target_ws < 0 || target_ws >= st->num_workspaces)) {
+                ipc_buf_append(resp, "{\"ok\":false,\"error\":\"workspace_out_of_range\"}\n");
+                return;
+            }
+            Client *focused = wm_find_focused_client(st);
+            if (ipc_action_requires_focus(type) && !focused) {
+                ipc_buf_append(resp, "{\"ok\":false,\"error\":\"no_focused_client\"}\n");
+                return;
+            }
+            char esc_cmd[sizeof(req.arg) * 6 + 1];
+            ipc_json_escape(req.arg, esc_cmd, sizeof(esc_cmd));
+            /* Format response before dispatch so logout replies before loop exit */
+            ipc_buf_appendf(resp, "{\"ok\":true,\"command\":\"%s\"}\n", esc_cmd);
+            ev_dispatch_shortcut_action(st, type, target_ws, exec_cmd, focused, 0);
+            XFlush(st->dpy);
+            break;
+        }
+        case IPC_REQ_INVALID:
+        default:
+            ipc_buf_append(resp, "{\"ok\":false,\"error\":\"invalid_request\"}\n");
+            break;
+    }
+}
+
+void ipc_handle_pending(WmState *st) {
+    if (!st || st->ipc.fd < 0) return;
+    ipc_accept_and_serve(&st->ipc, ipc_dispatch_request, st);
 }
 
 static int run_gen_config_cli(int argc, char **argv) {
@@ -283,6 +370,7 @@ int main(int argc, char **argv) {
     st->last_x_time = CurrentTime;
     st->running_flag = &running;
     st->sig_fd = sig_pipe[0];
+    ipc_server_init(&st->ipc);
 
     st->dpy = XOpenDisplay(NULL);
     if (!st->dpy) {
@@ -378,6 +466,20 @@ int main(int argc, char **argv) {
     wm_refresh_struts_and_workarea(st);
     discover_existing_windows(st);
 
+    char ipc_path[IPC_MAX_PATH_LEN];
+    if (ipc_build_socket_path(getenv("MUZUWM_SOCKET"), getenv("XDG_RUNTIME_DIR"),
+                              getenv("DISPLAY"), (unsigned long)getuid(),
+                              ipc_path, sizeof(ipc_path))) {
+        if (ipc_server_open(&st->ipc, ipc_path) == 0) {
+            setenv("MUZUWM_SOCKET", st->ipc.path, 1);
+        } else {
+            fprintf(stderr, "muzuwm: warning: failed to open IPC socket '%s': %s\n",
+                    ipc_path, strerror(errno));
+        }
+    } else {
+        fprintf(stderr, "muzuwm: warning: failed to determine valid IPC socket path\n");
+    }
+
     XEvent ev;
     while (running && !st->should_quit) {
         while (running && !st->should_quit && XPending(st->dpy) > 0) {
@@ -411,32 +513,40 @@ int main(int argc, char **argv) {
             timeout_ms = 16;
         }
 #endif
-        int wr = 0;
-        if (timeout_ms < 0) {
-            wr = wm_wait_x11_or_signal(x11_fd, sig_pipe[0]);
-        } else {
-            struct pollfd pfds[2];
-            nfds_t nfds = 1;
-            pfds[0].fd = x11_fd;
-            pfds[0].events = POLLIN;
-            pfds[0].revents = 0;
-            if (sig_pipe[0] >= 0) {
-                pfds[1].fd = sig_pipe[0];
-                pfds[1].events = POLLIN;
-                pfds[1].revents = 0;
-                nfds = 2;
-            }
-            int pr = poll(pfds, nfds, timeout_ms);
-            if (pr < 0) {
-                wr = (errno == EINTR) ? 1 : -1;
-            } else if (pr > 0 && nfds == 2 && (pfds[1].revents & POLLIN)) {
-                wr = 1;
-            }
+        struct pollfd pfds[3];
+        nfds_t nfds = 0;
+        int sig_idx = -1;
+        int ipc_idx = -1;
+        pfds[nfds].fd = x11_fd;
+        pfds[nfds].events = POLLIN;
+        pfds[nfds].revents = 0;
+        nfds++;
+        if (sig_pipe[0] >= 0) {
+            sig_idx = (int)nfds;
+            pfds[nfds].fd = sig_pipe[0];
+            pfds[nfds].events = POLLIN;
+            pfds[nfds].revents = 0;
+            nfds++;
         }
-        if (wr < 0) break;
-        if (wr > 0 && sig_pipe[0] >= 0) {
+        if (st->ipc.fd >= 0) {
+            ipc_idx = (int)nfds;
+            pfds[nfds].fd = st->ipc.fd;
+            pfds[nfds].events = POLLIN;
+            pfds[nfds].revents = 0;
+            nfds++;
+        }
+        int pr = poll(pfds, nfds, timeout_ms);
+        if (pr < 0) {
+            if (errno != EINTR) break;
+            continue;
+        }
+        if (pr > 0 && sig_idx >= 0 && (pfds[sig_idx].revents & POLLIN)) {
             char drain[32];
             while (read(sig_pipe[0], drain, sizeof(drain)) > 0) {}
+        }
+        if (running && !st->should_quit && pr > 0 && ipc_idx >= 0 &&
+            (pfds[ipc_idx].revents & POLLIN)) {
+            ipc_handle_pending(st);
         }
     }
 

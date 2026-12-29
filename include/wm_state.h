@@ -18,6 +18,7 @@
 #include "workspace.h"
 #include "beb4u.h"
 #include "startup_notify.h"
+#include "ipc.h"
 
 #define ROOT_EVENT_MASK (SubstructureRedirectMask | SubstructureNotifyMask | \
                          StructureNotifyMask | ButtonPressMask | KeyPressMask | PropertyChangeMask)
@@ -72,6 +73,7 @@ typedef struct WmState {
 
     unsigned long long last_settings_reload_ms;
     SnState sn;
+    IpcServer ipc;
     volatile sig_atomic_t *running_flag;
     int sig_fd;
     unsigned int pending_settings_reload : 1;
