@@ -2,6 +2,22 @@
 
 All notable changes to **MUZUwm** are documented in this file.
 
+## `0.5.17 (Cheetah project)` (2026-12-29)
+
+### Added
+
+- **Protocol Pack (Phase 1):**
+  - **XShape Frame Sync (`src/client/shape.c`, `include/shape.h`):** Syncs client XShape bounding masks to `beb4u` frame windows.
+  - **Pure-Xlib Startup Notification (`src/core/startup_notify.c`, `include/startup_notify.h`, `src/core/atoms.c`):** Tracks `_NET_STARTUP_ID` and `_NET_STARTUP_INFO` / `_NET_STARTUP_INFO_BEGIN` launch sequences, honors `SILENT=1`, and displays an `XC_watch` busy cursor during active launches.
+  - **Optional Xinerama Fallback (`src/layout/monitors.c`, `Makefile`):** Added `USE_XINERAMA ?= auto` build support and Xinerama monitor fallback when RandR reports no active CRTCs.
+- **IPC Server & `muzu msg` CLI (Phase 2):**
+  - **Zero-Dependency `AF_UNIX` IPC (`src/core/ipc.c`, `include/ipc.h`, `src/core/main.c`):** Added local UNIX domain socket server (`0600` permissions, `SO_PEERCRED` UID verification, embedded-NUL and control-char rejection) with newline-delimited JSON responses for `version`, `state` (`version`, `workspace`, `num_workspaces`, `monitor_count`, `mode`, `client_count`, `focused_window`), `workspaces`, `monitors`, `clients`, `reload`, `focus <window_id>`, and allowlisted `cmd <action>` with pre-dispatch validation and snake_case error codes (`invalid_request`, `request_too_long`, `unknown_action`, `action_not_allowed`, `workspace_out_of_range`, `no_focused_client`, `client_not_found`).
+  - **CLI Client (`bin/muzu`):** Added `muzu msg [--socket PATH] [--json] <command...>` mirroring server socket-path resolution (`--socket`, `MUZUWM_SOCKET`, `XDG_RUNTIME_DIR`, `/tmp`).
+
+### Notes
+
+- Explicit non-goals remain unchanged: external `picom` compositing (no built-in compositor), no XPresent, and no XCB migration.
+
 ## `0.5.16 (Cheetah project)` (2026-12-26)
 
 ### Security & Stability (Audit Fixes)
