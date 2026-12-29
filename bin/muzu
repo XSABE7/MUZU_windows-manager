@@ -6,9 +6,11 @@
 MUZUwm Unified CLI (`muzu` / `muzu-s`)
 """
 
+import json
 import os
 import re
 import shutil
+import socket
 import subprocess
 import sys
 
@@ -168,6 +170,12 @@ Options:
   -h, --help                   Show this help message
       --reset-config [TARGET]  Reset config files to defaults (all|settings|shortcuts|rules|b4u)
       --uninstall              Uninstall MUZUwm from the system
+  msg [options] <command...>   Send an IPC command to the running MUZUwm instance
+
+IPC options (for `muzu msg`):
+      --socket PATH            Override IPC UNIX socket path
+      --json                   Print raw JSON response line
+  -h, --help                   Show `muzu msg` usage
 
 Uninstall options:
       --prefix DIR        Override install prefix (default: detected /usr/local or /usr)
@@ -353,6 +361,206 @@ def cmd_reset_config(args):
     print(f"Reset MUZUwm configuration ({target}) to defaults.")
 
 
+IPC_MAX_PATH_LEN = 108
+IPC_MAX_REQ_LEN = 512
+IPC_MAX_RESP_LEN = 65536
+IPC_TIMEOUT_SEC = 2.0
+_DISPLAY_UNSAFE_RE = re.compile(r"[^A-Za-z0-9._:-]")
+
+
+def _has_control_char(value, allow_tab=False):
+    for ch in value:
+        code = ord(ch)
+        if code < 0x20:
+            if allow_tab and ch == "\t":
+                continue
+            return True
+        if code == 0x7F:
+            return True
+    return False
+
+
+def resolve_socket_path(explicit_socket=None, env=None, uid=None):
+    """Resolve the MUZUwm AF_UNIX IPC socket path using the same rules as ipc.c."""
+    if env is None:
+        env = os.environ
+    if uid is None:
+        uid = os.getuid()
+
+    if explicit_socket is not None:
+        if (
+            not explicit_socket
+            or _has_control_char(explicit_socket)
+            or len(explicit_socket.encode("utf-8")) >= IPC_MAX_PATH_LEN
+        ):
+            raise ValueError(f"Invalid IPC socket path: {explicit_socket!r}")
+        return explicit_socket
+
+    env_socket = env.get("MUZUWM_SOCKET", "")
+    if env_socket:
+        if (
+            not env_socket.startswith("/")
+            or _has_control_char(env_socket)
+            or len(env_socket.encode("utf-8")) >= IPC_MAX_PATH_LEN
+        ):
+            raise ValueError(f"Invalid MUZUWM_SOCKET path: {env_socket!r}")
+        return env_socket
+
+    display = env.get("DISPLAY", "")
+    san_disp = (_DISPLAY_UNSAFE_RE.sub("_", display)[:47] or "0") if display else "0"
+
+    xdg_runtime = env.get("XDG_RUNTIME_DIR", "")
+    if xdg_runtime.startswith("/") and not _has_control_char(xdg_runtime):
+        trimmed = xdg_runtime.rstrip("/") or "/"
+        sep = "" if trimmed == "/" else "/"
+        candidate = f"{trimmed}{sep}muzuwm-{san_disp}.sock"
+        if len(candidate.encode("utf-8")) < IPC_MAX_PATH_LEN:
+            return candidate
+
+    fallback = f"/tmp/muzuwm-{uid}-{san_disp}.sock"
+    if len(fallback.encode("utf-8")) < IPC_MAX_PATH_LEN:
+        return fallback
+    raise ValueError("Resolved IPC socket path exceeds maximum UNIX socket path length.")
+
+
+def _validate_ipc_command(command):
+    if not isinstance(command, str) or not command.strip():
+        raise ValueError("IPC command cannot be empty.")
+    if _has_control_char(command, allow_tab=True):
+        raise ValueError("IPC command contains disallowed control characters.")
+    payload = (command + "\n").encode("utf-8")
+    if len(payload) > IPC_MAX_REQ_LEN:
+        raise ValueError(f"IPC command exceeds {IPC_MAX_REQ_LEN - 1} bytes.")
+    return payload
+
+
+def send_ipc_command(socket_path, command, timeout=IPC_TIMEOUT_SEC, max_bytes=IPC_MAX_RESP_LEN):
+    """Send one newline-terminated command to MUZUwm IPC socket and parse JSON response."""
+    payload = _validate_ipc_command(command)
+
+    with socket.socket(socket.AF_UNIX, socket.SOCK_STREAM) as sock:
+        sock.settimeout(timeout)
+        sock.connect(socket_path)
+        sock.sendall(payload)
+
+        chunks = []
+        total = 0
+        while True:
+            chunk = sock.recv(4096)
+            if not chunk:
+                break
+            nl_idx = chunk.find(b"\n")
+            if nl_idx != -1:
+                if total + nl_idx + 1 > max_bytes:
+                    raise ValueError(f"IPC response exceeded {max_bytes} bytes.")
+                chunks.append(chunk[:nl_idx])
+                break
+            total += len(chunk)
+            if total > max_bytes:
+                raise ValueError(f"IPC response exceeded {max_bytes} bytes.")
+            chunks.append(chunk)
+
+    raw_line = b"".join(chunks).decode("utf-8").rstrip("\r")
+    if not raw_line:
+        raise ValueError("Empty IPC response from server.")
+    data = json.loads(raw_line)
+    if not isinstance(data, dict) or not isinstance(data.get("ok"), bool):
+        raise ValueError("IPC response must be a JSON object with boolean 'ok'.")
+    return raw_line, data
+
+
+def _msg_usage():
+    return (
+        "Usage: muzu msg [--socket PATH] [--json] <command...>\n\n"
+        "Commands:\n"
+        "  version | state | workspaces | monitors | clients | reload\n"
+        "  focus <window_id>\n"
+        "  cmd <action>\n"
+    )
+
+
+def cmd_msg(args):
+    explicit_socket = None
+    use_json = False
+    cmd_parts = []
+
+    i = 0
+    while i < len(args):
+        a = args[i]
+        if a in ("-h", "--help"):
+            print(_msg_usage(), end="")
+            return
+        if a == "--json":
+            use_json = True
+        elif a == "--socket":
+            if i + 1 >= len(args):
+                print("Error: --socket requires a path argument.\n", file=sys.stderr)
+                print(_msg_usage(), end="", file=sys.stderr)
+                sys.exit(2)
+            explicit_socket = args[i + 1]
+            i += 2
+            continue
+        elif a.startswith("--socket="):
+            explicit_socket = a.split("=", 1)[1]
+        elif a == "--":
+            cmd_parts.extend(args[i + 1:])
+            break
+        elif a.startswith("-"):
+            print(f"Unknown option for msg: {a}\n", file=sys.stderr)
+            print(_msg_usage(), end="", file=sys.stderr)
+            sys.exit(2)
+        else:
+            cmd_parts.append(a)
+        i += 1
+
+    if not cmd_parts:
+        print(_msg_usage(), end="", file=sys.stderr)
+        sys.exit(2)
+
+    command = " ".join(cmd_parts)
+    try:
+        _validate_ipc_command(command)
+    except ValueError as exc:
+        print(f"Error: {exc}", file=sys.stderr)
+        sys.exit(2)
+
+    if explicit_socket is not None:
+        try:
+            socket_path = resolve_socket_path(explicit_socket=explicit_socket)
+        except ValueError as exc:
+            print(f"Error: {exc}", file=sys.stderr)
+            sys.exit(2)
+    else:
+        try:
+            socket_path = resolve_socket_path()
+        except ValueError as exc:
+            print(f"Error: {exc}", file=sys.stderr)
+            sys.exit(1)
+
+    try:
+        raw_line, data = send_ipc_command(socket_path, command)
+    except (OSError, ValueError, UnicodeDecodeError, json.JSONDecodeError) as exc:
+        print(f"Error: IPC request failed ({socket_path}): {exc}", file=sys.stderr)
+        sys.exit(1)
+
+    if use_json:
+        print(raw_line)
+        if not data["ok"]:
+            sys.exit(1)
+        return
+
+    if data["ok"]:
+        if set(data.keys()) <= {"ok", "command", "reloading", "window"}:
+            print("ok")
+        else:
+            print(raw_line)
+        return
+
+    err_msg = data.get("error") or "IPC command failed"
+    print(f"Error: {err_msg}", file=sys.stderr)
+    sys.exit(1)
+
+
 def main():
     prog = os.path.basename(sys.argv[0])
     args = sys.argv[1:]
@@ -377,6 +585,8 @@ def main():
         cmd_reset_config(rest)
     elif first == "--uninstall":
         cmd_uninstall(rest)
+    elif first == "msg":
+        cmd_msg(rest)
     else:
         print(f"Unknown option: {first}\n", file=sys.stderr)
         cmd_help()
