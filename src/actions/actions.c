@@ -50,30 +50,15 @@ void wm_launch_settings_app(void) {
     signal(SIGPIPE, SIG_DFL);
 
     if (settings_cmd[0] == '\0') {
-        execlp("sh", "sh", "-c",
-               "if command -v muzuwm-settings >/dev/null 2>&1; then "
-               "  if command -v x-terminal-emulator >/dev/null 2>&1; then "
-               "    exec x-terminal-emulator -e muzuwm-settings; "
-               "  elif command -v xterm >/dev/null 2>&1; then "
-               "    exec xterm -bg black -fg white -T 'MUZUwm Settings' -e muzuwm-settings; "
-               "  elif command -v alacritty >/dev/null 2>&1; then "
-               "    exec alacritty -e muzuwm-settings; "
-               "  fi; "
-               "fi",
-               (char *)NULL);
+        execlp("muzuwm-settings", "muzuwm-settings", (char *)NULL);
         _exit(127);
     }
 
     int is_exec = (access(settings_cmd, X_OK) == 0);
     if (is_exec) {
-        execlp("x-terminal-emulator", "x-terminal-emulator", "-e", settings_cmd, (char *)NULL);
-        execlp("xterm", "xterm", "-bg", "black", "-fg", "white", "-T", "MUZUwm Settings", "-e", settings_cmd, (char *)NULL);
-        execlp("alacritty", "alacritty", "-e", settings_cmd, (char *)NULL);
-    } else {
-        execlp("x-terminal-emulator", "x-terminal-emulator", "-e", "python3", settings_cmd, (char *)NULL);
-        execlp("xterm", "xterm", "-bg", "black", "-fg", "white", "-T", "MUZUwm Settings", "-e", "python3", settings_cmd, (char *)NULL);
-        execlp("alacritty", "alacritty", "-e", "python3", settings_cmd, (char *)NULL);
+        execl(settings_cmd, settings_cmd, (char *)NULL);
     }
+    execlp("python3", "python3", settings_cmd, (char *)NULL);
     _exit(127);
 }
 
