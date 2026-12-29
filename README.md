@@ -1,3 +1,7 @@
+<p align="center">
+  <img src="muZU.jpg" alt="MUZUwm logo" width="128" height="128">
+</p>
+
 # MUZUwm
 
 **A lightweight, hardened hybrid X11 window manager combining floating usability with dynamic BSP tiling.**
