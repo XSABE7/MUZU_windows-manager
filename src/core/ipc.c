@@ -634,7 +634,7 @@ static int ipc_write_all(int fd, const char *data, size_t len, unsigned long lon
     return 0;
 }
 
-/* Returns: 1 = complete line in out, 0 = timeout/eof/error, -1 = too_long */
+/* Returns: 1 = complete line in out, 0 = timeout/eof/error, -1 = too_long, -2 = invalid (embedded NUL) */
 static int ipc_read_request_line(int fd, char *out, size_t out_size, unsigned long long deadline_ms) {
     if (!out || out_size < 2) return 0;
     size_t pos = 0;
@@ -664,6 +664,10 @@ static int ipc_read_request_line(int fd, char *out, size_t out_size, unsigned lo
 
         for (ssize_t i = 0; i < n; i++) {
             char ch = chunk[i];
+            if (ch == '\0') {
+                out[0] = '\0';
+                return -2;
+            }
             if (ch == '\n') {
                 out[pos] = '\0';
                 return 1;
@@ -706,6 +710,13 @@ int ipc_accept_and_serve(IpcServer *srv, IpcRequestHandler handler, void *userda
             static const char err_too_long[] = "{\"ok\":false,\"error\":\"request_too_long\"}\n";
             unsigned long long write_deadline = ipc_monotonic_ms() + IPC_CLIENT_TIMEOUT_MS;
             ipc_write_all(cfd, err_too_long, sizeof(err_too_long) - 1, write_deadline);
+            close(cfd);
+            continue;
+        }
+        if (rr == -2) {
+            static const char err_invalid[] = "{\"ok\":false,\"error\":\"invalid_request\"}\n";
+            unsigned long long write_deadline = ipc_monotonic_ms() + IPC_CLIENT_TIMEOUT_MS;
+            ipc_write_all(cfd, err_invalid, sizeof(err_invalid) - 1, write_deadline);
             close(cfd);
             continue;
         }

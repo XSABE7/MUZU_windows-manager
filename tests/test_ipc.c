@@ -336,7 +336,27 @@ static void test_socket_lifecycle(void) {
     assert(strstr(resp, "too_long") != NULL);
     close(cfd);
 
-    /* 6. Idle client sending 0 bytes times out cleanly */
+    /* 6. Embedded NUL byte rejected as invalid_request (no silent truncation) */
+    static const char nul_req1[] = "version\0\x07\n";
+    static const char nul_req2[] = "state\0garbage\n";
+    const char *nul_reqs[2] = { nul_req1, nul_req2 };
+    size_t nul_lens[2] = { sizeof(nul_req1) - 1, sizeof(nul_req2) - 1 };
+    for (int i = 0; i < 2; i++) {
+        calls = 0;
+        cfd = connect_unix(sock_path);
+        assert(cfd >= 0);
+        assert(write(cfd, nul_reqs[i], nul_lens[i]) == (ssize_t)nul_lens[i]);
+        assert(ipc_accept_and_serve(&srv, echo_handler, &calls) == 1);
+        assert(calls == 0);
+        rn = read(cfd, resp, sizeof(resp) - 1);
+        assert(rn > 0);
+        resp[rn] = '\0';
+        assert(strstr(resp, "\"ok\":false") != NULL);
+        assert(strstr(resp, "\"error\":\"invalid_request\"") != NULL);
+        close(cfd);
+    }
+
+    /* 7. Idle client sending 0 bytes times out cleanly */
     calls = 0;
     cfd = connect_unix(sock_path);
     assert(cfd >= 0);
@@ -344,7 +364,7 @@ static void test_socket_lifecycle(void) {
     assert(calls == 0);
     close(cfd);
 
-    /* 7. ipc_server_close removes socket only when owns_path == 1 */
+    /* 8. ipc_server_close removes socket only when owns_path == 1 */
     srv.owns_path = 0;
     ipc_server_close(&srv);
     assert(lstat(sock_path, &st) == 0 && S_ISSOCK(st.st_mode));
