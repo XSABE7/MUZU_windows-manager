@@ -116,7 +116,7 @@ test_ipc: tests/test_ipc.c src/core/ipc.c src/config/config_rules.c src/config/c
 
 -include $(OBJS:.o=.d)
 
-src/core/main.o: VERSION
+src/core/main.o src/core/ipc.o: VERSION
 
 muzuwm: $(OBJS)
 	$(CC) $(CFLAGS) $(LDFLAGS) $^ -o $@ $(LIBS)

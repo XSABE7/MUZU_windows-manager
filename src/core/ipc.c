@@ -788,7 +788,8 @@ void ipc_format_state_json(const WmState *st, IpcBuf *out) {
     unsigned long focused_win = 0;
     for (const Client *c = st->clients; c; c = c->next) {
         client_count++;
-        if (c->is_focused && focused_win == 0) {
+        if (focused_win == 0 && c->is_focused && !c->is_minimized &&
+            (c->workspace == st->cfg.current_workspace || c->is_sticky)) {
             focused_win = (unsigned long)c->win;
         }
     }
