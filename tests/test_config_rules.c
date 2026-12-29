@@ -716,6 +716,51 @@ int main(void) {
     assert(tb != NULL && tb->type == SHORTCUT_ACT_EXEC && strlen(tb->exec_cmd) == MAX_EXEC_CMD - 1);
     assert(shortcuts_match_event(&tsc, Mod4Mask, XK_y) == NULL);
 
+    // 15. Shared shortcuts_parse_action_name() helper
+    ShortcutActionType act_type = SHORTCUT_ACT_NONE;
+    int act_ws = -1;
+    char act_cmd[MAX_EXEC_CMD];
+
+    assert(shortcuts_parse_action_name("tile_left", &act_type, &act_ws, act_cmd, sizeof(act_cmd)) == 1);
+    assert(act_type == SHORTCUT_ACT_TILE_LEFT && act_cmd[0] == '\0');
+
+    assert(shortcuts_parse_action_name("  workspace_3\t", &act_type, &act_ws, act_cmd, sizeof(act_cmd)) == 1);
+    assert(act_type == SHORTCUT_ACT_WS_SWITCH && act_ws == 2 && act_cmd[0] == '\0');
+
+    assert(shortcuts_parse_action_name("move_workspace_4", &act_type, &act_ws, act_cmd, sizeof(act_cmd)) == 1);
+    assert(act_type == SHORTCUT_ACT_WS_MOVE && act_ws == 3 && act_cmd[0] == '\0');
+
+    char mutable_exec[] = "  exec xterm  ";
+    assert(shortcuts_parse_action_name(mutable_exec, &act_type, &act_ws, act_cmd, sizeof(act_cmd)) == 1);
+    assert(act_type == SHORTCUT_ACT_EXEC && strcmp(act_cmd, "xterm") == 0);
+    assert(strcmp(mutable_exec, "  exec xterm  ") == 0);
+
+    /* Invalid / boundary inputs return 0 */
+    assert(shortcuts_parse_action_name("workspace_0", &act_type, &act_ws, act_cmd, sizeof(act_cmd)) == 0);
+    assert(shortcuts_parse_action_name("workspace_11", &act_type, &act_ws, act_cmd, sizeof(act_cmd)) == 0);
+    assert(shortcuts_parse_action_name("nonexistent", &act_type, &act_ws, act_cmd, sizeof(act_cmd)) == 0);
+    assert(shortcuts_parse_action_name(NULL, &act_type, &act_ws, act_cmd, sizeof(act_cmd)) == 0);
+    assert(shortcuts_parse_action_name("", &act_type, &act_ws, act_cmd, sizeof(act_cmd)) == 0);
+    assert(shortcuts_parse_action_name("   \t\n ", &act_type, &act_ws, act_cmd, sizeof(act_cmd)) == 0);
+    assert(shortcuts_parse_action_name("tile_left", NULL, &act_ws, act_cmd, sizeof(act_cmd)) == 0);
+    assert(shortcuts_parse_action_name("tile_left", &act_type, NULL, act_cmd, sizeof(act_cmd)) == 0);
+
+    /* Caller may pass NULL/0 for cmd when exec command string is not needed */
+    assert(shortcuts_parse_action_name("tile_right", &act_type, &act_ws, NULL, 0) == 1);
+    assert(act_type == SHORTCUT_ACT_TILE_RIGHT);
+    assert(shortcuts_parse_action_name("exec xterm", &act_type, &act_ws, NULL, 0) == 1);
+    assert(act_type == SHORTCUT_ACT_EXEC);
+
+    /* Overlong action string (> cmd_len + 16 and > 512) rejected */
+    char overlong_action[600];
+    memset(overlong_action, 'a', sizeof(overlong_action) - 1);
+    overlong_action[sizeof(overlong_action) - 1] = '\0';
+    assert(shortcuts_parse_action_name(overlong_action, &act_type, &act_ws, act_cmd, sizeof(act_cmd)) == 0);
+    assert(shortcuts_parse_action_name(overlong_action, &act_type, &act_ws, NULL, 0) == 0);
+
+    char small_cmd[8];
+    assert(shortcuts_parse_action_name("exec too_long_command_for_small_cmd", &act_type, &act_ws, small_cmd, sizeof(small_cmd)) == 0);
+
     if (orig_home) setenv("HOME", orig_home, 1);
     char rm_cmd[600];
     snprintf(rm_cmd, sizeof(rm_cmd), "rm -rf %s", tmp_dir);

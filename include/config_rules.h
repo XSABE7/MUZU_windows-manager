@@ -150,6 +150,8 @@ void shortcuts_load(ShortcutConfig *sc);
 void shortcuts_grab_keys(Display *dpy, Window root, const ShortcutConfig *sc);
 const ShortcutBinding *shortcuts_match_event(const ShortcutConfig *sc, unsigned int state, KeySym sym);
 const MouseBinding *shortcuts_match_mouse(const ShortcutConfig *sc, unsigned int state, unsigned int button);
+int shortcuts_parse_action_name(const char *action, ShortcutActionType *type,
+                                int *target_ws, char *cmd, size_t cmd_len);
 
 void config_rules_load_window_rules_file(WindowRuleList *out, const char *path);
 void config_rules_load_window_rules(WindowRuleList *out);

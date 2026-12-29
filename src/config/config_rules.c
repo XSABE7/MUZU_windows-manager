@@ -457,6 +457,47 @@ static int parse_action(char *action, ShortcutActionType *type, int *target_ws, 
     return 1;
 }
 
+static int is_ascii_space(char ch) {
+    return ch == ' ' || ch == '\t' || ch == '\n' || ch == '\r' || ch == '\v' || ch == '\f';
+}
+
+int shortcuts_parse_action_name(const char *action, ShortcutActionType *type,
+                                int *target_ws, char *cmd, size_t cmd_len) {
+    if (!action || !type || !target_ws) return 0;
+
+    char scratch[MAX_EXEC_CMD];
+    char *out_cmd = (cmd && cmd_len > 0) ? cmd : scratch;
+    size_t out_len = (cmd && cmd_len > 0) ? cmd_len : sizeof(scratch);
+
+    char buf[513];
+    size_t max_len = sizeof(buf) - 1;
+    if (cmd && cmd_len > 0 && cmd_len <= max_len - 16) {
+        max_len = cmd_len + 16;
+    }
+
+    size_t raw_len = strnlen(action, max_len + 1);
+    if (raw_len > max_len) {
+        out_cmd[0] = '\0';
+        *target_ws = 0;
+        return 0;
+    }
+
+    memcpy(buf, action, raw_len);
+    buf[raw_len] = '\0';
+
+    char *trimmed = buf;
+    while (*trimmed && is_ascii_space(*trimmed)) trimmed++;
+    size_t tlen = strlen(trimmed);
+    while (tlen > 0 && is_ascii_space(trimmed[tlen - 1])) trimmed[--tlen] = '\0';
+    if (tlen == 0) {
+        out_cmd[0] = '\0';
+        *target_ws = 0;
+        return 0;
+    }
+
+    return parse_action(trimmed, type, target_ws, out_cmd, out_len);
+}
+
 static void shortcuts_set(ShortcutConfig *sc, unsigned int mods, KeySym sym,
                           ShortcutActionType type, int target_ws, const char *cmd) {
     KeySym lo = lower_keysym(sym);

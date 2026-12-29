@@ -16,9 +16,6 @@ void ev_compute_client_size_limits_and_workarea(WmState *st, const Client *c,
                                                 int *out_wx, int *out_wy,
                                                 int *out_ww, int *out_wh,
                                                 SizeLimits *out);
-void ev_dispatch_shortcut_action(WmState *st, ShortcutActionType type,
-                                 int target_ws, const char *exec_cmd,
-                                 Client *focused, int alttab_reverse);
 
 void ev_handle_key_press(WmState *st, XEvent *ev);
 void ev_handle_key_release(WmState *st, XEvent *ev);

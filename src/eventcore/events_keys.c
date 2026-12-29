@@ -8,7 +8,8 @@
 #include "actions.h"
 #include "client_props.h"
 
-static Client *find_focused_in_current_ws(WmState *st) {
+Client *wm_find_focused_client(const WmState *st) {
+    if (!st) return NULL;
     for (Client *c = st->clients; c; c = c->next) {
         if (c->is_focused && !c->is_minimized &&
             (c->workspace == st->cfg.current_workspace || c->is_sticky)) {
@@ -220,7 +221,7 @@ void ev_handle_key_press(WmState *st, XEvent *ev) {
         }
     }
     if (!b) return;
-    Client *focused = find_focused_in_current_ws(st);
+    Client *focused = wm_find_focused_client(st);
     ev_dispatch_shortcut_action(st, b->type, b->target_ws, b->exec_cmd, focused, alttab_reverse);
 }
 
