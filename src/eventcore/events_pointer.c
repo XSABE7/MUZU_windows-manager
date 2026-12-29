@@ -58,6 +58,9 @@ static void show_desktop_menu_at(WmState *st, int x_root, int y_root, int dismis
 
 void ev_handle_button_press(WmState *st, XEvent *ev) {
     st->last_x_time = ev->xbutton.time;
+    if (ev->xbutton.time != CurrentTime) {
+        st->last_user_time = ev->xbutton.time;
+    }
     if (st->alttab.is_visible) {
         XUngrabKeyboard(st->dpy, CurrentTime);
         alttab_hide(st->dpy, &st->alttab);
@@ -96,7 +99,7 @@ void ev_handle_button_press(WmState *st, XEvent *ev) {
                 muzu_client_move(st, c, ev);
             }
         } else if (mb->type == SHORTCUT_ACT_RESIZE_WINDOW) {
-            if (ewmh_can_drag_client(c) && c->can_fullscreen) {
+            if (ewmh_can_drag_client(c) && c->can_resize) {
                 int rdir = wm_resolve_resize_dir(c->x, c->y, c->width, c->height,
                                                  ev->xbutton.x_root, ev->xbutton.y_root);
                 wm_start_client_drag(st, c, 1, rdir,
@@ -128,7 +131,7 @@ void ev_handle_button_press(WmState *st, XEvent *ev) {
             int rdir = beb4u_hit_test_resize(&st->beb4u, c, c->width, c->height,
                                              ev->xbutton.x, ev->xbutton.y);
             if (rdir >= 0) {
-                if (ewmh_can_drag_client(c) && c->can_fullscreen) {
+                if (ewmh_can_drag_client(c) && c->can_resize) {
                     wm_start_client_drag(st, c, 1, rdir,
                                          ev->xbutton.x_root, ev->xbutton.y_root);
                 }
@@ -418,7 +421,7 @@ void ev_handle_motion_notify(WmState *st, XEvent *ev) {
                 Monitor mon = (st->monitor_count > 0) ? st->monitors[m]
                     : (Monitor){ 0, 0, st->total_screen_w, st->total_screen_h,
                                  st->cfg.left_inset, st->cfg.right_inset,
-                                 st->cfg.top_inset, st->cfg.bottom_inset, 1 };
+                                 st->cfg.top_inset, st->cfg.bottom_inset, 1, 0 };
                 SnapState snap = snap_preview_detect_zone_fine_in_monitor(
                     ev->xmotion.x_root, ev->xmotion.y_root,
                     mon.x, mon.y, mon.width, mon.height,
@@ -490,7 +493,7 @@ void ev_handle_button_release(WmState *st, XEvent *ev) {
             Monitor mon = (st->monitor_count > 0) ? st->monitors[m]
                 : (Monitor){ 0, 0, st->total_screen_w, st->total_screen_h,
                              st->cfg.left_inset, st->cfg.right_inset,
-                             st->cfg.top_inset, st->cfg.bottom_inset, 1 };
+                             st->cfg.top_inset, st->cfg.bottom_inset, 1, 0 };
             if (snap == SNAP_TOP) {
                 wm_toggle_maximize_client(st, dc);
             } else if (snap == SNAP_LEFT || snap == SNAP_RIGHT) {

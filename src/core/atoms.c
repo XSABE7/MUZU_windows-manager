@@ -34,8 +34,11 @@ static const char *const ATOM_NAMES[WM_ATOM_COUNT] = {
     "_NET_WM_STATE_DEMANDS_ATTENTION",
     "_NET_WM_STATE_SKIP_TASKBAR",
     "_NET_WM_STATE_SKIP_PAGER",
+    "_NET_WM_STATE_MODAL",
     "_NET_WM_MOVERESIZE",
+    "_NET_MOVERESIZE_WINDOW",
     "_NET_FRAME_EXTENTS",
+    "_NET_REQUEST_FRAME_EXTENTS",
     "_NET_WM_ALLOWED_ACTIONS",
     "_NET_WM_ACTION_MOVE",
     "_NET_WM_ACTION_RESIZE",
@@ -49,6 +52,10 @@ static const char *const ATOM_NAMES[WM_ATOM_COUNT] = {
     "_NET_NUMBER_OF_DESKTOPS",
     "_NET_CURRENT_DESKTOP",
     "_NET_WM_DESKTOP",
+    "_NET_DESKTOP_VIEWPORT",
+    "_NET_DESKTOP_NAMES",
+    "_NET_WM_USER_TIME",
+    "_NET_WM_USER_TIME_WINDOW",
     "_NET_WM_SYNC_REQUEST",
     "_NET_WM_SYNC_REQUEST_COUNTER",
     "WM_CHANGE_STATE",
@@ -114,8 +121,11 @@ void wm_atoms_init(Display *dpy, WmAtoms *atoms) {
     atoms->net_wm_state_demands_attention = tmp[idx++];
     atoms->net_wm_state_skip_taskbar = tmp[idx++];
     atoms->net_wm_state_skip_pager = tmp[idx++];
+    atoms->net_wm_state_modal = tmp[idx++];
     atoms->net_wm_moveresize = tmp[idx++];
+    atoms->net_moveresize_window = tmp[idx++];
     atoms->net_frame_extents = tmp[idx++];
+    atoms->net_request_frame_extents = tmp[idx++];
     atoms->net_wm_allowed_actions = tmp[idx++];
     atoms->net_wm_action_move = tmp[idx++];
     atoms->net_wm_action_resize = tmp[idx++];
@@ -129,6 +139,10 @@ void wm_atoms_init(Display *dpy, WmAtoms *atoms) {
     atoms->net_num_desktops = tmp[idx++];
     atoms->net_cur_desktop = tmp[idx++];
     atoms->net_wm_desktop = tmp[idx++];
+    atoms->net_desktop_viewport = tmp[idx++];
+    atoms->net_desktop_names = tmp[idx++];
+    atoms->net_wm_user_time = tmp[idx++];
+    atoms->net_wm_user_time_window = tmp[idx++];
     atoms->net_wm_sync_request = tmp[idx++];
     atoms->net_wm_sync_request_counter = tmp[idx++];
     atoms->wm_change_state = tmp[idx++];
@@ -173,8 +187,11 @@ int wm_atoms_get_supported_list(const WmAtoms *a, Atom *out, int max_count) {
         a->net_wm_state_demands_attention,
         a->net_wm_state_skip_taskbar,
         a->net_wm_state_skip_pager,
+        a->net_wm_state_modal,
         a->net_wm_moveresize,
+        a->net_moveresize_window,
         a->net_frame_extents,
+        a->net_request_frame_extents,
         a->net_wm_allowed_actions,
         a->net_wm_action_move,
         a->net_wm_action_resize,
@@ -188,6 +205,10 @@ int wm_atoms_get_supported_list(const WmAtoms *a, Atom *out, int max_count) {
         a->net_num_desktops,
         a->net_cur_desktop,
         a->net_wm_desktop,
+        a->net_desktop_viewport,
+        a->net_desktop_names,
+        a->net_wm_user_time,
+        a->net_wm_user_time_window,
         a->net_wm_sync_request,
         a->net_wm_sync_request_counter,
         a->net_startup_id,

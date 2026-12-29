@@ -50,7 +50,8 @@ typedef enum {
     WIN_TYPE_SPLASH,
     WIN_TYPE_DOCK,
     WIN_TYPE_NOTIFICATION,
-    WIN_TYPE_DESKTOP
+    WIN_TYPE_DESKTOP,
+    WIN_TYPE_POPUP
 } WindowType;
 
 // Pure classifier mapping _NET_WM_WINDOW_TYPE atoms and transient hint to WindowType
@@ -87,6 +88,12 @@ int client_size_hints_allow_fullscreen(long flags, int min_w, int min_h, int max
 
 // Query WM_NORMAL_HINTS and dialog state; returns 1 when dpy is NULL or win is None
 int client_supports_fullscreen(Display *dpy, Window win);
+
+// Pure policy: returns 0 only for fixed-size windows (PMinSize == PMaxSize on both axes)
+int client_size_hints_allow_resize(long flags, int min_w, int min_h, int max_w, int max_h);
+
+// Query WM_NORMAL_HINTS to determine if window can be resized
+int client_supports_resize(Display *dpy, Window win);
 
 // Resolve outer-frame resize limits combining WM_NORMAL_HINTS and monitor workarea.
 // Uses app's PMinSize when provided; otherwise falls back to default_min_w/default_min_h.

@@ -2205,6 +2205,182 @@ kill -TERM "$IPC_HOLDER_PID"
 wait "$IPC_HOLDER_PID" || true
 IPC_HOLDER_PID=""
 
+# Check 14: Live EWMH protocol pack (_NET_DESKTOP_NAMES/VIEWPORT, _NET_REQUEST_FRAME_EXTENTS,
+# _NET_MOVERESIZE_WINDOW, _NET_WM_STATE_MODAL focus redirect & stacking, _NET_WM_USER_TIME=0)
+cat > "$TMP_DIR/ewmh_pack_test.c" << 'EWMH_EOF'
+#define _DEFAULT_SOURCE
+#include <assert.h>
+#include <stdio.h>
+#include <string.h>
+#include <unistd.h>
+#include <X11/Xlib.h>
+#include <X11/Xatom.h>
+#include <X11/Xutil.h>
+
+static int has_atom(Display *dpy, Window w, Atom prop, Atom target) {
+    Atom type; int fmt; unsigned long n, after; unsigned char *data = NULL;
+    int found = 0;
+    if (XGetWindowProperty(dpy, w, prop, 0, 128, False, XA_ATOM, &type, &fmt, &n, &after, &data) == Success && data) {
+        if (type == XA_ATOM && fmt == 32) {
+            Atom *a = (Atom *)data;
+            for (unsigned long i = 0; i < n; i++) if (a[i] == target) { found = 1; break; }
+        }
+        XFree(data);
+    }
+    return found;
+}
+
+static Window get_active(Display *dpy, Window root, Atom a_active) {
+    Atom type; int fmt; unsigned long n, after; unsigned char *data = NULL;
+    Window res = None;
+    if (XGetWindowProperty(dpy, root, a_active, 0, 1, False, XA_WINDOW, &type, &fmt, &n, &after, &data) == Success && data) {
+        if (type == XA_WINDOW && fmt == 32 && n >= 1) res = ((Window *)data)[0];
+        XFree(data);
+    }
+    return res;
+}
+
+static void send_cm(Display *dpy, Window root, Window w, Atom type, long l0, long l1, long l2, long l3, long l4) {
+    XEvent ev; memset(&ev, 0, sizeof(ev));
+    ev.xclient.type = ClientMessage;
+    ev.xclient.display = dpy;
+    ev.xclient.window = w;
+    ev.xclient.message_type = type;
+    ev.xclient.format = 32;
+    ev.xclient.data.l[0] = l0;
+    ev.xclient.data.l[1] = l1;
+    ev.xclient.data.l[2] = l2;
+    ev.xclient.data.l[3] = l3;
+    ev.xclient.data.l[4] = l4;
+    XSendEvent(dpy, root, False, SubstructureRedirectMask | SubstructureNotifyMask, &ev);
+    XFlush(dpy);
+}
+
+int main(void) {
+    Display *dpy = XOpenDisplay(NULL);
+    assert(dpy != NULL);
+    Window root = DefaultRootWindow(dpy);
+
+    Atom a_sup = XInternAtom(dpy, "_NET_SUPPORTED", False);
+    Atom a_ut = XInternAtom(dpy, "_NET_WM_USER_TIME", False);
+    Atom a_utw = XInternAtom(dpy, "_NET_WM_USER_TIME_WINDOW", False);
+    Atom a_modal = XInternAtom(dpy, "_NET_WM_STATE_MODAL", False);
+    Atom a_state = XInternAtom(dpy, "_NET_WM_STATE", False);
+    Atom a_dvp = XInternAtom(dpy, "_NET_DESKTOP_VIEWPORT", False);
+    Atom a_dnames = XInternAtom(dpy, "_NET_DESKTOP_NAMES", False);
+    Atom a_rfe = XInternAtom(dpy, "_NET_REQUEST_FRAME_EXTENTS", False);
+    Atom a_fe = XInternAtom(dpy, "_NET_FRAME_EXTENTS", False);
+    Atom a_mrw = XInternAtom(dpy, "_NET_MOVERESIZE_WINDOW", False);
+    Atom a_active = XInternAtom(dpy, "_NET_ACTIVE_WINDOW", False);
+    Atom a_stack = XInternAtom(dpy, "_NET_CLIENT_LIST_STACKING", False);
+    Atom a_num = XInternAtom(dpy, "_NET_NUMBER_OF_DESKTOPS", False);
+    Atom a_utf8 = XInternAtom(dpy, "UTF8_STRING", False);
+
+    assert(has_atom(dpy, root, a_sup, a_ut));
+    assert(has_atom(dpy, root, a_sup, a_utw));
+    assert(has_atom(dpy, root, a_sup, a_modal));
+    assert(has_atom(dpy, root, a_sup, a_dvp));
+    assert(has_atom(dpy, root, a_sup, a_dnames));
+    assert(has_atom(dpy, root, a_sup, a_rfe));
+    assert(has_atom(dpy, root, a_sup, a_mrw));
+
+    /* _NET_DESKTOP_VIEWPORT & _NET_DESKTOP_NAMES */
+    Atom type; int fmt; unsigned long n, after; unsigned char *data = NULL;
+    assert(XGetWindowProperty(dpy, root, a_num, 0, 1, False, XA_CARDINAL, &type, &fmt, &n, &after, &data) == Success && data);
+    unsigned long num_ws = ((unsigned long *)data)[0];
+    XFree(data); data = NULL;
+    assert(num_ws >= 1);
+    assert(XGetWindowProperty(dpy, root, a_dvp, 0, 64, False, XA_CARDINAL, &type, &fmt, &n, &after, &data) == Success && data);
+    assert(type == XA_CARDINAL && fmt == 32 && n == num_ws * 2);
+    XFree(data); data = NULL;
+    assert(XGetWindowProperty(dpy, root, a_dnames, 0, 64, False, a_utf8, &type, &fmt, &n, &after, &data) == Success && data);
+    assert(type == a_utf8 && fmt == 8 && n >= num_ws * 2);
+    assert(data[0] == '1' && data[1] == '\0');
+    XFree(data); data = NULL;
+
+    /* _NET_REQUEST_FRAME_EXTENTS on an unmapped window */
+    Window probe = XCreateSimpleWindow(dpy, root, 0, 0, 200, 150, 0, 0, 0);
+    XSync(dpy, False);
+    send_cm(dpy, root, probe, a_rfe, 0, 0, 0, 0, 0);
+    int got_fe = 0;
+    for (int i = 0; i < 40; i++) {
+        usleep(25000);
+        if (XGetWindowProperty(dpy, probe, a_fe, 0, 4, False, XA_CARDINAL, &type, &fmt, &n, &after, &data) == Success && data) {
+            if (type == XA_CARDINAL && fmt == 32 && n == 4) got_fe = 1;
+            XFree(data); data = NULL;
+            if (got_fe) break;
+        }
+    }
+    assert(got_fe == 1);
+    XDestroyWindow(dpy, probe);
+
+    /* _NET_MOVERESIZE_WINDOW */
+    Window parent = XCreateSimpleWindow(dpy, root, 50, 50, 400, 300, 0, 0, 0);
+    XMapWindow(dpy, parent);
+    XSync(dpy, False);
+    usleep(120000);
+    send_cm(dpy, root, parent, a_mrw,
+            NorthWestGravity | (1L << 8) | (1L << 9) | (1L << 10) | (1L << 11),
+            120, 140, 500, 350);
+    int moved_ok = 0;
+    for (int i = 0; i < 40; i++) {
+        usleep(25000);
+        XWindowAttributes wa;
+        if (XGetWindowAttributes(dpy, parent, &wa) && wa.width >= 500 && wa.height >= 350) {
+            Window child_ret = None; int rx = 0, ry = 0;
+            XTranslateCoordinates(dpy, parent, root, 0, 0, &rx, &ry, &child_ret);
+            if (rx >= 120 && ry >= 140) { moved_ok = 1; break; }
+        }
+    }
+    assert(moved_ok == 1);
+
+    /* _NET_WM_USER_TIME = 0 prevents focus stealing on map */
+    Window bg = XCreateSimpleWindow(dpy, root, 80, 80, 300, 200, 0, 0, 0);
+    unsigned long zero_time = 0;
+    XChangeProperty(dpy, bg, a_ut, XA_CARDINAL, 32, PropModeReplace, (unsigned char *)&zero_time, 1);
+    XMapWindow(dpy, bg);
+    XSync(dpy, False);
+    usleep(150000);
+    assert(get_active(dpy, root, a_active) == parent);
+    XDestroyWindow(dpy, bg);
+    XSync(dpy, False);
+    usleep(80000);
+
+    /* _NET_WM_STATE_MODAL redirects focus from parent to modal child & stacks child above parent */
+    Window modal = XCreateSimpleWindow(dpy, root, 100, 100, 260, 180, 0, 0, 0);
+    XSetTransientForHint(dpy, modal, parent);
+    XChangeProperty(dpy, modal, a_state, XA_ATOM, 32, PropModeReplace, (unsigned char *)&a_modal, 1);
+    XMapWindow(dpy, modal);
+    XSync(dpy, False);
+    usleep(150000);
+    assert(get_active(dpy, root, a_active) == modal);
+    send_cm(dpy, root, parent, a_active, 2, 0, 0, 0, 0);
+    XSync(dpy, False);
+    usleep(120000);
+    assert(get_active(dpy, root, a_active) == modal);
+
+    /* Check stacking order: modal above parent */
+    int p_idx = -1, m_idx = -1;
+    if (XGetWindowProperty(dpy, root, a_stack, 0, 64, False, XA_WINDOW, &type, &fmt, &n, &after, &data) == Success && data) {
+        Window *ws = (Window *)data;
+        for (unsigned long i = 0; i < n; i++) {
+            if (ws[i] == parent) p_idx = (int)i;
+            if (ws[i] == modal) m_idx = (int)i;
+        }
+        XFree(data);
+    }
+    assert(p_idx >= 0 && m_idx > p_idx);
+
+    XDestroyWindow(dpy, modal);
+    XDestroyWindow(dpy, parent);
+    XCloseDisplay(dpy);
+    printf("PASS: Check 14 EWMH pack (USER_TIME, MODAL, DESKTOP_NAMES/VIEWPORT, REQUEST_FRAME_EXTENTS, MOVERESIZE_WINDOW)\n");
+    return 0;
+}
+EWMH_EOF
+gcc -Wall -Wextra -Werror -std=c11 "$TMP_DIR/ewmh_pack_test.c" -o "$TMP_DIR/ewmh_pack_test" -lX11
+"$TMP_DIR/ewmh_pack_test"
+
 # 5. Idle SIGTERM must terminate WM1 cleanly within 1.5s
 kill -TERM "$WM1_PID"
 DEADLINE=$(( $(date +%s%N) + 1500000000 ))

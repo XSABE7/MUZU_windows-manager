@@ -141,7 +141,7 @@ static void update_move_snap_preview(MoveResizeData *passdata, int x_root, int y
     Monitor mon = (st->monitor_count > 0) ? st->monitors[m]
         : (Monitor){ 0, 0, st->total_screen_w, st->total_screen_h,
                      st->cfg.left_inset, st->cfg.right_inset,
-                     st->cfg.top_inset, st->cfg.bottom_inset, 1 };
+                     st->cfg.top_inset, st->cfg.bottom_inset, 1, 0 };
     SnapState snap = snap_preview_detect_zone_fine_in_monitor(
         x_root, y_root,
         mon.x, mon.y, mon.width, mon.height,
@@ -197,7 +197,7 @@ static void apply_move_snap_on_release(MoveResizeData *passdata, int x_root, int
     Monitor mon = (st->monitor_count > 0) ? st->monitors[m]
         : (Monitor){ 0, 0, st->total_screen_w, st->total_screen_h,
                      st->cfg.left_inset, st->cfg.right_inset,
-                     st->cfg.top_inset, st->cfg.bottom_inset, 1 };
+                     st->cfg.top_inset, st->cfg.bottom_inset, 1, 0 };
 
     if (snap == SNAP_TOP) {
         wm_toggle_maximize_client(st, dc);

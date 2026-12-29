@@ -14,6 +14,7 @@ typedef struct {
     int x, y, width, height;
     int left_inset, right_inset, top_inset, bottom_inset;
     int primary;
+    unsigned long crtc_id;
 } Monitor;
 
 typedef struct {

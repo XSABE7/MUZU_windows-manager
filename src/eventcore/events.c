@@ -137,10 +137,24 @@ static void handle_configure_request(WmState *st, XEvent *ev) {
             c->height = ev_clamp_int_range(req_h, 1, 16384);
         }
         wm_client_sync_geometry(st, c);
-        if (c->frame != None) {
-            wm_send_synthetic_configure_notify(st, c);
+        if (cre->value_mask & CWStackMode) {
+            if (cre->detail == Above) {
+                wm_raise_client_with_transients(st, c);
+            } else if (cre->detail == Below) {
+                XLowerWindow(st->dpy, client_outer_win(c));
+                wm_restack_layers(st);
+            }
         }
+        wm_send_synthetic_configure_notify(st, c);
     } else if (c) {
+        if ((cre->value_mask & CWStackMode) && !c->is_minimized && !c->ws_hidden) {
+            if (cre->detail == Above) {
+                wm_raise_client_with_transients(st, c);
+            } else if (cre->detail == Below) {
+                XLowerWindow(st->dpy, client_outer_win(c));
+                wm_restack_layers(st);
+            }
+        }
         wm_send_synthetic_configure_notify(st, c);
     } else {
         XWindowChanges wc;
@@ -216,14 +230,93 @@ static void handle_expose(WmState *st, XEvent *ev) {
 }
 
 
+static int find_primary_monitor_idx(const Monitor *mons, int count) {
+    if (!mons || count <= 0) return 0;
+    for (int i = 0; i < count; i++) {
+        if (mons[i].primary) return i;
+    }
+    return 0;
+}
+
+static void remap_bsp_trees_by_crtc(WmState *st,
+                                    const Monitor *old_mons, int old_count,
+                                    const Monitor *new_mons, int new_count) {
+    if (!st || old_count <= 0 || new_count <= 0) return;
+    int map[MAX_MONITORS];
+    int changed = 0;
+    for (int o = 0; o < old_count && o < MAX_MONITORS; o++) {
+        map[o] = -1;
+        if (old_mons[o].crtc_id == 0) continue;
+        for (int n = 0; n < new_count && n < MAX_MONITORS; n++) {
+            if (new_mons[n].crtc_id == old_mons[o].crtc_id) {
+                map[o] = n;
+                if (n != o) changed = 1;
+                break;
+            }
+        }
+    }
+    if (!changed) return;
+
+    BspTree saved[MAX_MONITORS][MAX_WORKSPACE_COUNT];
+    for (int m = 0; m < MAX_MONITORS; m++) {
+        for (int ws = 0; ws < MAX_WORKSPACE_COUNT; ws++) {
+            saved[m][ws] = st->bsp_trees[m][ws];
+            bsp_tree_init(&st->bsp_trees[m][ws], BSP_SCHEME_LONGEST_SIDE);
+        }
+    }
+    int primary = find_primary_monitor_idx(new_mons, new_count);
+    for (int o = 0; o < MAX_MONITORS; o++) {
+        int dst = (o < old_count && map[o] >= 0) ? map[o] : -1;
+        for (int ws = 0; ws < MAX_WORKSPACE_COUNT; ws++) {
+            if (saved[o][ws].root == NULL) continue;
+            if (dst >= 0 && dst < MAX_MONITORS && st->bsp_trees[dst][ws].root == NULL) {
+                st->bsp_trees[dst][ws] = saved[o][ws];
+            } else {
+                /* Merge orphaned tree leaves into primary monitor tree. */
+                while (saved[o][ws].root != NULL) {
+                    Window w = None;
+                    if (bsp_tree_compute_rects(&saved[o][ws], (BspRect){0, 0, 100, 100}, &w, NULL, 1) != 1 || w == None) {
+                        break;
+                    }
+                    bsp_tree_remove(&saved[o][ws], w);
+                    bsp_tree_remove(&st->bsp_trees[primary][ws], w);
+                    bsp_tree_insert(&st->bsp_trees[primary][ws], w, None, BSP_PRESEL_NONE, 0.5);
+                }
+                bsp_tree_free(&saved[o][ws]);
+            }
+        }
+    }
+}
+
 static void handle_randr_event(WmState *st, XEvent *ev) {
     XRRUpdateConfiguration(ev);
+    Monitor old_mons[MAX_MONITORS];
+    int old_count = (st->monitor_count < MAX_MONITORS) ? st->monitor_count : MAX_MONITORS;
+    if (old_count > 0) {
+        for (int i = 0; i < old_count; i++) old_mons[i] = st->monitors[i];
+    }
+
     st->total_screen_w = DisplayWidth(st->dpy, st->screen);
     st->total_screen_h = DisplayHeight(st->dpy, st->screen);
     st->monitor_count = monitors_query_xrandr(st->dpy, st->root, st->monitors, MAX_MONITORS);
+
+    remap_bsp_trees_by_crtc(st, old_mons, old_count, st->monitors, st->monitor_count);
+
+    int prim = find_primary_monitor_idx(st->monitors, st->monitor_count);
+    if (st->monitor_count > 0) {
+        st->cfg.mon_x = st->monitors[prim].x;
+        st->cfg.mon_y = st->monitors[prim].y;
+        st->cfg.screen_width = st->monitors[prim].width > 0 ? st->monitors[prim].width : st->total_screen_w;
+        st->cfg.screen_height = st->monitors[prim].height > 0 ? st->monitors[prim].height : st->total_screen_h;
+    }
+
     wm_refresh_struts_and_workarea(st);
     wm_migrate_disconnected_monitors(st);
+    if (st->desktop_menu.is_visible) {
+        wm_dismiss_desktop_menu(st);
+    }
     wm_reflow_all(st);
+    wm_restack_layers(st);
 }
 
 void wm_handle_event(WmState *st, XEvent *ev) {
@@ -244,7 +337,9 @@ void wm_handle_event(WmState *st, XEvent *ev) {
         case Expose:           handle_expose(st, ev); break;
         case ClientMessage:    ev_handle_client_message(st, ev); break;
         default:
-            if (st->has_xrandr && ev->type == st->rr_event_base + RRScreenChangeNotify) {
+            if (st->has_xrandr &&
+                (ev->type == st->rr_event_base + RRScreenChangeNotify ||
+                 ev->type == st->rr_event_base + RRNotify)) {
                 handle_randr_event(st, ev);
             } else if (st->has_xsync && ev->type == st->xsync_event_base + XSyncAlarmNotify) {
                 wm_sync_handle_alarm(st, ev);

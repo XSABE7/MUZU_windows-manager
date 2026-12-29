@@ -1,10 +1,12 @@
 // this for MUZU made in 2026-11-29 by peachyx86SABE7, Fix and verify by Gemini 4 Hydorgen, Gemini 4 Helium and peachyX86SABE7
 // MODIFINE AND PR ARE OPEN WITH APPOVE BY peachyX86SABE7 ONLY
 
+#include <string.h>
 #include <X11/Xlib.h>
 #include <X11/Xutil.h>
 #include "events_internal.h"
 #include "actions.h"
+#include "frame.h"
 #include "moveresize.h"
 #include "client_props.h"
 #include "ewmh.h"
@@ -47,11 +49,12 @@ void ev_handle_client_message(WmState *st, XEvent *ev) {
                 if (!c) return;
             }
         }
-        EwmhExtStateFlags ext = ewmh_parse_ext_state_atoms(
+        EwmhExtStateFlags ext = ewmh_parse_ext_state_atoms_ex(
             (Atom)cm->data.l[1], (Atom)cm->data.l[2],
             st->atoms.net_wm_state_above, st->atoms.net_wm_state_below,
             st->atoms.net_wm_state_sticky, st->atoms.net_wm_state_demands_attention,
-            st->atoms.net_wm_state_skip_taskbar, st->atoms.net_wm_state_skip_pager);
+            st->atoms.net_wm_state_skip_taskbar, st->atoms.net_wm_state_skip_pager,
+            st->atoms.net_wm_state_modal);
         int state_changed = 0;
         int restack_needed = 0;
         int reflow_needed = 0;
@@ -163,6 +166,14 @@ void ev_handle_client_message(WmState *st, XEvent *ev) {
                 state_changed = 1;
             }
         }
+        if (ext.has_modal) {
+            int want = ewmh_resolve_state_action(action, c->is_modal);
+            if (want != (int)c->is_modal) {
+                c->is_modal = (unsigned int)want;
+                state_changed = 1;
+                restack_needed = 1;
+            }
+        }
         if (state_changed) {
             ewmh_sync_client_state_all(st->dpy, c);
         }
@@ -171,6 +182,9 @@ void ev_handle_client_message(WmState *st, XEvent *ev) {
         }
         if (restack_needed) {
             wm_restack_layers(st);
+        }
+        if (ext.has_modal && c->is_modal && !c->is_minimized && !c->ws_hidden) {
+            wm_set_focused_client(st, c);
         }
     } else if (cm->message_type == st->atoms.wm_change_state) {
         Client *c = client_find_by_any(st->clients, cm->window);
@@ -206,11 +220,67 @@ void ev_handle_client_message(WmState *st, XEvent *ev) {
                 wm_raise_client_with_transients(st, c);
                 muzu_client_move(st, c, ev);
             } else if (dir >= WM_MOVERESIZE_SIZE_TOPLEFT &&
-                       dir <= WM_MOVERESIZE_SIZE_LEFT && c->can_fullscreen) {
+                       dir <= WM_MOVERESIZE_SIZE_LEFT && c->can_resize) {
                 wm_set_focused_client(st, c);
                 wm_raise_client_with_transients(st, c);
                 wm_start_client_drag(st, c, 1, dir, sx, sy);
             }
+        }
+    } else if (cm->message_type == st->atoms.net_moveresize_window) {
+        Client *c = client_find_by_any(st->clients, cm->window);
+        if (!c || !ewmh_allows_client_configure(c)) return;
+        long flags = cm->data.l[0];
+        int req_x = (int)cm->data.l[1];
+        int req_y = (int)cm->data.l[2];
+        int req_w = (int)cm->data.l[3];
+        int req_h = (int)cm->data.l[4];
+
+        int win_gravity = NorthWestGravity;
+        XSizeHints hints;
+        long supplied = 0;
+        if (XGetWMNormalHints(st->dpy, c->win, &hints, &supplied) &&
+            (hints.flags & PWinGravity)) {
+            win_gravity = hints.win_gravity;
+        }
+        SizeLimits lim;
+        int wx = 0, wy = 0, ww = 0, wh = 0;
+        ev_compute_client_size_limits_and_workarea(st, c, &wx, &wy, &ww, &wh, &lim);
+        int fl = 0, fr = 0, ft = 0, fb = 0;
+        ev_get_client_frame_extents_cached(st, c, &fl, &fr, &ft, &fb);
+        int nx = c->x, ny = c->y, nw = c->width, nh = c->height;
+        ewmh_resolve_moveresize_window_rect(flags, win_gravity,
+                                            req_x, req_y, req_w, req_h,
+                                            c->x, c->y, c->width, c->height,
+                                            fl, fr, ft, fb,
+                                            &lim, wx, wy, ww, wh,
+                                            &nx, &ny, &nw, &nh);
+        c->x = nx;
+        c->y = ny;
+        c->width = nw;
+        c->height = nh;
+        wm_client_sync_geometry(st, c);
+        wm_send_synthetic_configure_notify(st, c);
+    } else if (cm->message_type == st->atoms.net_request_frame_extents) {
+        Window target = cm->window;
+        if (target == None) return;
+        Client *c = client_find_by_any(st->clients, target);
+        int fl = 0, fr = 0, ft = 0, fb = 0;
+        if (c) {
+            if (c->frame != None && !c->is_fullscreen) {
+                ev_get_client_frame_extents_cached(st, c, &fl, &fr, &ft, &fb);
+            }
+            ewmh_set_frame_extents(st->dpy, c->win, fl, fr, ft, fb);
+        } else {
+            WindowType wt = client_get_window_type(st->dpy, target);
+            if (client_should_manage_as_normal(wt)) {
+                Client probe;
+                memset(&probe, 0, sizeof(probe));
+                probe.win = target;
+                probe.is_csd = (unsigned int)client_is_csd(st->dpy, target);
+                probe.is_splash = (wt == WIN_TYPE_SPLASH) ? 1U : 0U;
+                beb4u_frame_extents(&st->beb4u, &probe, &fl, &fr, &ft, &fb);
+            }
+            ewmh_set_frame_extents(st->dpy, target, fl, fr, ft, fb);
         }
     } else if (cm->message_type == st->atoms.net_close_window) {
         Client *c = client_find_by_any(st->clients, cm->window);

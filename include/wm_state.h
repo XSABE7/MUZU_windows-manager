@@ -41,6 +41,7 @@ typedef struct WmState {
     int xshape_error_base;
     WmAtoms atoms;
     Time last_x_time;
+    Time last_user_time;
 
     Monitor monitors[MAX_MONITORS];
     int monitor_count;

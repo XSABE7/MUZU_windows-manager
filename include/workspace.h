@@ -14,7 +14,10 @@
 // Return ws if 0 <= ws < num_ws, otherwise -1
 int workspace_clamp_index(int ws, int num_ws);
 
-// Publish _NET_NUMBER_OF_DESKTOPS and _NET_CURRENT_DESKTOP on root
+// Build null-separated UTF-8 _NET_DESKTOP_NAMES buffer ("1\02\0..."); returns byte length
+int workspace_format_desktop_names(int num_ws, char *out, int out_size);
+
+// Publish _NET_NUMBER_OF_DESKTOPS, _NET_CURRENT_DESKTOP, _NET_DESKTOP_VIEWPORT and _NET_DESKTOP_NAMES on root
 void workspace_publish_ewmh(Display *dpy, Window root, int num_ws, int current_ws);
 
 // Publish _NET_WM_DESKTOP on a client window

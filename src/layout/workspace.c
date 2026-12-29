@@ -1,6 +1,7 @@
 // this for MUZU made in 2026-11-15 by peachyx86SABE7, Fix and verify by Gemini 4 Hydorgen, Gemini 4 Helium and peachyX86SABE7
 // MODIFINE AND PR ARE OPEN WITH APPOVE BY peachyX86SABE7 ONLY
 
+#include <stdio.h>
 #include <string.h>
 #include <X11/Xatom.h>
 #include "workspace.h"
@@ -10,6 +11,9 @@ typedef struct {
     Atom net_num_desktops;
     Atom net_cur_desktop;
     Atom net_wm_desktop;
+    Atom net_desktop_viewport;
+    Atom net_desktop_names;
+    Atom utf8_string;
     Atom muzu_ws_slide;
 } WorkspaceAtoms;
 
@@ -21,6 +25,9 @@ static const WorkspaceAtoms *ws_atoms(Display *dpy) {
         g_ws_atoms.net_num_desktops = XInternAtom(dpy, "_NET_NUMBER_OF_DESKTOPS", False);
         g_ws_atoms.net_cur_desktop = XInternAtom(dpy, "_NET_CURRENT_DESKTOP", False);
         g_ws_atoms.net_wm_desktop = XInternAtom(dpy, "_NET_WM_DESKTOP", False);
+        g_ws_atoms.net_desktop_viewport = XInternAtom(dpy, "_NET_DESKTOP_VIEWPORT", False);
+        g_ws_atoms.net_desktop_names = XInternAtom(dpy, "_NET_DESKTOP_NAMES", False);
+        g_ws_atoms.utf8_string = XInternAtom(dpy, "UTF8_STRING", False);
         g_ws_atoms.muzu_ws_slide = XInternAtom(dpy, "_MUZU_WS_SLIDE", False);
     }
     return &g_ws_atoms;
@@ -31,17 +38,45 @@ int workspace_clamp_index(int ws, int num_ws) {
     return ws;
 }
 
+int workspace_format_desktop_names(int num_ws, char *out, int out_size) {
+    if (num_ws <= 0 || !out || out_size <= 0) return 0;
+    if (num_ws > MAX_WORKSPACE_COUNT) num_ws = MAX_WORKSPACE_COUNT;
+    int pos = 0;
+    for (int i = 0; i < num_ws; i++) {
+        char label[16];
+        int len = snprintf(label, sizeof(label), "%d", i + 1);
+        if (len <= 0 || pos + len + 1 > out_size) break;
+        memcpy(out + pos, label, (size_t)len);
+        pos += len;
+        out[pos++] = '\0';
+    }
+    return pos;
+}
+
 void workspace_publish_ewmh(Display *dpy, Window root, int num_ws, int current_ws) {
     if (!dpy || root == None || num_ws <= 0) return;
 
     const WorkspaceAtoms *at = ws_atoms(dpy);
-    unsigned long n = (unsigned long)num_ws;
-    unsigned long cur = (unsigned long)(current_ws >= 0 && current_ws < num_ws ? current_ws : 0);
+    int eff_ws = (num_ws <= MAX_WORKSPACE_COUNT) ? num_ws : MAX_WORKSPACE_COUNT;
+    unsigned long n = (unsigned long)eff_ws;
+    unsigned long cur = (unsigned long)(current_ws >= 0 && current_ws < eff_ws ? current_ws : 0);
 
     XChangeProperty(dpy, root, at->net_num_desktops, XA_CARDINAL, 32,
                     PropModeReplace, (unsigned char *)&n, 1);
     XChangeProperty(dpy, root, at->net_cur_desktop, XA_CARDINAL, 32,
                     PropModeReplace, (unsigned char *)&cur, 1);
+
+    unsigned long viewports[MAX_WORKSPACE_COUNT * 2];
+    memset(viewports, 0, sizeof(viewports));
+    XChangeProperty(dpy, root, at->net_desktop_viewport, XA_CARDINAL, 32,
+                    PropModeReplace, (unsigned char *)viewports, eff_ws * 2);
+
+    char names_buf[MAX_WORKSPACE_COUNT * 16];
+    int names_len = workspace_format_desktop_names(eff_ws, names_buf, (int)sizeof(names_buf));
+    if (names_len > 0) {
+        XChangeProperty(dpy, root, at->net_desktop_names, at->utf8_string, 8,
+                        PropModeReplace, (unsigned char *)names_buf, names_len);
+    }
 }
 
 void workspace_set_client_desktop(Display *dpy, Window win, int ws) {

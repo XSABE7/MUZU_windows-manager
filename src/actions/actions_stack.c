@@ -17,6 +17,10 @@
 void wm_set_focused_client(WmState *st, Client *c) {
     if (!st || !st->dpy) return;
     Display *d = st->dpy;
+    if (c) {
+        Client *modal = ewmh_find_active_modal_descendant(st->clients, c, st->cfg.current_workspace);
+        if (modal) c = modal;
+    }
     for (Client *curr = st->clients; curr; curr = curr->next) {
         int was_focused = curr->is_focused;
         int had_attention = (curr->demands_attention || curr->is_urgent);
@@ -98,7 +102,7 @@ void wm_restack_layers(WmState *st) {
         if (!seen && n < total) arr[n++] = c;
     }
 
-    ewmh_sort_clients_by_effective_layer(arr, n, st->clients);
+    ewmh_sort_clients_with_transients(arr, n, st->clients);
     for (int i = 0; i < n; i++) {
         top_to_bottom[i] = client_outer_win(arr[n - 1 - i]);
     }
@@ -113,22 +117,41 @@ void wm_restack_layers(WmState *st) {
 
 void wm_raise_client_with_transients(WmState *st, Client *target_c) {
     if (!st || !st->dpy || !target_c) return;
-    XRaiseWindow(st->dpy, client_outer_win(target_c));
 
-    for (Client *c = st->clients; c; c = c->next) {
-        if (c == target_c || c->is_minimized ||
-            (!c->is_sticky && c->workspace != target_c->workspace)) continue;
-        if (c->transient_for == target_c->win) {
-            XRaiseWindow(st->dpy, client_outer_win(c));
-            for (Client *gc = st->clients; gc; gc = gc->next) {
-                if (gc == c || gc == target_c || gc->is_minimized ||
-                    (!gc->is_sticky && gc->workspace != target_c->workspace)) continue;
-                if (gc->transient_for == c->win) {
-                    XRaiseWindow(st->dpy, client_outer_win(gc));
-                }
+    int total = 0;
+    for (Client *c = st->clients; c; c = c->next) total++;
+    if (total <= 0) return;
+
+    Client *stack_q[64];
+    Client **queue = (total <= 64) ? stack_q : malloc((size_t)total * sizeof(Client *));
+    if (!queue) {
+        XRaiseWindow(st->dpy, client_outer_win(target_c));
+        wm_restack_layers(st);
+        return;
+    }
+
+    /* Iterative BFS with visited guard so arbitrary-depth Qt/GTK/Wine dialog chains
+     * are raised strictly parent -> child -> grandchild without stack overflow or cycles. */
+    int qhead = 0, qtail = 0;
+    queue[qtail++] = target_c;
+    while (qhead < qtail) {
+        Client *cur = queue[qhead++];
+        XRaiseWindow(st->dpy, client_outer_win(cur));
+        for (Client *c = st->clients; c; c = c->next) {
+            if (c->is_minimized || c->ws_hidden) continue;
+            if (!c->is_sticky && c->workspace != target_c->workspace) continue;
+            if (c->transient_for != cur->win) continue;
+            int seen = 0;
+            for (int i = 0; i < qtail; i++) {
+                if (queue[i] == c) { seen = 1; break; }
+            }
+            if (!seen && qtail < total) {
+                queue[qtail++] = c;
             }
         }
     }
+
+    if (queue != stack_q) free(queue);
     wm_restack_layers(st);
 }
 

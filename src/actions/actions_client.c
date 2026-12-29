@@ -120,12 +120,14 @@ void wm_apply_fullscreen_client(WmState *st, Client *c, int want) {
         }
         ewmh_apply_fullscreen(st->dpy, c, &mon_cfg, 1);
         wm_bsp_remove_client(st, c);
+        wm_send_synthetic_configure_notify(st, c);
     } else {
         ewmh_apply_fullscreen(st->dpy, c, &mon_cfg, 0);
         wm_sync_client_deco_frame(st, c, 1);
         wm_bsp_insert_if_eligible(st, c);
         wm_apply_client_border(st, c, 0);
         wm_client_sync_geometry(st, c);
+        wm_send_synthetic_configure_notify(st, c);
         wm_reflow_all(st);
     }
     ewmh_sync_client_state_all(st->dpy, c);
@@ -154,16 +156,36 @@ void wm_client_manage(WmState *st, Window w) {
 
     int is_csd = client_is_csd(d, w);
     int can_fs = client_supports_fullscreen(d, w);
+    int can_rsz = client_supports_resize(d, w);
     if (wtype == WIN_TYPE_DIALOG || wtype == WIN_TYPE_UTILITY || wtype == WIN_TYPE_SPLASH) {
         can_fs = 0;
     }
 
+    if (trans == w || trans == st->root) {
+        trans = None;
+    }
     Client *parent = (trans != None) ? client_find(st->clients, trans) : NULL;
+
+    int has_explicit_pos = 0;
+    {
+        XSizeHints sh;
+        long supplied = 0;
+        memset(&sh, 0, sizeof(sh));
+        if (XGetWMNormalHints(d, w, &sh, &supplied) &&
+            (sh.flags & (USPosition | PPosition))) {
+            has_explicit_pos = 1;
+        }
+    }
 
     int mon_idx = 0;
     if (parent && st->monitor_count > 0) {
         mon_idx = monitor_find_for_rect(st->monitors, st->monitor_count,
                                         parent->x, parent->y, parent->width, parent->height);
+    } else if (has_explicit_pos && st->monitor_count > 0) {
+        mon_idx = monitor_find_for_rect(st->monitors, st->monitor_count,
+                                        wa.x, wa.y,
+                                        wa.width > 0 ? wa.width : 1,
+                                        wa.height > 0 ? wa.height : 1);
     } else if (st->monitor_count > 0) {
         mon_idx = wm_get_pointer_monitor(st, NULL, NULL);
     }
@@ -183,12 +205,27 @@ void wm_client_manage(WmState *st, Window w) {
     if (avail_w < 10) avail_w = 10;
     if (avail_h < 10) avail_h = 10;
 
-    if (parent && ((wa.x == 0 && wa.y == 0) || wtype == WIN_TYPE_DIALOG)) {
+    if (parent && ((wa.x == 0 && wa.y == 0 && !has_explicit_pos) || wtype == WIN_TYPE_DIALOG)) {
         client_center_over_parent(parent->x, parent->y, parent->width, parent->height,
                                   mon_cfg.mon_x + mon_cfg.left_inset, mon_cfg.mon_y + mon_cfg.top_inset,
                                   avail_w, avail_h,
                                   wa.width, wa.height,
                                   &init_x, &init_y, &win_w, &win_h);
+    } else if (has_explicit_pos) {
+        int work_x = mon_cfg.mon_x + mon_cfg.left_inset;
+        int work_y = mon_cfg.mon_y + mon_cfg.top_inset;
+        win_w = (wa.width > 0) ? wa.width : 600;
+        win_h = (wa.height > 0) ? wa.height : 400;
+        if (win_w > avail_w) win_w = avail_w;
+        if (win_h > avail_h) win_h = avail_h;
+        if (win_w < 10) win_w = 10;
+        if (win_h < 10) win_h = 10;
+        init_x = wa.x;
+        init_y = wa.y;
+        if (init_x + win_w > work_x + avail_w) init_x = work_x + avail_w - win_w;
+        if (init_y + win_h > work_y + avail_h) init_y = work_y + avail_h - win_h;
+        if (init_x < work_x) init_x = work_x;
+        if (init_y < work_y) init_y = work_y;
     } else {
         int rel_x = (wa.x > 0 || wa.y > 0) ? (wa.x - mon_cfg.mon_x - mon_cfg.left_inset) : 0;
         int rel_y = (wa.x > 0 || wa.y > 0) ? (wa.y - mon_cfg.mon_y) : 0;
@@ -215,6 +252,7 @@ void wm_client_manage(WmState *st, Window w) {
     c->width = win_w;
     c->height = win_h;
     c->can_fullscreen = can_fs;
+    c->can_resize = can_rsz;
     client_get_title(d, w, c->title, sizeof(c->title));
 
     XAddToSaveSet(d, w);
@@ -232,6 +270,22 @@ void wm_client_manage(WmState *st, Window w) {
     }
     workspace_set_slide_hint(d, w, NULL);
     ewmh_read_initial_ext_states(d, c);
+    {
+        Window utw = ewmh_window_read_user_time_window(d, w);
+        Time ut = CurrentTime;
+        if (utw != None) {
+            c->user_time_win = utw;
+            XSelectInput(d, utw, PropertyChangeMask);
+            if (ewmh_window_read_user_time(d, utw, &ut)) {
+                c->has_user_time = 1;
+                c->user_time = ut;
+            }
+        }
+        if (!c->has_user_time && ewmh_window_read_user_time(d, w, &ut)) {
+            c->has_user_time = 1;
+            c->user_time = ut;
+        }
+    }
     if (parent && parent->is_sticky) {
         c->is_sticky = 1;
     }
@@ -311,9 +365,22 @@ void wm_client_manage(WmState *st, Window w) {
     int want_fs = (rule_matched && rule.has_fullscreen)
         ? (rule.fullscreen != 0)
         : ewmh_window_has_fullscreen_state(d, w);
-    int want_focus = (rule_matched && rule.has_focus)
+    int rule_wants_focus = (rule_matched && rule.has_focus)
         ? (rule.focus != 0)
         : 1;
+    int has_focused_other = 0;
+    for (Client *fc = st->clients; fc; fc = fc->next) {
+        if (fc != c && fc->is_focused && !fc->is_minimized && !fc->ws_hidden) {
+            has_focused_other = 1;
+            break;
+        }
+    }
+    int want_focus = ewmh_should_focus_on_map(rule_wants_focus,
+                                              (int)c->has_user_time, c->user_time,
+                                              st->last_user_time, has_focused_other);
+    if (rule_wants_focus && !want_focus && !c->is_modal) {
+        c->demands_attention = 1;
+    }
     int is_normal_auto = (parent == NULL && wtype != WIN_TYPE_DIALOG &&
                           wtype != WIN_TYPE_UTILITY && wtype != WIN_TYPE_SPLASH);
     if (!want_fs && is_normal_auto && !(rule_matched && rule.has_mode)) {
@@ -386,6 +453,7 @@ void wm_client_teardown_ex(WmState *st, Window w, int remap_client) {
     }
 
     Window win = c->win;
+    Window parent_win = c->transient_for;
     int was_focused = c->is_focused;
     wm_bsp_remove_client(st, c);
     wm_sync_client_detach(st->dpy, c);
@@ -397,11 +465,20 @@ void wm_client_teardown_ex(WmState *st, Window w, int remap_client) {
 
     if (was_focused && !remap_client) {
         Client *next_focus = NULL;
-        for (Client *curr = st->clients; curr; curr = curr->next) {
-            if (!curr->is_minimized &&
-                (curr->workspace == st->cfg.current_workspace || curr->is_sticky)) {
-                next_focus = curr;
-                break;
+        if (parent_win != None) {
+            Client *p = client_find(st->clients, parent_win);
+            if (p && !p->is_minimized && !p->ws_hidden &&
+                (p->workspace == st->cfg.current_workspace || p->is_sticky)) {
+                next_focus = p;
+            }
+        }
+        if (!next_focus) {
+            for (Client *curr = st->clients; curr; curr = curr->next) {
+                if (!curr->is_minimized &&
+                    (curr->workspace == st->cfg.current_workspace || curr->is_sticky)) {
+                    next_focus = curr;
+                    break;
+                }
             }
         }
         wm_set_focused_client(st, next_focus);

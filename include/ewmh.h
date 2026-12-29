@@ -21,6 +21,7 @@ typedef struct {
     int has_demands_attention;
     int has_skip_taskbar;
     int has_skip_pager;
+    int has_modal;
 } EwmhExtStateFlags;
 
 // Resolve EWMH _NET_WM_STATE action: 0=REMOVE, 1=ADD, 2=TOGGLE
@@ -34,6 +35,12 @@ EwmhStateFlags ewmh_parse_state_atoms(Atom prop1, Atom prop2,
 EwmhExtStateFlags ewmh_parse_ext_state_atoms(Atom prop1, Atom prop2,
                                              Atom a_above, Atom a_below, Atom a_sticky,
                                              Atom a_attention, Atom a_skip_tb, Atom a_skip_pager);
+
+// Same as ewmh_parse_ext_state_atoms including _NET_WM_STATE_MODAL
+EwmhExtStateFlags ewmh_parse_ext_state_atoms_ex(Atom prop1, Atom prop2,
+                                                Atom a_above, Atom a_below, Atom a_sticky,
+                                                Atom a_attention, Atom a_skip_tb, Atom a_skip_pager,
+                                                Atom a_modal);
 
 // Mutually exclusive layer state setter (above wins if both requested)
 void ewmh_apply_layer_state(Client *c, int want_above, int want_below);
@@ -52,6 +59,37 @@ int ewmh_effective_client_layer(const Client *c, Client *all);
 
 // Stable ascending sort by ewmh_effective_client_layer (bottom -> top)
 void ewmh_sort_clients_by_effective_layer(Client **list, int count, Client *all);
+
+// Returns 1 if child is a transient descendant of ancestor (cycle-guarded)
+int ewmh_is_transient_descendant(const Client *child, const Client *ancestor, Client *all);
+
+// Sort clients bottom -> top by effective layer while keeping transient children above parents
+void ewmh_sort_clients_with_transients(Client **list, int count, Client *all);
+
+// Find deepest visible non-minimized modal transient descendant of parent (or NULL)
+Client *ewmh_find_active_modal_descendant(Client *all, const Client *parent, int current_ws);
+
+// Wrap-safe X11 Time comparison: returns 1 if a is strictly older than b
+int ewmh_timestamp_is_older(Time a, Time b);
+
+// Focus-stealing policy using _NET_WM_USER_TIME on map
+int ewmh_should_focus_on_map(int rule_allows, int has_user_time, Time user_time,
+                             Time last_user_time, int has_focused_client);
+
+// Read _NET_WM_USER_TIME (CARDINAL 32) from win; returns 1 if property exists
+int ewmh_window_read_user_time(Display *dpy, Window win, Time *out_time);
+
+// Read _NET_WM_USER_TIME_WINDOW (WINDOW 32) from win; returns None if absent
+Window ewmh_window_read_user_time_window(Display *dpy, Window win);
+
+// Resolve _NET_MOVERESIZE_WINDOW target outer frame rectangle respecting gravity, extents & bounds
+void ewmh_resolve_moveresize_window_rect(long flags, int win_gravity,
+                                         int req_x, int req_y, int req_w, int req_h,
+                                         int cur_x, int cur_y, int cur_w, int cur_h,
+                                         int fl, int fr, int ft, int fb,
+                                         const SizeLimits *limits,
+                                         int work_x, int work_y, int work_w, int work_h,
+                                         int *out_x, int *out_y, int *out_w, int *out_h);
 
 // Publish _NET_WM_STATE reflecting all Client flags
 void ewmh_sync_client_state_all(Display *dpy, const Client *c);

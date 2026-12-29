@@ -28,6 +28,11 @@ typedef struct {
     Atom a_dialog;
     Atom a_notify;
     Atom a_normal;
+    Atom a_popup_menu;
+    Atom a_dropdown_menu;
+    Atom a_tooltip;
+    Atom a_combo;
+    Atom a_dnd;
     Atom motif_hints;
     Atom gtk_frame_extents;
     Atom net_opacity;
@@ -53,6 +58,11 @@ static const ClientPropsAtoms *cp_atoms(Display *dpy) {
         g_cp_atoms.a_dialog = XInternAtom(dpy, "_NET_WM_WINDOW_TYPE_DIALOG", False);
         g_cp_atoms.a_notify = XInternAtom(dpy, "_NET_WM_WINDOW_TYPE_NOTIFICATION", False);
         g_cp_atoms.a_normal = XInternAtom(dpy, "_NET_WM_WINDOW_TYPE_NORMAL", False);
+        g_cp_atoms.a_popup_menu = XInternAtom(dpy, "_NET_WM_WINDOW_TYPE_POPUP_MENU", False);
+        g_cp_atoms.a_dropdown_menu = XInternAtom(dpy, "_NET_WM_WINDOW_TYPE_DROPDOWN_MENU", False);
+        g_cp_atoms.a_tooltip = XInternAtom(dpy, "_NET_WM_WINDOW_TYPE_TOOLTIP", False);
+        g_cp_atoms.a_combo = XInternAtom(dpy, "_NET_WM_WINDOW_TYPE_COMBO", False);
+        g_cp_atoms.a_dnd = XInternAtom(dpy, "_NET_WM_WINDOW_TYPE_DND", False);
         g_cp_atoms.motif_hints = XInternAtom(dpy, "_MOTIF_WM_HINTS", False);
         g_cp_atoms.gtk_frame_extents = XInternAtom(dpy, "_GTK_FRAME_EXTENTS", False);
         g_cp_atoms.net_opacity = XInternAtom(dpy, "_NET_WM_WINDOW_OPACITY", False);
@@ -303,10 +313,26 @@ WindowType client_get_window_type(Display *dpy, Window win) {
                            XA_ATOM, &actual_type, &actual_format,
                            &nitems, &bytes_after, &prop) == Success && prop) {
         if (actual_type == XA_ATOM && actual_format == 32 && nitems > 0) {
-            result = client_classify_window_type_atoms((const Atom *)prop, nitems,
-                                                       at->a_desktop, at->a_dock, at->a_toolbar, at->a_menu,
-                                                       at->a_utility, at->a_splash, at->a_dialog, at->a_notify,
-                                                       at->a_normal, has_transient);
+            const Atom *atoms = (const Atom *)prop;
+            int is_popup = 0;
+            for (unsigned long i = 0; i < nitems; i++) {
+                if ((at->a_popup_menu != None && atoms[i] == at->a_popup_menu) ||
+                    (at->a_dropdown_menu != None && atoms[i] == at->a_dropdown_menu) ||
+                    (at->a_tooltip != None && atoms[i] == at->a_tooltip) ||
+                    (at->a_combo != None && atoms[i] == at->a_combo) ||
+                    (at->a_dnd != None && atoms[i] == at->a_dnd)) {
+                    is_popup = 1;
+                    break;
+                }
+            }
+            if (is_popup) {
+                result = WIN_TYPE_POPUP;
+            } else {
+                result = client_classify_window_type_atoms(atoms, nitems,
+                                                           at->a_desktop, at->a_dock, at->a_toolbar, at->a_menu,
+                                                           at->a_utility, at->a_splash, at->a_dialog, at->a_notify,
+                                                           at->a_normal, has_transient);
+            }
         }
         XFree(prop);
     }
@@ -317,7 +343,8 @@ WindowType client_get_window_type(Display *dpy, Window win) {
 int client_should_manage_as_normal(WindowType wtype) {
     return (wtype != WIN_TYPE_DOCK &&
             wtype != WIN_TYPE_NOTIFICATION &&
-            wtype != WIN_TYPE_DESKTOP);
+            wtype != WIN_TYPE_DESKTOP &&
+            wtype != WIN_TYPE_POPUP);
 }
 
 void client_center_over_parent(int parent_x, int parent_y, int parent_w, int parent_h,
@@ -427,6 +454,27 @@ int client_supports_fullscreen(Display *dpy, Window win) {
     }
     return client_size_hints_allow_fullscreen(hints.flags, hints.min_width, hints.min_height,
                                               hints.max_width, hints.max_height, is_dialog);
+}
+
+int client_size_hints_allow_resize(long flags, int min_w, int min_h, int max_w, int max_h) {
+    int has_min = (flags & PMinSize) != 0;
+    int has_max = (flags & PMaxSize) && max_w > 0 && max_h > 0;
+    if (has_min && has_max && min_w == max_w && min_h == max_h) {
+        return 0;
+    }
+    return 1;
+}
+
+int client_supports_resize(Display *dpy, Window win) {
+    if (!dpy || win == None) return 1;
+    XSizeHints hints;
+    long supplied = 0;
+    memset(&hints, 0, sizeof(hints));
+    if (!XGetWMNormalHints(dpy, win, &hints, &supplied)) {
+        return 1;
+    }
+    return client_size_hints_allow_resize(hints.flags, hints.min_width, hints.min_height,
+                                          hints.max_width, hints.max_height);
 }
 
 void client_resolve_size_limits_ex(long flags, int hint_min_w, int hint_min_h,

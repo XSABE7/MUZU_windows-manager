@@ -101,6 +101,7 @@ int monitors_query_xrandr(Display *dpy, Window root, Monitor *out, int max_monit
                     m.width = (int)ci->width;
                     m.height = (int)ci->height;
                     m.primary = (res->crtcs[i] == primary_crtc) ? 1 : 0;
+                    m.crtc_id = (unsigned long)res->crtcs[i];
                     out[count++] = m;
                 }
                 XRRFreeCrtcInfo(ci);

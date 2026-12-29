@@ -368,6 +368,7 @@ int main(int argc, char **argv) {
         }
     }
     st->last_x_time = CurrentTime;
+    st->last_user_time = CurrentTime;
     st->running_flag = &running;
     st->sig_fd = sig_pipe[0];
     ipc_server_init(&st->ipc);
@@ -407,7 +408,8 @@ int main(int argc, char **argv) {
     int rr_error_base = 0;
     st->has_xrandr = XRRQueryExtension(st->dpy, &st->rr_event_base, &rr_error_base);
     if (st->has_xrandr) {
-        XRRSelectInput(st->dpy, st->root, RRScreenChangeNotifyMask);
+        XRRSelectInput(st->dpy, st->root,
+                       RRScreenChangeNotifyMask | RRCrtcChangeNotifyMask | RROutputChangeNotifyMask);
     }
     st->monitor_count = monitors_query_xrandr(st->dpy, st->root, st->monitors, MAX_MONITORS);
 

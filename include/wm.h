@@ -82,7 +82,12 @@ typedef struct Client {
     unsigned int is_borderless : 1;
     unsigned int skip_taskbar : 1;
     unsigned int skip_pager : 1;
+    unsigned int is_modal : 1;
+    unsigned int has_user_time : 1;
+    unsigned int can_resize : 1;
     unsigned int ignore_unmap;
+    Time user_time;
+    Window user_time_win;
     int frame_th;
     int frame_left;
     int frame_right;

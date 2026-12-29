@@ -40,6 +40,7 @@ void client_add(Client **head, Window win, ClientMode mode) {
     c->icon_surface = NULL;
     c->is_focused = 0;
     c->can_fullscreen = 1;
+    c->can_resize = 1;
     c->workspace = 0;
     c->ws_hidden = 0;
     c->is_above = 0;
@@ -49,6 +50,10 @@ void client_add(Client **head, Window win, ClientMode mode) {
     c->is_urgent = 0;
     c->skip_taskbar = 0;
     c->skip_pager = 0;
+    c->is_modal = 0;
+    c->has_user_time = 0;
+    c->user_time = CurrentTime;
+    c->user_time_win = None;
     c->ignore_unmap = 0;
     c->frame_cursor_dir = -1;
     c->transient_for = None;

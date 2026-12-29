@@ -7,8 +7,8 @@
 #include <stddef.h>
 #include <X11/Xlib.h>
 
-#define WM_ATOM_COUNT 53
-#define WM_SUPPORTED_ATOM_COUNT 48
+#define WM_ATOM_COUNT 60
+#define WM_SUPPORTED_ATOM_COUNT 55
 
 typedef struct {
     Atom net_supported;
@@ -39,8 +39,11 @@ typedef struct {
     Atom net_wm_state_demands_attention;
     Atom net_wm_state_skip_taskbar;
     Atom net_wm_state_skip_pager;
+    Atom net_wm_state_modal;
     Atom net_wm_moveresize;
+    Atom net_moveresize_window;
     Atom net_frame_extents;
+    Atom net_request_frame_extents;
     Atom net_wm_allowed_actions;
     Atom net_wm_action_move;
     Atom net_wm_action_resize;
@@ -54,6 +57,10 @@ typedef struct {
     Atom net_num_desktops;
     Atom net_cur_desktop;
     Atom net_wm_desktop;
+    Atom net_desktop_viewport;
+    Atom net_desktop_names;
+    Atom net_wm_user_time;
+    Atom net_wm_user_time_window;
     Atom net_wm_sync_request;
     Atom net_wm_sync_request_counter;
     Atom wm_change_state;

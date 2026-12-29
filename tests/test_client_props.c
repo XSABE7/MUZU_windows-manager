@@ -280,6 +280,14 @@ int main(void) {
     client_get_size_limits(NULL, None, 1024, 600, 0, &lim);
     assert(lim.min_w == 100 && lim.min_h == 100 && lim.max_w == 1024 && lim.max_h == 600);
 
+    // Test 13: Popup window type suppression & resize capability vs fullscreen capability
+    assert(client_should_manage_as_normal(WIN_TYPE_POPUP) == 0);
+    assert(client_size_hints_allow_resize(0, 0, 0, 0, 0) == 1);
+    assert(client_size_hints_allow_resize(PMinSize | PMaxSize, 300, 200, 300, 200) == 0);
+    assert(client_size_hints_allow_resize(PMinSize | PMaxSize, 300, 200, 500, 200) == 1);
+    assert(client_size_hints_allow_resize(PMaxSize, 0, 0, 400, 300) == 1);
+    assert(client_supports_resize(NULL, None) == 1);
+
     printf("test_client_props passed!\n");
     return 0;
 }

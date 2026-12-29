@@ -328,6 +328,68 @@ int main(void) {
     assert(ewmh_is_sticky_desktop_value(0x100000000L) == 0);
     assert(ewmh_window_has_sticky_desktop(NULL, None) == 0);
 
+    // Test 13: _NET_WM_STATE_MODAL, nested transient stacking, modal focus redirection
+    const Atom A_MODAL = 26;
+    EwmhExtStateFlags em = ewmh_parse_ext_state_atoms_ex(A_MODAL, None, A_ABV, A_BLW, A_STK, A_ATT, A_STB, A_SPG, A_MODAL);
+    assert(em.has_modal == 1 && em.has_above == 0);
+    tp->is_fullscreen = 0; tp->is_above = 0; tp->workspace = 0;
+    tc->is_modal = 1; tc->workspace = 0;
+    tg->is_modal = 1; tg->workspace = 0;
+    assert(ewmh_is_transient_descendant(tg, tp, t_head) == 1);
+    assert(ewmh_is_transient_descendant(tp, tg, t_head) == 0);
+    assert(ewmh_is_transient_descendant(ca, cb, t_head) == 1);
+    assert(ewmh_find_active_modal_descendant(t_head, tp, 0) == tg); // Deepest modal child wins
+    tg->is_minimized = 1;
+    assert(ewmh_find_active_modal_descendant(t_head, tp, 0) == tc);
+    tg->is_minimized = 0;
+    // Out-of-order same-layer parent/child/grandchild list gets sorted parent -> child -> grandchild
+    Client *nested[3] = { tg, tp, tc };
+    ewmh_sort_clients_with_transients(nested, 3, t_head);
+    assert(nested[0] == tp && nested[1] == tc && nested[2] == tg);
+
+    // Test 14: _NET_WM_USER_TIME wrap-safe comparison & focus-stealing policy
+    assert(ewmh_timestamp_is_older(100, 200) == 1);
+    assert(ewmh_timestamp_is_older(200, 100) == 0);
+    assert(ewmh_timestamp_is_older(0xFFFFFFF0UL, 0x00000010UL) == 1); // Wraparound
+    assert(ewmh_should_focus_on_map(0, 0, 0, 100, 1) == 0);
+    assert(ewmh_should_focus_on_map(1, 1, 0, 100, 1) == 0);   // user_time=0 forbids focus
+    assert(ewmh_should_focus_on_map(1, 1, 50, 100, 1) == 0);  // older than last_user_time
+    assert(ewmh_should_focus_on_map(1, 1, 150, 100, 1) == 1); // newer than last_user_time
+    assert(ewmh_should_focus_on_map(1, 0, 0, 100, 1) == 1);   // unset -> default focus
+    assert(ewmh_window_read_user_time(NULL, None, NULL) == 0);
+    assert(ewmh_window_read_user_time_window(NULL, None) == None);
+
+    // Test 15: _NET_MOVERESIZE_WINDOW gravity, extents & workarea clamping
+    SizeLimits mlim = { .min_w = 100, .min_h = 80, .max_w = 1200, .max_h = 900,
+                        .base_w = 0, .base_h = 0, .inc_w = 1, .inc_h = 1 };
+    int mx = 0, my = 0, mw = 0, mh = 0;
+    // SouthEastGravity with x=1000, y=700, w=400, h=300 and extents (2,2,28,2)
+    long mr_flags = SouthEastGravity | (1L << 8) | (1L << 9) | (1L << 10) | (1L << 11);
+    ewmh_resolve_moveresize_window_rect(mr_flags, NorthWestGravity,
+                                        1000, 700, 400, 300,
+                                        0, 0, 200, 200,
+                                        2, 2, 28, 2,
+                                        &mlim, 0, 0, 1920, 1080,
+                                        &mx, &my, &mw, &mh);
+    assert(mw == 404 && mh == 330);
+    assert(mx == 1000 - 404 && my == 700 - 330);
+    // Partial flags: only change X with StaticGravity
+    ewmh_resolve_moveresize_window_rect(StaticGravity | (1L << 8), NorthWestGravity,
+                                        50, 999, 999, 999,
+                                        100, 200, 400, 300,
+                                        4, 4, 24, 4,
+                                        &mlim, 0, 0, 1920, 1080,
+                                        &mx, &my, &mw, &mh);
+    assert(mx == 46 && my == 200 && mw == 400 && mh == 300);
+    // Clamp inside workarea when x/y exceeds right/bottom edge
+    ewmh_resolve_moveresize_window_rect(NorthWestGravity | (1L << 8) | (1L << 9), NorthWestGravity,
+                                        1800, 1000, 0, 0,
+                                        100, 100, 400, 300,
+                                        0, 0, 0, 0,
+                                        &mlim, 0, 32, 1920, 1048,
+                                        &mx, &my, &mw, &mh);
+    assert(mx == 1520 && my == 780 && mw == 400 && mh == 300);
+
     client_remove(&t_head, 701);
     client_remove(&t_head, 702);
     client_remove(&t_head, 703);

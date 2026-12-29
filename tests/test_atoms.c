@@ -19,7 +19,7 @@ int main(void) {
     const char *const *names = wm_atoms_names(&count);
     assert(names != NULL);
     assert(count == WM_ATOM_COUNT);
-    assert(count == 53);
+    assert(count == 60);
 
     for (size_t i = 0; i < count; i++) {
         assert(names[i] != NULL);
@@ -81,8 +81,11 @@ int main(void) {
     atoms.net_wm_state_demands_attention = id++;
     atoms.net_wm_state_skip_taskbar = id++;
     atoms.net_wm_state_skip_pager = id++;
+    atoms.net_wm_state_modal = id++;
     atoms.net_wm_moveresize = id++;
+    atoms.net_moveresize_window = id++;
     atoms.net_frame_extents = id++;
+    atoms.net_request_frame_extents = id++;
     atoms.net_wm_allowed_actions = id++;
     atoms.net_wm_action_move = id++;
     atoms.net_wm_action_resize = id++;
@@ -96,6 +99,10 @@ int main(void) {
     atoms.net_num_desktops = id++;
     atoms.net_cur_desktop = id++;
     atoms.net_wm_desktop = id++;
+    atoms.net_desktop_viewport = id++;
+    atoms.net_desktop_names = id++;
+    atoms.net_wm_user_time = id++;
+    atoms.net_wm_user_time_window = id++;
     atoms.net_wm_sync_request = id++;
     atoms.net_wm_sync_request_counter = id++;
     atoms.wm_change_state = id++;
@@ -111,7 +118,7 @@ int main(void) {
     Atom supported[64];
     int nsup = wm_atoms_get_supported_list(&atoms, supported, 64);
     assert(nsup == WM_SUPPORTED_ATOM_COUNT);
-    assert(nsup == 48);
+    assert(nsup == 55);
     for (int i = 0; i < nsup; i++) {
         assert(supported[i] != None);
         for (int j = i + 1; j < nsup; j++) {
@@ -127,6 +134,13 @@ int main(void) {
     assert(contains_atom(supported, nsup, atoms.net_wm_state_demands_attention) == 1);
     assert(contains_atom(supported, nsup, atoms.net_wm_state_skip_taskbar) == 1);
     assert(contains_atom(supported, nsup, atoms.net_wm_state_skip_pager) == 1);
+    assert(contains_atom(supported, nsup, atoms.net_wm_state_modal) == 1);
+    assert(contains_atom(supported, nsup, atoms.net_moveresize_window) == 1);
+    assert(contains_atom(supported, nsup, atoms.net_request_frame_extents) == 1);
+    assert(contains_atom(supported, nsup, atoms.net_desktop_viewport) == 1);
+    assert(contains_atom(supported, nsup, atoms.net_desktop_names) == 1);
+    assert(contains_atom(supported, nsup, atoms.net_wm_user_time) == 1);
+    assert(contains_atom(supported, nsup, atoms.net_wm_user_time_window) == 1);
     assert(contains_atom(supported, nsup, atoms.net_wm_sync_request) == 1);
     assert(contains_atom(supported, nsup, atoms.net_wm_sync_request_counter) == 1);
     assert(contains_atom(supported, nsup, atoms.net_startup_id) == 1);

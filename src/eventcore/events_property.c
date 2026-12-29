@@ -178,6 +178,32 @@ void ev_handle_property_notify(WmState *st, XEvent *ev) {
                 wm_client_render_titlebar(st, c);
             } else if (atom == XA_WM_NORMAL_HINTS) {
                 c->can_fullscreen = client_supports_fullscreen(st->dpy, c->win);
+                c->can_resize = client_supports_resize(st->dpy, c->win);
+            } else if (w == c->win && atom == XA_WM_TRANSIENT_FOR) {
+                Window new_trans = client_get_transient_for(st->dpy, c->win);
+                if (new_trans != c->transient_for) {
+                    c->transient_for = (new_trans != c->win && new_trans != st->root) ? new_trans : None;
+                    wm_restack_layers(st);
+                }
+            } else if (w == c->win && atom == st->atoms.net_wm_user_time) {
+                Time ut = CurrentTime;
+                if (ewmh_window_read_user_time(st->dpy, c->win, &ut)) {
+                    c->has_user_time = 1;
+                    c->user_time = ut;
+                }
+            } else if (w == c->win && atom == st->atoms.net_wm_user_time_window) {
+                Window utw = ewmh_window_read_user_time_window(st->dpy, c->win);
+                if (utw != c->user_time_win) {
+                    c->user_time_win = utw;
+                    if (utw != None) {
+                        XSelectInput(st->dpy, utw, PropertyChangeMask);
+                        Time ut = CurrentTime;
+                        if (ewmh_window_read_user_time(st->dpy, utw, &ut)) {
+                            c->has_user_time = 1;
+                            c->user_time = ut;
+                        }
+                    }
+                }
             } else if (w == c->win && atom == XA_WM_HINTS) {
                 int urgent = ewmh_window_has_urgency_hint(st->dpy, c->win);
                 int want = ewmh_should_mark_attention(c, urgent);
@@ -197,6 +223,17 @@ void ev_handle_property_notify(WmState *st, XEvent *ev) {
             } else if (w == c->win && atom == st->atoms.net_wm_sync_request_counter &&
                        st->has_xsync) {
                 wm_sync_client_attach(st->dpy, c, st->atoms.net_wm_sync_request_counter);
+            }
+        } else if (atom == st->atoms.net_wm_user_time) {
+            for (Client *curr = st->clients; curr; curr = curr->next) {
+                if (curr->user_time_win == w) {
+                    Time ut = CurrentTime;
+                    if (ewmh_window_read_user_time(st->dpy, w, &ut)) {
+                        curr->has_user_time = 1;
+                        curr->user_time = ut;
+                    }
+                    break;
+                }
             }
         }
     }

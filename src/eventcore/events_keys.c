@@ -156,6 +156,9 @@ void ev_dispatch_shortcut_action(WmState *st, ShortcutActionType type,
 
 void ev_handle_key_press(WmState *st, XEvent *ev) {
     st->last_x_time = ev->xkey.time;
+    if (ev->xkey.time != CurrentTime) {
+        st->last_user_time = ev->xkey.time;
+    }
 
     if (st->alttab.is_visible) {
         KeySym sym = XLookupKeysym(&ev->xkey, 0);
