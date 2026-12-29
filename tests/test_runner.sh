@@ -29,6 +29,8 @@ make -s tests muzuwm
 ./test_moveresize
 ./test_shape
 ./test_startup_notify
+./test_ipc
+python3 -m unittest tests/test_muzu_cli.py -v
 python3 -m unittest tests/test_settings_gui.py -v
 bash tests/test_session_install.sh
 echo "--> All Unit Tests & Verification Passed!"

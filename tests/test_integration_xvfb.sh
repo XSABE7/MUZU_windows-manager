@@ -10,12 +10,17 @@ if ! command -v Xvfb >/dev/null 2>&1; then
 fi
 
 TMP_DIR=$(mktemp -d)
+REPO_ROOT=$(pwd)
+WM1_SOCK="$TMP_DIR/muzuwm-wm1.sock"
+WM2_SOCK="$TMP_DIR/muzuwm-wm2.sock"
 XVFB_PID=""
 WM1_PID=""
 WM2_PID=""
+IPC_HOLDER_PID=""
 
 cleanup() {
     set +e
+    [ -n "$IPC_HOLDER_PID" ] && kill -9 "$IPC_HOLDER_PID" 2>/dev/null || true
     [ -n "$WM2_PID" ] && kill -9 "$WM2_PID" 2>/dev/null || true
     [ -n "$WM1_PID" ] && kill -9 "$WM1_PID" 2>/dev/null || true
     if [ -n "$XVFB_PID" ]; then
@@ -37,7 +42,7 @@ if pkg-config --exists xinerama; then
     CFLAGS="$CFLAGS -DHAVE_XINERAMA=1 $(pkg-config --cflags xinerama)"
     LIBS="$LIBS $(pkg-config --libs xinerama)"
 fi
-SRCS="src/core/wm.c src/core/atoms.c src/core/wm_sync.c src/core/startup_notify.c src/core/main.c src/eventcore/events.c src/eventcore/events_keys.c src/eventcore/events_pointer.c src/eventcore/events_property.c src/eventcore/events_ewmh.c src/actions/actions.c src/actions/actions_layout.c src/actions/actions_stack.c src/actions/actions_client.c src/client/client_props.c src/client/ewmh.c src/client/frame.c src/client/moveresize.c src/client/shape.c src/layout/bsp.c src/layout/monitors.c src/layout/workspace.c src/layout/struts.c src/ui/theme.c src/ui/beb4u.c src/ui/menu.c src/ui/alttab.c src/ui/snap_preview.c src/config/config_rules.c src/config/config_gen.c"
+SRCS="src/core/wm.c src/core/atoms.c src/core/ipc.c src/core/wm_sync.c src/core/startup_notify.c src/core/main.c src/eventcore/events.c src/eventcore/events_keys.c src/eventcore/events_pointer.c src/eventcore/events_property.c src/eventcore/events_ewmh.c src/actions/actions.c src/actions/actions_layout.c src/actions/actions_stack.c src/actions/actions_client.c src/client/client_props.c src/client/ewmh.c src/client/frame.c src/client/moveresize.c src/client/shape.c src/layout/bsp.c src/layout/monitors.c src/layout/workspace.c src/layout/struts.c src/ui/theme.c src/ui/beb4u.c src/ui/menu.c src/ui/alttab.c src/ui/snap_preview.c src/config/config_rules.c src/config/config_gen.c"
 
 echo "Building ASan+UBSan muzuwm in $TMP_DIR..."
 gcc -Wall -Wextra -pedantic -std=c11 -O1 -g -fsanitize=address,undefined -Iinclude \
@@ -806,7 +811,7 @@ printf 'leak:_XEnq\nleak:libcairo.so\nleak:libfontconfig.so\nleak:libGLX_mesa.so
 export LSAN_OPTIONS="suppressions=$TMP_DIR/lsan.supp"
 
 # 1. Start primary WM
-"$TMP_DIR/muzuwm" >"$TMP_DIR/wm1.out" 2>"$TMP_DIR/wm1.err" &
+MUZUWM_SOCKET="$WM1_SOCK" "$TMP_DIR/muzuwm" >"$TMP_DIR/wm1.out" 2>"$TMP_DIR/wm1.err" &
 WM1_PID=$!
 sleep 0.5
 kill -0 "$WM1_PID" 2>/dev/null || { echo "FAIL: WM1 exited prematurely"; cat "$TMP_DIR/wm1.err"; exit 1; }
@@ -822,7 +827,7 @@ echo "PASS: WM1 running with zero zombie child processes"
 
 # 3. Duplicate WM conflict must fail fast
 set +e
-timeout -k 1 2 "$TMP_DIR/muzuwm" >"$TMP_DIR/wm2.out" 2>"$TMP_DIR/wm2.err"
+MUZUWM_SOCKET="$WM2_SOCK" timeout -k 1 2 "$TMP_DIR/muzuwm" >"$TMP_DIR/wm2.out" 2>"$TMP_DIR/wm2.err"
 WM2_RC=$?
 set -e
 if [ "$WM2_RC" -eq 0 ] || [ "$WM2_RC" -eq 124 ] || [ "$WM2_RC" -eq 137 ]; then
@@ -830,7 +835,11 @@ if [ "$WM2_RC" -eq 0 ] || [ "$WM2_RC" -eq 124 ] || [ "$WM2_RC" -eq 137 ]; then
     cat "$TMP_DIR/wm2.err"
     exit 1
 fi
-echo "PASS: Duplicate WM failed fast (rc=$WM2_RC)"
+if [ -e "$WM2_SOCK" ]; then
+    echo "FAIL: Duplicate WM left socket file behind: $WM2_SOCK"
+    exit 1
+fi
+echo "PASS: Duplicate WM failed fast (rc=$WM2_RC) with no leftover socket"
 
 # 4. Run real X11 client scenarios
 "$TMP_DIR/x11_driver"
@@ -2019,6 +2028,183 @@ EOF
 gcc -Wall -Wextra -pedantic -std=c11 -O1 "$TMP_DIR/sync_request_check.c" -o "$TMP_DIR/sync_request_check" -lX11 -lXext
 "$TMP_DIR/sync_request_check"
 
+# 13. Verify live UNIX domain socket IPC and `bin/muzu msg` CLI under ASan+UBSan
+if [ ! -S "$WM1_SOCK" ]; then
+    echo "FAIL: Expected live IPC socket at $WM1_SOCK"
+    exit 1
+fi
+cat > "$TMP_DIR/ipc_win_holder.c" << 'EOF'
+#define _DEFAULT_SOURCE
+#include <assert.h>
+#include <signal.h>
+#include <stdio.h>
+#include <unistd.h>
+#include <X11/Xlib.h>
+
+static volatile sig_atomic_t g_stop = 0;
+static void on_term(int sig) { (void)sig; g_stop = 1; }
+
+int main(void) {
+    signal(SIGTERM, on_term);
+    signal(SIGINT, on_term);
+    Display *dpy = XOpenDisplay(NULL);
+    assert(dpy != NULL);
+    Window root = DefaultRootWindow(dpy);
+    Window w1 = XCreateSimpleWindow(dpy, root, 40, 40, 320, 220, 0, 0, 0);
+    XMapWindow(dpy, w1);
+    XSync(dpy, False);
+    usleep(80000);
+    Window w2 = XCreateSimpleWindow(dpy, root, 420, 40, 320, 220, 0, 0, 0);
+    XMapWindow(dpy, w2);
+    XSync(dpy, False);
+    printf("0x%lx 0x%lx\n", (unsigned long)w1, (unsigned long)w2);
+    fflush(stdout);
+    while (!g_stop) {
+        usleep(20000);
+    }
+    XDestroyWindow(dpy, w2);
+    XDestroyWindow(dpy, w1);
+    XSync(dpy, False);
+    XCloseDisplay(dpy);
+    return 0;
+}
+EOF
+gcc -Wall -Wextra -pedantic -std=c11 -O1 "$TMP_DIR/ipc_win_holder.c" -o "$TMP_DIR/ipc_win_holder" -lX11
+rm -f "$TMP_DIR/ipc_wins.txt"
+"$TMP_DIR/ipc_win_holder" >"$TMP_DIR/ipc_wins.txt" &
+IPC_HOLDER_PID=$!
+for _ in $(seq 1 50); do
+    if [ -s "$TMP_DIR/ipc_wins.txt" ]; then break; fi
+    sleep 0.02
+done
+read -r IPC_WIN_A IPC_WIN_B < "$TMP_DIR/ipc_wins.txt"
+[ -n "${IPC_WIN_A:-}" ] && [ -n "${IPC_WIN_B:-}" ] || { echo "FAIL: ipc_win_holder failed to map windows"; exit 1; }
+
+python3 - "$WM1_SOCK" "$MUZUWM_VERSION" "$IPC_WIN_A" "$IPC_WIN_B" "$REPO_ROOT/bin/muzu" << 'PYEOF'
+import json
+import os
+import socket
+import subprocess
+import sys
+import time
+
+sock_path, expected_version, win_a, win_b, muzu_bin = sys.argv[1:6]
+
+
+def ipc(req):
+    with socket.socket(socket.AF_UNIX, socket.SOCK_STREAM) as s:
+        s.settimeout(2.0)
+        s.connect(sock_path)
+        s.sendall((req + "\n").encode("utf-8"))
+        chunks = []
+        while True:
+            data = s.recv(4096)
+            if not data:
+                break
+            chunks.append(data)
+            if b"\n" in data:
+                break
+        line = b"".join(chunks).split(b"\n", 1)[0].decode("utf-8")
+        return json.loads(line)
+
+
+def wait_until(pred, desc, timeout=2.0):
+    deadline = time.monotonic() + timeout
+    while time.monotonic() < deadline:
+        if pred():
+            return
+        time.sleep(0.02)
+    raise AssertionError(f"Timed out waiting for: {desc}")
+
+
+# 1. version -> ok: true, matches VERSION
+ver = ipc("version")
+assert ver.get("ok") is True and ver.get("version") == expected_version, ver
+
+# Also exercise bin/muzu msg against the live socket
+cli_ver = subprocess.run(
+    [sys.executable, muzu_bin, "msg", "--socket", sock_path, "version"],
+    capture_output=True, text=True, timeout=5, check=True,
+)
+assert json.loads(cli_ver.stdout.strip()) == ver, cli_ver.stdout
+
+# 2. state -> ok: true, contains required fields
+st = ipc("state")
+assert st.get("ok") is True, st
+for key in ("workspace", "num_workspaces", "monitor_count", "client_count"):
+    assert isinstance(st.get(key), int), (key, st)
+
+# 3. workspaces, monitors, clients -> ok: true with valid JSON arrays
+ws = ipc("workspaces")
+assert ws.get("ok") is True and isinstance(ws.get("workspaces"), list) and len(ws["workspaces"]) == st["num_workspaces"], ws
+mons = ipc("monitors")
+assert mons.get("ok") is True and isinstance(mons.get("monitors"), list) and len(mons["monitors"]) == st["monitor_count"], mons
+clis = ipc("clients")
+assert clis.get("ok") is True and isinstance(clis.get("clients"), list), clis
+
+# 4. cmd workspace_2 -> ok: true, state updates to workspace index 1 (number 2); switch back to workspace_1
+r_ws2 = ipc("cmd workspace_2")
+assert r_ws2.get("ok") is True, r_ws2
+st2 = ipc("state")
+assert st2.get("workspace") == 1, st2
+ws2 = ipc("workspaces")
+assert any(w.get("number") == 2 and w.get("active") is True for w in ws2["workspaces"]), ws2
+
+# 8. cmd close when no window focused (empty workspace 2) -> ok: false, error mentions no_focused_client
+assert st2.get("focused_window") is None, st2
+r_close = ipc("cmd close")
+assert r_close.get("ok") is False and "no_focused_client" in r_close.get("error", ""), r_close
+
+# Switch back to workspace_1
+r_ws1 = ipc("cmd workspace_1")
+assert r_ws1.get("ok") is True, r_ws1
+assert ipc("state").get("workspace") == 0
+
+# 5. cmd workspace_10 -> ok: false, error mentions workspace_out_of_range
+r_ws10 = ipc("cmd workspace_10")
+assert r_ws10.get("ok") is False and "workspace_out_of_range" in r_ws10.get("error", ""), r_ws10
+
+# 6. cmd exec id -> ok: false
+r_exec = ipc("cmd exec id")
+assert r_exec.get("ok") is False and r_exec.get("error") == "action_not_allowed", r_exec
+
+# 7. cmd alttab_next -> ok: false
+r_alt = ipc("cmd alttab_next")
+assert r_alt.get("ok") is False and r_alt.get("error") == "action_not_allowed", r_alt
+
+# 9. focus <win_id> activates mapped client win_a, and cmd maximize / reload return ok: true
+wait_until(
+    lambda: {c.get("window") for c in ipc("clients")["clients"]} >= {win_a, win_b},
+    f"clients {win_a}, {win_b} to be mapped",
+)
+r_focus = ipc(f"focus {win_a}")
+assert r_focus.get("ok") is True and r_focus.get("window") == win_a, r_focus
+wait_until(lambda: ipc("state").get("focused_window") == win_a, f"focused_window == {win_a}")
+
+r_max = ipc("cmd maximize")
+assert r_max.get("ok") is True, r_max
+wait_until(
+    lambda: any(c.get("window") == win_a and c.get("maximized") is True for c in ipc("clients")["clients"]),
+    f"{win_a} maximized",
+)
+
+r_reload = ipc("reload")
+assert r_reload.get("ok") is True and r_reload.get("reloading") is True, r_reload
+
+# Verify bin/muzu msg --json state returns ok: true
+cli_st = subprocess.run(
+    [sys.executable, muzu_bin, "msg", "--socket", sock_path, "--json", "state"],
+    capture_output=True, text=True, timeout=5, check=True,
+)
+assert json.loads(cli_st.stdout.strip()).get("ok") is True, cli_st.stdout
+
+print("PASS: Check 13 live IPC socket and muzu msg CLI verified under ASan+UBSan")
+PYEOF
+
+kill -TERM "$IPC_HOLDER_PID"
+wait "$IPC_HOLDER_PID" || true
+IPC_HOLDER_PID=""
+
 # 5. Idle SIGTERM must terminate WM1 cleanly within 1.5s
 kill -TERM "$WM1_PID"
 DEADLINE=$(( $(date +%s%N) + 1500000000 ))
@@ -2039,9 +2225,13 @@ if [ "$WM1_RC" -ne 0 ]; then
     cat "$TMP_DIR/wm1.err"
     exit 1
 fi
+if [ -e "$WM1_SOCK" ]; then
+    echo "FAIL: WM1 did not unlink IPC socket on clean exit: $WM1_SOCK"
+    exit 1
+fi
 if grep -qE "ERROR: AddressSanitizer|ERROR: LeakSanitizer|runtime error:" "$TMP_DIR/wm1.err"; then
     echo "FAIL: Sanitizer error detected in WM1"
     cat "$TMP_DIR/wm1.err"
     exit 1
 fi
-echo "PASS: Idle SIGTERM clean exit (< 1.5s, rc=0)"
+echo "PASS: Idle SIGTERM clean exit (< 1.5s, rc=0, socket unlinked)"
