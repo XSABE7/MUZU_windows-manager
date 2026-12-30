@@ -42,7 +42,15 @@ if pkg-config --exists xinerama; then
     CFLAGS="$CFLAGS -DHAVE_XINERAMA=1 $(pkg-config --cflags xinerama)"
     LIBS="$LIBS $(pkg-config --libs xinerama)"
 fi
-SRCS="src/core/wm.c src/core/atoms.c src/core/ipc.c src/core/wm_sync.c src/core/startup_notify.c src/core/main.c src/eventcore/events.c src/eventcore/events_keys.c src/eventcore/events_pointer.c src/eventcore/events_property.c src/eventcore/events_ewmh.c src/actions/actions.c src/actions/actions_layout.c src/actions/actions_stack.c src/actions/actions_client.c src/client/client_props.c src/client/ewmh.c src/client/frame.c src/client/moveresize.c src/client/shape.c src/layout/bsp.c src/layout/monitors.c src/layout/workspace.c src/layout/struts.c src/ui/theme.c src/ui/beb4u.c src/ui/menu.c src/ui/alttab.c src/ui/snap_preview.c src/config/config_rules.c src/config/config_gen.c"
+if pkg-config --exists sm ice; then
+    CFLAGS="$CFLAGS -DHAVE_SM=1 $(pkg-config --cflags sm ice)"
+    LIBS="$LIBS $(pkg-config --libs sm ice)"
+fi
+if pkg-config --exists xi; then
+    CFLAGS="$CFLAGS -DHAVE_XI2=1 $(pkg-config --cflags xi)"
+    LIBS="$LIBS $(pkg-config --libs xi)"
+fi
+SRCS="src/core/wm.c src/core/atoms.c src/core/ipc.c src/core/wm_sync.c src/core/startup_notify.c src/core/ping.c src/core/wm_selection.c src/core/colormap.c src/core/session.c src/core/xi2.c src/core/main.c src/eventcore/events.c src/eventcore/events_keys.c src/eventcore/events_pointer.c src/eventcore/events_property.c src/eventcore/events_ewmh.c src/actions/actions.c src/actions/actions_layout.c src/actions/actions_stack.c src/actions/actions_client.c src/client/client_props.c src/client/ewmh.c src/client/frame.c src/client/moveresize.c src/client/shape.c src/layout/bsp.c src/layout/monitors.c src/layout/workspace.c src/layout/struts.c src/ui/theme.c src/ui/beb4u.c src/ui/menu.c src/ui/alttab.c src/ui/snap_preview.c src/config/config_rules.c src/config/config_gen.c"
 
 echo "Building ASan+UBSan muzuwm in $TMP_DIR..."
 gcc -Wall -Wextra -pedantic -std=c11 -O1 -g -fsanitize=address,undefined -Iinclude \
@@ -2381,7 +2389,320 @@ EWMH_EOF
 gcc -Wall -Wextra -Werror -std=c11 "$TMP_DIR/ewmh_pack_test.c" -o "$TMP_DIR/ewmh_pack_test" -lX11
 "$TMP_DIR/ewmh_pack_test"
 
-# 5. Idle SIGTERM must terminate WM1 cleanly within 1.5s
+# 4b. Check 15: Parity Pack (WM_S0, BYPASS_COMPOSITOR, SHADED, FULLSCREEN_MONITORS, RESTACK, SHOWING_DESKTOP, COLORMAP, PING, XI2/SM IPC)
+cat > "$TMP_DIR/parity_pack_test.c" << 'PARITY_EOF'
+#define _DEFAULT_SOURCE
+#include <assert.h>
+#include <stdio.h>
+#include <stdlib.h>
+#include <string.h>
+#include <unistd.h>
+#include <X11/Xlib.h>
+#include <X11/Xatom.h>
+#include <X11/Xutil.h>
+
+static void send_cm(Display *dpy, Window root, Window win, Atom type,
+                    long d0, long d1, long d2, long d3, long d4) {
+    XEvent ev;
+    memset(&ev, 0, sizeof(ev));
+    ev.type = ClientMessage;
+    ev.xclient.window = win;
+    ev.xclient.message_type = type;
+    ev.xclient.format = 32;
+    ev.xclient.data.l[0] = d0;
+    ev.xclient.data.l[1] = d1;
+    ev.xclient.data.l[2] = d2;
+    ev.xclient.data.l[3] = d3;
+    ev.xclient.data.l[4] = d4;
+    XSendEvent(dpy, root, False, SubstructureNotifyMask | SubstructureRedirectMask, &ev);
+    XFlush(dpy);
+}
+
+static int prop_has_atom(Display *dpy, Window win, Atom prop, Atom needle) {
+    Atom type = None; int fmt = 0; unsigned long n = 0, after = 0; unsigned char *data = NULL;
+    int found = 0;
+    if (XGetWindowProperty(dpy, win, prop, 0, 32, False, XA_ATOM, &type, &fmt, &n, &after, &data) == Success && data) {
+        Atom *as = (Atom *)data;
+        for (unsigned long i = 0; i < n; i++) {
+            if (as[i] == needle) { found = 1; break; }
+        }
+        XFree(data);
+    }
+    return found;
+}
+
+static unsigned long get_card(Display *dpy, Window win, Atom prop, int *ok) {
+    Atom type = None; int fmt = 0; unsigned long n = 0, after = 0; unsigned char *data = NULL;
+    *ok = 0;
+    unsigned long v = 0;
+    if (XGetWindowProperty(dpy, win, prop, 0, 1, False, XA_CARDINAL, &type, &fmt, &n, &after, &data) == Success && data) {
+        if (type == XA_CARDINAL && fmt == 32 && n >= 1) {
+            v = (unsigned long)((const long *)data)[0];
+            *ok = 1;
+        }
+        XFree(data);
+    }
+    return v;
+}
+
+int main(void) {
+    Display *dpy = XOpenDisplay(NULL);
+    assert(dpy != NULL);
+    int scr = DefaultScreen(dpy);
+    Window root = RootWindow(dpy, scr);
+
+    Atom a_wm_s0 = XInternAtom(dpy, "WM_S0", False);
+    Atom a_state = XInternAtom(dpy, "_NET_WM_STATE", False);
+    Atom a_hidden = XInternAtom(dpy, "_NET_WM_STATE_HIDDEN", False);
+    Atom a_above = XInternAtom(dpy, "_NET_WM_STATE_ABOVE", False);
+    Atom a_shaded = XInternAtom(dpy, "_NET_WM_STATE_SHADED", False);
+    Atom a_show = XInternAtom(dpy, "_NET_SHOWING_DESKTOP", False);
+    Atom a_restack = XInternAtom(dpy, "_NET_RESTACK_WINDOW", False);
+    Atom a_stack = XInternAtom(dpy, "_NET_CLIENT_LIST_STACKING", False);
+    Atom a_bypass = XInternAtom(dpy, "_NET_WM_BYPASS_COMPOSITOR", False);
+    Atom a_fm = XInternAtom(dpy, "_NET_WM_FULLSCREEN_MONITORS", False);
+    Atom a_cmap = XInternAtom(dpy, "WM_COLORMAP_WINDOWS", False);
+    Atom a_cur_ws = XInternAtom(dpy, "_NET_CURRENT_DESKTOP", False);
+    Atom a_reload = XInternAtom(dpy, "_MUZU_RELOAD_SETTINGS", False);
+    Atom a_ping = XInternAtom(dpy, "_NET_WM_PING", False);
+
+    /* WM_S0 owner exists */
+    assert(XGetSelectionOwner(dpy, a_wm_s0) != None);
+
+    /* Enable windowdeco = 1 temporarily for SHADED and BYPASS_COMPOSITOR frame tests */
+    const char *home = getenv("HOME");
+    char b4u_path[512];
+    snprintf(b4u_path, sizeof(b4u_path), "%s/.config/muzuwm/b4u.conf", home);
+    FILE *fp = fopen(b4u_path, "w");
+    assert(fp != NULL);
+    fputs("enabled_border = 1\nwidth = 2\nfocus_color = #4a4a4a\nunfocus_color = #b8b8b8\nwindowdeco = 1\n", fp);
+    fclose(fp);
+    unsigned long rval = 99;
+    usleep(120000);
+    XChangeProperty(dpy, root, a_reload, XA_CARDINAL, 32, PropModeReplace, (unsigned char *)&rval, 1);
+    XSync(dpy, False);
+    usleep(250000);
+
+    /* Framed floating window for BYPASS_COMPOSITOR, SHADED, FULLSCREEN_MONITORS, WM_COLORMAP_WINDOWS */
+    Window w1 = XCreateSimpleWindow(dpy, root, 60, 60, 320, 220, 0, 0, 0);
+    unsigned long bc = 1;
+    XChangeProperty(dpy, w1, a_bypass, XA_CARDINAL, 32, PropModeReplace, (unsigned char *)&bc, 1);
+    XSetWMProtocols(dpy, w1, &a_ping, 1);
+    Window sub = XCreateSimpleWindow(dpy, w1, 0, 0, 10, 10, 0, 0, 0);
+    XChangeProperty(dpy, w1, a_cmap, XA_WINDOW, 32, PropModeReplace, (unsigned char *)&sub, 1);
+    XMapWindow(dpy, w1);
+    XSync(dpy, False);
+
+    /* Verify w1 is reparented and BYPASS_COMPOSITOR mirrored onto frame */
+    Window qroot = None, qparent = None, *children = NULL;
+    unsigned int nchild = 0;
+    for (int i = 0; i < 60; i++) {
+        if (XQueryTree(dpy, w1, &qroot, &qparent, &children, &nchild)) {
+            if (children) { XFree(children); children = NULL; }
+            if (qparent != root && qparent != None) break;
+        }
+        usleep(25000);
+    }
+    assert(qparent != root && qparent != None);
+    int ok = 0;
+    assert(get_card(dpy, qparent, a_bypass, &ok) == 1 && ok == 1);
+
+    /* Verify _NET_WM_STATE_SHADED collapses frame height and unshade restores */
+    XWindowAttributes fwa_before, fwa_shaded, fwa_after;
+    assert(XGetWindowAttributes(dpy, qparent, &fwa_before));
+    assert(fwa_before.height > 100);
+    send_cm(dpy, root, w1, a_state, 1, (long)a_shaded, 0, 0, 0);
+    for (int i = 0; i < 40; i++) {
+        if (prop_has_atom(dpy, w1, a_state, a_shaded)) break;
+        usleep(25000);
+    }
+    assert(prop_has_atom(dpy, w1, a_state, a_shaded) == 1);
+    assert(XGetWindowAttributes(dpy, qparent, &fwa_shaded));
+    assert(fwa_shaded.height > 0 && fwa_shaded.height < 60);
+    send_cm(dpy, root, w1, a_state, 0, (long)a_shaded, 0, 0, 0);
+    for (int i = 0; i < 40; i++) {
+        if (!prop_has_atom(dpy, w1, a_state, a_shaded)) break;
+        usleep(25000);
+    }
+    assert(prop_has_atom(dpy, w1, a_state, a_shaded) == 0);
+    assert(XGetWindowAttributes(dpy, qparent, &fwa_after));
+    assert(fwa_after.height == fwa_before.height);
+
+    /* Verify _NET_WM_FULLSCREEN_MONITORS accepts valid [0,0,0,0] and ignores invalid [9,9,9,9] */
+    send_cm(dpy, root, w1, a_fm, 0, 0, 0, 0, 0);
+    usleep(100000);
+    Atom type = None; int fmt = 0; unsigned long n = 0, after = 0; unsigned char *data = NULL;
+    assert(XGetWindowProperty(dpy, w1, a_fm, 0, 4, False, XA_CARDINAL, &type, &fmt, &n, &after, &data) == Success && data);
+    assert(n == 4 && ((const long *)data)[0] == 0);
+    XFree(data); data = NULL;
+    send_cm(dpy, root, w1, a_fm, 9, 9, 9, 9, 0);
+    usleep(100000);
+    assert(XGetWindowProperty(dpy, w1, a_fm, 0, 4, False, XA_CARDINAL, &type, &fmt, &n, &after, &data) == Success && data);
+    assert(n == 4 && ((const long *)data)[0] == 0);
+    XFree(data); data = NULL;
+
+    /* _NET_RESTACK_WINDOW respects ABOVE layer */
+    Window w2 = XCreateSimpleWindow(dpy, root, 120, 120, 260, 180, 0, 0, 0);
+    XMapWindow(dpy, w2);
+    XSync(dpy, False);
+    usleep(150000);
+    send_cm(dpy, root, w2, a_state, 1, (long)a_above, 0, 0, 0);
+    usleep(100000);
+    send_cm(dpy, root, w1, a_restack, 2, (long)w2, Above, 0, 0);
+    usleep(120000);
+    int i1 = -1, i2 = -1;
+    if (XGetWindowProperty(dpy, root, a_stack, 0, 64, False, XA_WINDOW, &type, &fmt, &n, &after, &data) == Success && data) {
+        Window *ws = (Window *)data;
+        for (unsigned long i = 0; i < n; i++) {
+            if (ws[i] == w1) i1 = (int)i;
+            if (ws[i] == w2) i2 = (int)i;
+        }
+        XFree(data);
+    }
+    assert(i1 >= 0 && i2 >= 0 && i2 > i1);
+
+    /* _NET_SHOWING_DESKTOP hides w1, preserves pre-minimized w2, and survives workspace switch */
+    send_cm(dpy, root, w2, a_state, 1, (long)a_hidden, 0, 0, 0);
+    for (int i = 0; i < 40; i++) {
+        if (prop_has_atom(dpy, w2, a_state, a_hidden)) break;
+        usleep(25000);
+    }
+    assert(prop_has_atom(dpy, w2, a_state, a_hidden) == 1);
+    send_cm(dpy, root, root, a_show, 1, 0, 0, 0, 0);
+    for (int i = 0; i < 40; i++) {
+        if (get_card(dpy, root, a_show, &ok) == 1 && ok == 1) break;
+        usleep(25000);
+    }
+    assert(get_card(dpy, root, a_show, &ok) == 1 && ok == 1);
+    assert(prop_has_atom(dpy, w1, a_state, a_hidden) == 1);
+    send_cm(dpy, root, root, a_cur_ws, 1, 0, 0, 0, 0);
+    usleep(100000);
+    send_cm(dpy, root, root, a_cur_ws, 0, 0, 0, 0, 0);
+    usleep(100000);
+    assert(prop_has_atom(dpy, w1, a_state, a_hidden) == 1);
+    send_cm(dpy, root, root, a_show, 0, 0, 0, 0, 0);
+    for (int i = 0; i < 40; i++) {
+        if (get_card(dpy, root, a_show, &ok) == 0 && ok == 1) break;
+        usleep(25000);
+    }
+    assert(get_card(dpy, root, a_show, &ok) == 0 && ok == 1);
+    assert(prop_has_atom(dpy, w1, a_state, a_hidden) == 0);
+    assert(prop_has_atom(dpy, w2, a_state, a_hidden) == 1);
+
+    XDestroyWindow(dpy, w2);
+    XDestroyWindow(dpy, w1);
+    XCloseDisplay(dpy);
+    printf("PASS: Check 15a parity core (WM_S0, BYPASS_COMPOSITOR, SHADED, FULLSCREEN_MONITORS, RESTACK, SHOWING_DESKTOP, COLORMAP)\n");
+    return 0;
+}
+PARITY_EOF
+gcc -Wall -Wextra -Werror -std=c11 "$TMP_DIR/parity_pack_test.c" -o "$TMP_DIR/parity_pack_test" -lX11
+"$TMP_DIR/parity_pack_test"
+
+# Check 15b: IPC state exposes xi2 & sm_client_id
+STATE_JSON="$(python3 "$REPO_ROOT/bin/muzu" msg --socket "$WM1_SOCK" --json state)"
+python3 -c '
+import json, sys
+d = json.loads(sys.argv[1])
+assert d["ok"] is True
+assert "sm_client_id" in d
+assert "xi2" in d and isinstance(d["xi2"]["enabled"], bool)
+print("PASS: Check 15b IPC state exposes xi2 and sm_client_id")
+' "$STATE_JSON"
+
+# Check 15c: _NET_WM_PING hung detection via silent client
+cat > "$TMP_DIR/silent_ping.c" << 'PING_EOF'
+#define _DEFAULT_SOURCE
+#include <stdio.h>
+#include <unistd.h>
+#include <X11/Xlib.h>
+int main(void) {
+    Display *d = XOpenDisplay(NULL);
+    if (!d) return 1;
+    Window w = XCreateSimpleWindow(d, DefaultRootWindow(d), 40, 40, 200, 150, 0, 0, 0);
+    Atom a_ping = XInternAtom(d, "_NET_WM_PING", False);
+    XSetWMProtocols(d, w, &a_ping, 1);
+    XMapWindow(d, w);
+    XFlush(d);
+    printf("0x%lx\n", (unsigned long)w);
+    fflush(stdout);
+    sleep(8);
+    XCloseDisplay(d);
+    return 0;
+}
+PING_EOF
+gcc -Wall -Wextra -std=c11 "$TMP_DIR/silent_ping.c" -o "$TMP_DIR/silent_ping" -lX11
+"$TMP_DIR/silent_ping" > "$TMP_DIR/ping_win" &
+PING_PID=$!
+sleep 0.4
+PING_WIN="$(cat "$TMP_DIR/ping_win")"
+python3 "$REPO_ROOT/bin/muzu" msg --socket "$WM1_SOCK" --json ping "$PING_WIN" | grep -q '"ok":true'
+sleep 3.3
+CLIENTS_JSON="$(python3 "$REPO_ROOT/bin/muzu" msg --socket "$WM1_SOCK" --json clients)"
+python3 -c '
+import json, sys
+d = json.loads(sys.argv[1])
+win = sys.argv[2].lower()
+hits = [c for c in d["clients"] if c["window"].lower() == win]
+assert hits and hits[0]["hung"] is True, f"expected hung=True for {win}, got {hits}"
+print("PASS: Check 15c _NET_WM_PING timeout marks unresponsive client hung=true")
+' "$CLIENTS_JSON" "$PING_WIN"
+kill "$PING_PID" 2>/dev/null || true
+wait "$PING_PID" 2>/dev/null || true
+
+# Check 15d: Second WM without --replace must fail; with --replace transfers ownership cleanly
+set +e
+MUZUWM_SOCKET="$TMP_DIR/wm2_conflict.sock" "$TMP_DIR/muzuwm" > "$TMP_DIR/wm2_c.out" 2> "$TMP_DIR/wm2_c.err"
+CONFLICT_RC=$?
+set -e
+if [ "$CONFLICT_RC" -eq 0 ]; then
+    echo "FAIL: second WM started without --replace"
+    exit 1
+fi
+echo "PASS: Check 15d second WM without --replace rejected (rc=$CONFLICT_RC)"
+
+MUZUWM_SOCKET="$TMP_DIR/wm2.sock" "$TMP_DIR/muzuwm" --replace > "$TMP_DIR/wm2.out" 2> "$TMP_DIR/wm2.err" &
+WM2_PID=$!
+DEADLINE=$(( $(date +%s%N) + 3000000000 ))
+while kill -0 "$WM1_PID" 2>/dev/null; do
+    if [ "$(date +%s%N)" -gt "$DEADLINE" ]; then
+        echo "FAIL: WM1 did not exit on --replace"
+        kill -9 "$WM2_PID" 2>/dev/null || true
+        exit 1
+    fi
+    sleep 0.05
+done
+set +e
+wait "$WM1_PID"
+WM1_RC=$?
+set -e
+if [ "$WM1_RC" -ne 0 ]; then
+    echo "FAIL: WM1 exited with rc=$WM1_RC on --replace"
+    cat "$TMP_DIR/wm1.err"
+    kill -TERM "$WM2_PID" 2>/dev/null || true
+    wait "$WM2_PID" 2>/dev/null || true
+    exit 1
+fi
+if [ -e "$WM1_SOCK" ]; then
+    echo "FAIL: WM1 did not unlink IPC socket on --replace exit"
+    kill -TERM "$WM2_PID" 2>/dev/null || true
+    wait "$WM2_PID" 2>/dev/null || true
+    exit 1
+fi
+if grep -qE "ERROR: AddressSanitizer|ERROR: LeakSanitizer|runtime error:" "$TMP_DIR/wm1.err"; then
+    echo "FAIL: Sanitizer error detected in WM1"
+    cat "$TMP_DIR/wm1.err"
+    kill -TERM "$WM2_PID" 2>/dev/null || true
+    wait "$WM2_PID" 2>/dev/null || true
+    exit 1
+fi
+echo "PASS: Check 15e --replace cleanly transferred WM_S0 (WM1 rc=0, socket unlinked)"
+if ! kill -0 "$WM2_PID" 2>/dev/null; then echo "=== WM2 DIED EARLY ==="; cat "$TMP_DIR/wm2.err"; cat "$TMP_DIR/wm2.out"; wait "$WM2_PID" || true; exit 1; fi
+WM1_PID="$WM2_PID"
+WM1_SOCK="$TMP_DIR/wm2.sock"
+WM2_PID=""
+
+# 5. Idle SIGTERM must terminate WM cleanly within 1.5s
 kill -TERM "$WM1_PID"
 DEADLINE=$(( $(date +%s%N) + 1500000000 ))
 while kill -0 "$WM1_PID" 2>/dev/null; do

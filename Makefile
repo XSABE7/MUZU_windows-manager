@@ -73,7 +73,7 @@ OBJS = $(SRCS:.c=.o)
 
 all: muzuwm
 
-tests: test_atoms test_struts test_snap_preview test_layout test_client_props test_ewmh test_monitors test_workspace test_config_rules test_config_gen test_theme test_beb4u test_menu test_alttab test_bsp test_wm_sync test_moveresize test_shape test_startup_notify test_ipc
+tests: test_atoms test_struts test_snap_preview test_layout test_client_props test_ewmh test_monitors test_workspace test_config_rules test_config_gen test_theme test_beb4u test_menu test_alttab test_bsp test_wm_sync test_moveresize test_shape test_startup_notify test_ping test_wm_selection test_colormap test_session test_xi2 test_ipc
 
 %.o: %.c
 	$(CC) $(CFLAGS) -MMD -MP -c $< -o $@

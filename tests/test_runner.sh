@@ -29,6 +29,11 @@ make -s tests muzuwm
 ./test_moveresize
 ./test_shape
 ./test_startup_notify
+./test_ping
+./test_wm_selection
+./test_colormap
+./test_session
+./test_xi2
 ./test_ipc
 python3 -m unittest tests/test_muzu_cli.py -v
 python3 -m unittest tests/test_settings_gui.py -v

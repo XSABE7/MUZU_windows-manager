@@ -170,6 +170,10 @@ static void shutdown_wm(WmState *st) {
     while (st->strut_list) {
         strut_list_remove(&st->strut_list, st->strut_list->win);
     }
+    /* Release SubstructureRedirectMask before destroying wm_check_win so any
+     * replacing WM observing DestroyNotify can immediately acquire root redirection. */
+    XSelectInput(st->dpy, st->root, 0);
+    XSync(st->dpy, False);
     if (st->wm_check_win != None) {
         XDestroyWindow(st->dpy, st->wm_check_win);
         st->wm_check_win = None;
@@ -456,8 +460,13 @@ int main(int argc, char **argv) {
 
     wm_conflict_detected = 0;
     XSetErrorHandler(startup_xerror_handler);
-    XSelectInput(st->dpy, st->root, ROOT_EVENT_MASK);
-    XSync(st->dpy, False);
+    for (int attempt = 0; attempt < (st->replace_wm ? 50 : 1); attempt++) {
+        wm_conflict_detected = 0;
+        XSelectInput(st->dpy, st->root, ROOT_EVENT_MASK);
+        XSync(st->dpy, False);
+        if (!wm_conflict_detected) break;
+        usleep(10000);
+    }
     if (wm_conflict_detected) {
         fprintf(stderr, "muzuwm: another window manager is already running\n");
         XDestroyWindow(st->dpy, st->wm_check_win);
@@ -583,6 +592,9 @@ int main(int argc, char **argv) {
         int ping_timeout_ms = wm_ping_next_timeout_ms(st, now_ms);
         if (ping_timeout_ms >= 0 && (timeout_ms < 0 || ping_timeout_ms < timeout_ms)) {
             timeout_ms = ping_timeout_ms;
+        }
+        if (XPending(st->dpy) > 0) {
+            continue;
         }
 #ifdef HAVE_GTK3
         if (st->desktop_menu.is_visible && st->desktop_menu.gtk_menu != NULL &&
