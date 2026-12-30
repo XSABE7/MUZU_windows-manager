@@ -818,10 +818,16 @@ void ipc_format_state_json(const WmState *st, IpcBuf *out) {
     if (st->session.client_id[0] != '\0') {
         char esc_sm[SESSION_MAX_CLIENT_ID * 6 + 1];
         ipc_json_escape(st->session.client_id, esc_sm, sizeof(esc_sm));
-        ipc_buf_appendf(out, ",\"sm_client_id\":\"%s\"}\n", esc_sm);
+        ipc_buf_appendf(out, ",\"sm_client_id\":\"%s\"", esc_sm);
     } else {
-        ipc_buf_append(out, ",\"sm_client_id\":null}\n");
+        ipc_buf_append(out, ",\"sm_client_id\":null");
     }
+    ipc_buf_appendf(out,
+                    ",\"xi2\":{\"enabled\":%s,\"major\":%d,\"minor\":%d,"
+                    "\"devices\":%d,\"pointers\":%d,\"keyboards\":%d}}\n",
+                    st->xi2.enabled ? "true" : "false",
+                    st->xi2.major, st->xi2.minor,
+                    st->xi2.device_count, st->xi2.pointer_count, st->xi2.keyboard_count);
 }
 
 void ipc_format_workspaces_json(const WmState *st, IpcBuf *out) {

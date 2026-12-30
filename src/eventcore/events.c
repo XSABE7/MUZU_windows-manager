@@ -15,6 +15,7 @@
 #include "wm_sync.h"
 #include "shape.h"
 #include "colormap.h"
+#include "xi2.h"
 
 unsigned long long ev_monotonic_ms(void) {
     struct timespec ts;
@@ -344,6 +345,9 @@ void wm_handle_event(WmState *st, XEvent *ev) {
                 ev->xselectionclear.window == st->wm_check_win) {
                 st->should_quit = 1;
             }
+            break;
+        case GenericEvent:
+            xi2_handle_event(st->dpy, &st->xi2, ev);
             break;
         default:
             if (st->has_xrandr &&

@@ -49,8 +49,20 @@ else ifeq ($(USE_SM),auto)
     endif
 endif
 
+USE_XI2 ?= auto
+XI2_AVAILABLE := $(shell pkg-config --exists xi && echo 1 || echo 0)
+ifeq ($(USE_XI2),1)
+    CFLAGS += -DHAVE_XI2=1 $(shell pkg-config --cflags xi)
+    LIBS += $(shell pkg-config --libs xi)
+else ifeq ($(USE_XI2),auto)
+    ifeq ($(XI2_AVAILABLE),1)
+        CFLAGS += -DHAVE_XI2=1 $(shell pkg-config --cflags xi)
+        LIBS += $(shell pkg-config --libs xi)
+    endif
+endif
+
 SRCS = \
-	src/core/wm.c src/core/atoms.c src/core/wm_sync.c src/core/startup_notify.c src/core/ping.c src/core/wm_selection.c src/core/colormap.c src/core/session.c src/core/ipc.c src/core/main.c \
+	src/core/wm.c src/core/atoms.c src/core/wm_sync.c src/core/startup_notify.c src/core/ping.c src/core/wm_selection.c src/core/colormap.c src/core/session.c src/core/xi2.c src/core/ipc.c src/core/main.c \
 	src/eventcore/events.c src/eventcore/events_keys.c src/eventcore/events_pointer.c src/eventcore/events_property.c src/eventcore/events_ewmh.c \
 	src/actions/actions.c src/actions/actions_layout.c src/actions/actions_stack.c src/actions/actions_client.c \
 	src/client/client_props.c src/client/ewmh.c src/client/frame.c src/client/moveresize.c src/client/shape.c \
@@ -135,6 +147,9 @@ test_colormap: tests/test_colormap.c src/core/colormap.c
 test_session: tests/test_session.c src/core/session.c
 	$(CC) $(CFLAGS) $(LDFLAGS) $^ -o $@ $(LIBS)
 
+test_xi2: tests/test_xi2.c src/core/xi2.c
+	$(CC) $(CFLAGS) $(LDFLAGS) $^ -o $@ $(LIBS)
+
 test_ipc: tests/test_ipc.c src/core/ipc.c src/config/config_rules.c src/config/config_gen.c
 	$(CC) $(CFLAGS) $(LDFLAGS) $^ -o $@ $(LIBS)
 
@@ -151,7 +166,7 @@ asan: LIBS += -fsanitize=address,undefined
 asan: clean all
 
 clean:
-	rm -f src/*.o src/*.d src/*/*.o src/*/*.d test_atoms test_struts test_snap_preview test_layout test_client_props test_ewmh test_monitors test_workspace test_config_rules test_config_gen test_theme test_beb4u test_menu test_alttab test_bsp test_wm_sync test_moveresize test_shape test_startup_notify test_ping test_wm_selection test_colormap test_session test_ipc muzuwm
+	rm -f src/*.o src/*.d src/*/*.o src/*/*.d test_atoms test_struts test_snap_preview test_layout test_client_props test_ewmh test_monitors test_workspace test_config_rules test_config_gen test_theme test_beb4u test_menu test_alttab test_bsp test_wm_sync test_moveresize test_shape test_startup_notify test_ping test_wm_selection test_colormap test_session test_xi2 test_ipc muzuwm
 
 install: muzuwm
 	install -d "$(DESTDIR)$(BINDIR)"

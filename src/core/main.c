@@ -32,6 +32,7 @@
 #include "ping.h"
 #include "wm_selection.h"
 #include "session.h"
+#include "xi2.h"
 #include "ipc.h"
 
 #ifndef MUZUWM_VERSION
@@ -482,6 +483,7 @@ int main(int argc, char **argv) {
 
     st->has_xsync = wm_sync_init(st->dpy, &st->xsync_event_base, &st->xsync_error_base);
     st->has_xshape = wm_shape_init(st->dpy, &st->xshape_event_base, &st->xshape_error_base);
+    xi2_init(st->dpy, st->root, &st->xi2);
 
     wm_atoms_init(st->dpy, &st->atoms);
     sn_init(st->dpy, &st->sn);
