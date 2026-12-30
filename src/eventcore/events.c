@@ -14,6 +14,7 @@
 #include "ewmh.h"
 #include "wm_sync.h"
 #include "shape.h"
+#include "colormap.h"
 
 unsigned long long ev_monotonic_ms(void) {
     struct timespec ts;
@@ -334,6 +335,7 @@ void wm_handle_event(WmState *st, XEvent *ev) {
         case EnterNotify:      ev_handle_enter_notify(st, ev); break;
         case MotionNotify:     ev_handle_motion_notify(st, ev); break;
         case ButtonRelease:    ev_handle_button_release(st, ev); break;
+        case ColormapNotify:   wm_colormap_handle_notify(st, &ev->xcolormap); break;
         case Expose:           handle_expose(st, ev); break;
         case ClientMessage:    ev_handle_client_message(st, ev); break;
         case SelectionClear:

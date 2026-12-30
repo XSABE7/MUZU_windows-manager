@@ -11,6 +11,7 @@
 #include "workspace.h"
 #include "wm_sync.h"
 #include "ping.h"
+#include "colormap.h"
 
 static void apply_settings_reload(WmState *st) {
     st->cfg.master_count = config_get_master_count();
@@ -184,6 +185,11 @@ void ev_handle_property_notify(WmState *st, XEvent *ev) {
                 wm_sync_bypass_compositor(st, c);
             } else if (w == c->win && atom == st->atoms.wm_protocols) {
                 c->supports_ping = wm_ping_client_supports(st->dpy, c->win, st->atoms.net_wm_ping) ? 1U : 0U;
+            } else if (w == c->win && atom == st->atoms.wm_colormap_windows) {
+                wm_colormap_read_client(st, c);
+                if (c->is_focused) {
+                    wm_colormap_install_for_client(st, c);
+                }
             } else if (w == c->win && atom == XA_WM_TRANSIENT_FOR) {
                 Window new_trans = client_get_transient_for(st->dpy, c->win);
                 if (new_trans != c->transient_for) {

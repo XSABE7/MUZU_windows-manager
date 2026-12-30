@@ -13,6 +13,7 @@
 #include "ewmh.h"
 #include "workspace.h"
 #include "wm_sync.h"
+#include "colormap.h"
 
 void wm_set_focused_client(WmState *st, Client *c) {
     if (!st || !st->dpy) return;
@@ -55,6 +56,7 @@ void wm_set_focused_client(WmState *st, Client *c) {
         XSetInputFocus(d, st->root, RevertToPointerRoot, CurrentTime);
     }
     ewmh_set_active_window(d, st->root, active_win);
+    wm_colormap_install_for_client(st, c);
 }
 
 static int client_layer_rank(const Client *c) {

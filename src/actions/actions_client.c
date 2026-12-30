@@ -9,6 +9,7 @@
 #include <stdio.h>
 #include "actions_internal.h"
 #include "ping.h"
+#include "colormap.h"
 #include "frame.h"
 #include "moveresize.h"
 #include "client_props.h"
@@ -531,6 +532,7 @@ void wm_client_manage(WmState *st, Window w) {
     }
     ewmh_set_allowed_actions_ex(d, w, can_fs, ewmh_client_can_shade(c));
     c->supports_ping = wm_ping_client_supports(d, w, st->atoms.net_wm_ping) ? 1U : 0U;
+    wm_colormap_read_client(st, c);
     wm_apply_client_border(st, c, 0);
     workspace_set_client_sticky(d, w, c->is_sticky, c->workspace);
     if (c->ws_hidden) {
@@ -598,6 +600,7 @@ void wm_client_teardown_ex(WmState *st, Window w, int remap_client) {
     int was_focused = c->is_focused;
     wm_bsp_remove_client(st, c);
     wm_sync_client_detach(st->dpy, c);
+    wm_colormap_free_client(c);
     if (c->frame != None) {
         wm_client_destroy_deco_frame(st, c, remap_client);
     }
