@@ -26,7 +26,7 @@ static void frame_sync_inner_window(Display *d, const Beb4uConfig *beb4u, const 
 
 void wm_client_render_titlebar(WmState *st, const Client *c) {
     if (!st || !st->dpy || !c || c->frame == None) return;
-    if (c->is_minimized || c->ws_hidden) return;
+    if (client_is_hidden(c)) return;
     if (beb4u_effective_titlebar_height(&st->beb4u, c) <= 0) return;
     beb4u_render_titlebar(st->dpy, &st->beb4u, &st->theme, c, c->frame, c->width);
 }
@@ -46,7 +46,7 @@ void wm_client_sync_geometry(WmState *st, Client *c) {
     Window outer = client_outer_win(c);
     unsigned int w = (unsigned int)((c->width > 0) ? c->width : 1);
     unsigned int h = (unsigned int)((c->height > 0) ? c->height : 1);
-    if (c->is_shaded && c->frame != None && c->frame_th > 0) {
+    if (c->is_shaded && c->mode == CLIENT_FLOATING && c->frame != None && c->frame_th > 0) {
         XMoveResizeWindow(d, c->frame, c->x, c->y, w, (unsigned int)c->frame_th);
         wm_client_render_titlebar(st, c);
         return;
@@ -159,7 +159,7 @@ int wm_client_ensure_deco_frame(WmState *st, Client *c, int map_now) {
                         PropModeReplace, (unsigned char *)&bc, 1);
     }
 
-    if ((map_now || was_mapped) && !c->is_minimized && !c->ws_hidden) {
+    if ((map_now || was_mapped) && !client_is_hidden(c)) {
         XMapWindow(d, c->win);
         XMapWindow(d, c->frame);
         wm_client_render_titlebar(st, c);
@@ -209,7 +209,7 @@ void wm_client_destroy_deco_frame(WmState *st, Client *c, int remap_client) {
                           (unsigned int)(c->height > 0 ? c->height : 1));
         ewmh_set_frame_extents(d, c->win, 0, 0, 0, 0);
         beb4u_apply_border(d, &st->beb4u, c);
-        if (remap_client && !c->is_minimized && !c->ws_hidden) {
+        if (remap_client && !client_is_hidden(c)) {
             XMapWindow(d, c->win);
         }
     }

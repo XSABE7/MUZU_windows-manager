@@ -200,7 +200,7 @@ int session_process_events(SessionState *ss) {
         return -1;
     }
     IceProcessMessagesStatus status = IceProcessMessages(ice, NULL, NULL);
-    if (status == IceProcessMessagesIOError) {
+    if (status != IceProcessMessagesSuccess) {
         session_shutdown(ss);
         return -1;
     }

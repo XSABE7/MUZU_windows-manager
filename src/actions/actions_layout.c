@@ -144,6 +144,10 @@ void wm_bsp_place_client_snap(WmState *st, Client *c, SnapState snap) {
     if (c->is_minimized || c->is_fullscreen || c->is_maximized) return;
     c->mode = CLIENT_TILED;
     c->snap_state = snap;
+    if (c->is_shaded) {
+        c->is_shaded = 0;
+        ewmh_sync_client_state_all(st->dpy, c);
+    }
     if (st->new_window_behavior != CLIENT_TILED) return;
 
     int mon_idx = wm_client_monitor_idx(st, c);
@@ -681,6 +685,10 @@ void wm_apply_new_window_behavior_change(WmState *st, ClientMode next_mode) {
                     c->is_splash || !c->can_fullscreen || c->transient_for != None) continue;
                 c->mode = CLIENT_TILED;
                 c->snap_state = SNAP_NONE;
+                if (c->is_shaded) {
+                    c->is_shaded = 0;
+                    ewmh_sync_client_state_all(st->dpy, c);
+                }
                 wm_bsp_insert_if_eligible(st, c);
             }
             if (arr != stack_arr) free(arr);

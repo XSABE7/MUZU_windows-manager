@@ -43,6 +43,46 @@ int main(void) {
     assert(wm_ping_handle_reply(NULL, NULL) == 0);
     wm_ping_check_timeouts(NULL, 5000ULL);
 
+    /* 5. Real timeout expiry, reply clearing, and next_timeout_ms with WmState */
+    WmState st;
+    memset(&st, 0, sizeof(st));
+    st.root = 1;
+    st.atoms.wm_protocols = 10;
+    st.atoms.net_wm_ping = 11;
+    Client p1, p2;
+    memset(&p1, 0, sizeof(p1));
+    memset(&p2, 0, sizeof(p2));
+    p1.win = 0x101UL;
+    p1.ping_serial = 5UL;
+    p1.ping_sent_ms = 1000ULL;
+    p1.next = &p2;
+    p2.win = 0x202UL;
+    p2.ping_serial = 6UL;
+    p2.ping_sent_ms = 2000ULL;
+    st.clients = &p1;
+
+    assert(wm_ping_next_timeout_ms(&st, 1500ULL) == 2500);
+    /* Mismatched reply ignored */
+    XClientMessageEvent cm;
+    memset(&cm, 0, sizeof(cm));
+    cm.window = st.root;
+    cm.message_type = st.atoms.wm_protocols;
+    cm.format = 32;
+    cm.data.l[0] = (long)st.atoms.net_wm_ping;
+    cm.data.l[1] = 999L;
+    cm.data.l[2] = (long)p1.win;
+    assert(wm_ping_handle_reply(&st, &cm) == 0);
+    assert(p1.ping_serial == 5UL);
+    /* Matching reply clears pending ping and hung flag */
+    p1.is_hung = 1;
+    cm.data.l[1] = 5L;
+    assert(wm_ping_handle_reply(&st, &cm) == 1);
+    assert(p1.ping_serial == 0UL && p1.is_hung == 0);
+    /* Timeout marks p2 hung */
+    wm_ping_check_timeouts(&st, 5000ULL);
+    assert(p2.is_hung == 1 && p2.ping_serial == 0UL);
+    assert(wm_ping_next_timeout_ms(&st, 5000ULL) == -1);
+
     printf("test_ping passed!\n");
     return 0;
 }

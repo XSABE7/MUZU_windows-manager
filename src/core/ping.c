@@ -37,6 +37,9 @@ int wm_ping_is_timed_out(const Client *c, unsigned long long now_ms, unsigned lo
 int wm_ping_send(WmState *st, Client *c, unsigned long long now_ms) {
     if (!st || !st->dpy || !c || c->win == None) return 0;
     if (st->atoms.wm_protocols == None || st->atoms.net_wm_ping == None) return 0;
+    if (c->ping_serial != 0UL) {
+        return 1;
+    }
 
     unsigned long serial = wm_ping_next_serial(&st->ping_next_serial);
     if (serial == 0UL) return 0;

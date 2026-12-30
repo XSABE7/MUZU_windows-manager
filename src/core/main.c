@@ -26,6 +26,7 @@
 #include "events.h"
 #include "workspace.h"
 #include "wm_sync.h"
+#include "ewmh.h"
 #include "shape.h"
 #include "config_gen.h"
 #include "theme.h"
@@ -160,6 +161,10 @@ static void shutdown_wm(WmState *st) {
     while (st->clients) {
         Client *c = st->clients;
         int should_remap = (!c->is_minimized && !c->ws_hidden);
+        if (c->hidden_by_show_desktop) {
+            c->hidden_by_show_desktop = 0;
+            ewmh_sync_client_state_all(st->dpy, c);
+        }
         wm_client_teardown_ex(st, c->win, should_remap);
     }
     for (int m = 0; m < MAX_MONITORS; m++) {
@@ -170,6 +175,9 @@ static void shutdown_wm(WmState *st) {
     while (st->strut_list) {
         strut_list_remove(&st->strut_list, st->strut_list->win);
     }
+    /* Close and unlink IPC socket BEFORE destroying wm_check_win so a replacing WM
+     * never races with our unlink on the shared DISPLAY-derived socket path. */
+    ipc_server_close(&st->ipc);
     /* Release SubstructureRedirectMask before destroying wm_check_win so any
      * replacing WM observing DestroyNotify can immediately acquire root redirection. */
     XSelectInput(st->dpy, st->root, 0);
@@ -180,7 +188,6 @@ static void shutdown_wm(WmState *st) {
     }
     sn_cleanup(st->dpy, st->root, &st->sn);
     session_shutdown(&st->session);
-    ipc_server_close(&st->ipc);
     XSync(st->dpy, True);
     XCloseDisplay(st->dpy);
     cairo_debug_reset_static_data();
@@ -232,6 +239,10 @@ static void ipc_dispatch_request(void *userdata, const char *line, IpcBuf *resp)
             Client *c = client_find_by_any(st->clients, (Window)req.window_id);
             if (!c) {
                 ipc_buf_append(resp, "{\"ok\":false,\"error\":\"client_not_found\"}\n");
+                return;
+            }
+            if (!c->supports_ping) {
+                ipc_buf_append(resp, "{\"ok\":false,\"error\":\"ping_unsupported\"}\n");
                 return;
             }
             unsigned long long now_ms = main_monotonic_ms();
@@ -647,7 +658,11 @@ int main(int argc, char **argv) {
         }
         if (running && !st->should_quit && pr > 0 && sm_idx >= 0 &&
             (pfds[sm_idx].revents & (POLLIN | POLLHUP | POLLERR))) {
-            session_process_events(&st->session);
+            if (pfds[sm_idx].revents & (POLLHUP | POLLERR)) {
+                session_shutdown(&st->session);
+            } else {
+                session_process_events(&st->session);
+            }
         }
     }
 

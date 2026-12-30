@@ -4,12 +4,13 @@
 
 int colormap_dedup_windows(Window client_win, const Window *raw, int raw_count,
                            Window *out, int max_out) {
+    (void)client_win;
     if (!raw || raw_count <= 0 || !out || max_out <= 0) return 0;
     int cap = (max_out < MAX_COLORMAP_WINDOWS) ? max_out : MAX_COLORMAP_WINDOWS;
     int n = 0;
     for (int i = 0; i < raw_count && n < cap; i++) {
         Window w = raw[i];
-        if (w == None || w == client_win) continue;
+        if (w == None) continue;
         int dup = 0;
         for (int j = 0; j < n; j++) {
             if (out[j] == w) { dup = 1; break; }
@@ -79,29 +80,22 @@ void wm_colormap_install_for_client(WmState *st, const Client *c) {
     Colormap target = DefaultColormap(d, st->screen);
 
     if (c) {
-        int installed_sub = 0;
+        int found = 0;
+        /* ICCCM 4.1.8: WM_COLORMAP_WINDOWS is ordered highest-priority first. */
         if (c->cmap_windows && c->cmap_window_count > 0) {
             for (int i = 0; i < c->cmap_window_count; i++) {
                 XWindowAttributes swa;
                 if (XGetWindowAttributes(d, c->cmap_windows[i], &swa) &&
                     swa.colormap != None) {
                     target = swa.colormap;
-                    if (target != st->active_colormap) {
-                        XInstallColormap(d, target);
-                        st->active_colormap = target;
-                    }
-                    installed_sub = 1;
+                    found = 1;
+                    break;
                 }
             }
         }
-        if (!installed_sub && c->colormap != None) {
+        if (!found && c->colormap != None) {
             target = c->colormap;
-            if (target != st->active_colormap) {
-                XInstallColormap(d, target);
-                st->active_colormap = target;
-            }
         }
-        return;
     }
 
     if (target != st->active_colormap) {

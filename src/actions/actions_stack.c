@@ -177,7 +177,7 @@ void wm_raise_client_with_transients(WmState *st, Client *target_c) {
         Client *cur = queue[qhead++];
         XRaiseWindow(st->dpy, client_outer_win(cur));
         for (Client *c = st->clients; c; c = c->next) {
-            if (c->is_minimized || c->ws_hidden) continue;
+            if (client_is_hidden(c)) continue;
             if (!c->is_sticky && c->workspace != target_c->workspace) continue;
             if (c->transient_for != cur->win) continue;
             int seen = 0;
@@ -196,14 +196,14 @@ void wm_raise_client_with_transients(WmState *st, Client *target_c) {
 
 void wm_restack_client_relative(WmState *st, Client *c, Window sibling, int detail) {
     if (!st || !st->dpy || !c || !ewmh_restack_mode_valid(detail)) return;
-    if (c->is_minimized || c->ws_hidden || c->hidden_by_show_desktop) return;
+    if (client_is_hidden(c)) return;
 
     XWindowChanges wc;
     unsigned int mask = CWStackMode;
     wc.stack_mode = detail;
     if (sibling != None) {
         Client *sib = client_find_by_any(st->clients, sibling);
-        if (!sib || sib == c || sib->is_minimized || sib->ws_hidden || sib->hidden_by_show_desktop) {
+        if (!sib || sib == c || client_is_hidden(sib)) {
             return;
         }
         wc.sibling = client_outer_win(sib);
@@ -257,6 +257,21 @@ void wm_switch_to_workspace(WmState *st, int target_ws) {
     Client *next_focus = NULL;
     if (workspace_switch(st->dpy, st->root, st->clients, &st->cfg,
                          target_ws, st->num_workspaces, &next_focus)) {
+        if (st->showing_desktop) {
+            for (Client *c = st->clients; c; c = c->next) {
+                if (ewmh_should_show_desktop_hide(c, st->cfg.current_workspace)) {
+                    c->hidden_by_show_desktop = 1;
+                    Window outer = client_outer_win(c);
+                    if (outer != None) {
+                        workspace_set_slide_hint(st->dpy, outer, NULL);
+                        if (c->frame == None) c->ignore_unmap++;
+                        XUnmapWindow(st->dpy, outer);
+                    }
+                    ewmh_sync_client_state_all(st->dpy, c);
+                }
+            }
+            next_focus = NULL;
+        }
         wm_set_focused_client(st, next_focus);
         if (next_focus) wm_raise_client_with_transients(st, next_focus);
         wm_reflow_all(st);
@@ -291,7 +306,7 @@ void wm_focus_monitor_step(WmState *st, int delta) {
 
     Client *focused = NULL;
     for (Client *curr = st->clients; curr; curr = curr->next) {
-        if (curr->is_focused && !curr->is_minimized &&
+        if (curr->is_focused && !client_is_hidden(curr) &&
             (curr->workspace == st->cfg.current_workspace || curr->is_sticky)) {
             focused = curr;
             break;
@@ -313,7 +328,7 @@ void wm_focus_monitor_step(WmState *st, int delta) {
             for (unsigned int i = nchildren; i > 0; i--) {
                 Window w = children[i - 1];
                 Client *c = client_find_by_any(st->clients, w);
-                if (!c || c->is_minimized || c->ws_hidden) continue;
+                if (!c || client_is_hidden(c)) continue;
                 if (!c->is_sticky && c->workspace != st->cfg.current_workspace) continue;
                 if (client_outer_win(c) != w) continue;
                 if (monitor_find_for_rect(st->monitors, st->monitor_count,
@@ -327,7 +342,7 @@ void wm_focus_monitor_step(WmState *st, int delta) {
     }
     if (!target) {
         for (Client *c = st->clients; c; c = c->next) {
-            if (c->is_minimized || c->ws_hidden) continue;
+            if (client_is_hidden(c)) continue;
             if (!c->is_sticky && c->workspace != st->cfg.current_workspace) continue;
             if (monitor_find_for_rect(st->monitors, st->monitor_count,
                                       c->x, c->y, c->width, c->height) == dst_mon) {

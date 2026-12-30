@@ -47,8 +47,9 @@ void ev_handle_client_message(WmState *st, XEvent *ev) {
             }
         }
         if (flags.has_hidden) {
-            int want = ewmh_resolve_state_action(action, c->is_minimized);
-            if (want != c->is_minimized) {
+            int eff_hidden = (c->is_minimized || c->hidden_by_show_desktop) ? 1 : 0;
+            int want = ewmh_resolve_state_action(action, eff_hidden);
+            if (want != eff_hidden) {
                 if (want) wm_minimize_client(st, c);
                 else wm_activate_client(st, c);
                 c = client_find_by_any(st->clients, cm->window);
@@ -129,7 +130,7 @@ void ev_handle_client_message(WmState *st, XEvent *ev) {
                         if (c->is_focused) {
                             Client *next_focus = NULL;
                             for (Client *curr = st->clients; curr; curr = curr->next) {
-                                if (curr != c && !curr->is_minimized &&
+                                if (curr != c && !client_is_hidden(curr) &&
                                     (curr->workspace == st->cfg.current_workspace || curr->is_sticky)) {
                                     next_focus = curr;
                                     break;
@@ -189,7 +190,7 @@ void ev_handle_client_message(WmState *st, XEvent *ev) {
         if (restack_needed) {
             wm_restack_layers(st);
         }
-        if (ext.has_modal && c->is_modal && !c->is_minimized && !c->ws_hidden) {
+        if (ext.has_modal && c->is_modal && !client_is_hidden(c)) {
             wm_set_focused_client(st, c);
         }
         if ((Atom)cm->data.l[1] == st->atoms.net_wm_state_shaded ||

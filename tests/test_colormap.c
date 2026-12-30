@@ -15,9 +15,9 @@ int main(void) {
 
     Window out[MAX_COLORMAP_WINDOWS];
     int n = colormap_dedup_windows(100, raw, 8, out, MAX_COLORMAP_WINDOWS);
-    /* client_win (100) skipped from subwindow dedup list, None skipped, duplicates dropped */
-    assert(n == 3);
-    assert(out[0] == 200 && out[1] == 300 && out[2] == 400);
+    /* ICCCM 4.1.8: keep client_win in priority order, drop only None and duplicates */
+    assert(n == 4);
+    assert(out[0] == 100 && out[1] == 200 && out[2] == 300 && out[3] == 400);
 
     /* Cap at MAX_COLORMAP_WINDOWS = 64 */
     for (int i = 0; i < 80; i++) raw[i] = (Window)(1000 + i);

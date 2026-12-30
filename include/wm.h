@@ -174,6 +174,11 @@ static inline Window client_outer_win(const Client *c) {
     return (c->frame != None) ? c->frame : c->win;
 }
 
+static inline int client_is_hidden(const Client *c) {
+    if (!c) return 1;
+    return (c->is_minimized || c->ws_hidden || c->hidden_by_show_desktop) ? 1 : 0;
+}
+
 int wm_find_readable_path(const char *const *candidates, size_t count, char *out, size_t out_len);
 int wm_wait_x11_or_signal(int x11_fd, int sig_fd);
 int wm_drag_commit_if_grabbed(DragState *drag, Client *c, int is_resize,

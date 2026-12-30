@@ -149,7 +149,7 @@ static void handle_configure_request(WmState *st, XEvent *ev) {
         }
         wm_send_synthetic_configure_notify(st, c);
     } else if (c) {
-        if ((cre->value_mask & CWStackMode) && !c->is_minimized && !c->ws_hidden) {
+        if ((cre->value_mask & CWStackMode) && !client_is_hidden(c)) {
             if (cre->detail == Above) {
                 wm_raise_client_with_transients(st, c);
             } else if (cre->detail == Below) {

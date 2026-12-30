@@ -472,6 +472,15 @@ int main(void) {
     assert(ewmh_should_show_desktop_hide(NULL, 1) == 0);
     // ewmh_resolve_active_window returns None when hidden_by_show_desktop is set
     assert(ewmh_resolve_active_window(&sd) == None);
+    assert(client_is_hidden(&sd) == 1);
+    sd.hidden_by_show_desktop = 0;
+    assert(client_is_hidden(&sd) == 0);
+    sd.is_minimized = 1;
+    assert(client_is_hidden(&sd) == 1);
+    sd.is_minimized = 0;
+    sd.ws_hidden = 1;
+    assert(client_is_hidden(&sd) == 1);
+    assert(client_is_hidden(NULL) == 1);
 
     client_remove(&t_head, 701);
     client_remove(&t_head, 702);

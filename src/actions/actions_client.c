@@ -157,6 +157,7 @@ void wm_minimize_client(WmState *st, Client *c) {
     }
     if (c->is_shaded) {
         c->is_shaded = 0;
+        wm_client_sync_geometry(st, c);
     }
     int was_focused = c->is_focused;
     c->is_minimized = 1;
@@ -176,7 +177,7 @@ void wm_minimize_client(WmState *st, Client *c) {
         wm_update_client_focus_button_grabs(st->dpy, c);
         Client *next_focus = NULL;
         for (Client *curr = st->clients; curr; curr = curr->next) {
-            if (!curr->is_minimized &&
+            if (!client_is_hidden(curr) &&
                 (curr->workspace == st->cfg.current_workspace || curr->is_sticky)) {
                 next_focus = curr;
                 break;
@@ -197,6 +198,7 @@ void wm_toggle_maximize_client(WmState *st, Client *c) {
     if (!st || !st->dpy || !c || !c->can_fullscreen || c->is_fullscreen) return;
     if (c->is_shaded) {
         c->is_shaded = 0;
+        wm_client_sync_geometry(st, c);
     }
     LayoutConfig mon_cfg;
     wm_monitor_layout_for_client(st, c, &mon_cfg);
@@ -487,7 +489,7 @@ void wm_client_manage(WmState *st, Window w) {
         : 1;
     int has_focused_other = 0;
     for (Client *fc = st->clients; fc; fc = fc->next) {
-        if (fc != c && fc->is_focused && !fc->is_minimized && !fc->ws_hidden) {
+        if (fc != c && fc->is_focused && !client_is_hidden(fc)) {
             has_focused_other = 1;
             break;
         }
@@ -611,14 +613,14 @@ void wm_client_teardown_ex(WmState *st, Window w, int remap_client) {
         Client *next_focus = NULL;
         if (parent_win != None) {
             Client *p = client_find(st->clients, parent_win);
-            if (p && !p->is_minimized && !p->ws_hidden &&
+            if (p && !client_is_hidden(p) &&
                 (p->workspace == st->cfg.current_workspace || p->is_sticky)) {
                 next_focus = p;
             }
         }
         if (!next_focus) {
             for (Client *curr = st->clients; curr; curr = curr->next) {
-                if (!curr->is_minimized &&
+                if (!client_is_hidden(curr) &&
                     (curr->workspace == st->cfg.current_workspace || curr->is_sticky)) {
                     next_focus = curr;
                     break;

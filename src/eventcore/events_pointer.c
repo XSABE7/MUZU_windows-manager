@@ -560,6 +560,10 @@ void ev_handle_button_release(WmState *st, XEvent *ev) {
                     wm_bsp_remove_client(st, dc);
                     dc->mode = CLIENT_TILED;
                     dc->snap_state = SNAP_NONE;
+                    if (dc->is_shaded) {
+                        dc->is_shaded = 0;
+                        ewmh_sync_client_state_all(st->dpy, dc);
+                    }
                     dc->x = tc->x;
                     dc->y = tc->y;
                     if (dc->is_sticky) {

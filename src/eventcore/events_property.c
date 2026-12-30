@@ -46,7 +46,7 @@ static void apply_settings_reload(WmState *st) {
                 workspace_set_client_sticky(st->dpy, curr->win, curr->is_sticky, curr->workspace);
                 if (curr->workspace == st->cfg.current_workspace && curr->ws_hidden) {
                     curr->ws_hidden = 0;
-                    if (!curr->is_minimized) {
+                    if (!curr->is_minimized && !curr->hidden_by_show_desktop) {
                         if (curr->frame != None && curr->win != None) {
                             XMapWindow(st->dpy, curr->win);
                         }
