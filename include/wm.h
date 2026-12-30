@@ -196,6 +196,7 @@ typedef struct {
     int max_aspect_den;
 } SizeLimits;
 
+void wm_apply_aspect_ratio(int *w, int *h, const SizeLimits *limits, int dir);
 int wm_resolve_resize_dir(int x, int y, int w, int h, int px, int py);
 void wm_compute_resize_rect(int orig_x, int orig_y, int orig_w, int orig_h,
                             int dx, int dy, int dir, int min_w, int min_h,

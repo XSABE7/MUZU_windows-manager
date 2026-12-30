@@ -288,6 +288,36 @@ int main(void) {
     assert(client_size_hints_allow_resize(PMaxSize, 0, 0, 400, 300) == 1);
     assert(client_supports_resize(NULL, None) == 1);
 
+    // Test 14: PAspect parsing and bounds guards
+    SizeLimits alim;
+    memset(&alim, 0, sizeof(alim));
+    client_resolve_aspect_hints(PAspect, 16, 9, 16, 9, &alim);
+    assert(alim.has_aspect == 1);
+    assert(alim.min_aspect_num == 16 && alim.min_aspect_den == 9);
+    assert(alim.max_aspect_num == 16 && alim.max_aspect_den == 9);
+
+    // Inverted min > max swaps safely using 64-bit cross product
+    client_resolve_aspect_hints(PAspect, 21, 9, 4, 3, &alim);
+    assert(alim.has_aspect == 1);
+    assert(alim.min_aspect_num == 4 && alim.min_aspect_den == 3);
+    assert(alim.max_aspect_num == 21 && alim.max_aspect_den == 9);
+
+    // Zero, negative, or huge (> 16384) entries rejected individually
+    client_resolve_aspect_hints(PAspect, 16, 0, 16, 9, &alim);
+    assert(alim.has_aspect == 1 && alim.min_aspect_num == 0 && alim.max_aspect_num == 16 && alim.max_aspect_den == 9);
+    client_resolve_aspect_hints(PAspect, -4, 3, 16, 9, &alim);
+    assert(alim.has_aspect == 1 && alim.min_aspect_num == 0 && alim.max_aspect_num == 16 && alim.max_aspect_den == 9);
+    client_resolve_aspect_hints(PAspect, 100000, 50000, 16, 9, &alim);
+    assert(alim.has_aspect == 1 && alim.min_aspect_num == 0 && alim.max_aspect_num == 16 && alim.max_aspect_den == 9);
+    client_resolve_aspect_hints(PAspect, 16, 0, -4, 3, &alim);
+    assert(alim.has_aspect == 0);
+    client_resolve_aspect_hints(0, 16, 9, 16, 9, &alim);
+    assert(alim.has_aspect == 0);
+    // Single valid bound clamped cleanly
+    client_resolve_aspect_hints(PAspect, 4, 3, 0, 0, &alim);
+    assert(alim.has_aspect == 1 && alim.min_aspect_num == 4 && alim.min_aspect_den == 3 &&
+           alim.max_aspect_num == 0 && alim.max_aspect_den == 0);
+
     printf("test_client_props passed!\n");
     return 0;
 }

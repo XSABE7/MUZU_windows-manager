@@ -220,6 +220,49 @@ int main(void) {
            wm_resolve_resize_dir(0, 0, 80, 60, 10, 30) == WM_MOVERESIZE_SIZE_BOTTOMLEFT);
     assert(wm_resolve_resize_dir(0, 0, 0, 0, 0, 0) == WM_MOVERESIZE_SIZE_BOTTOMRIGHT);
 
+    // Test 10: PAspect ratio enforcement with PBaseSize, PMinSize/PMaxSize, and overflow guard
+    SizeLimits asp = {
+        .min_w = 160, .min_h = 90, .max_w = 1600, .max_h = 900,
+        .base_w = 0, .base_h = 0, .inc_w = 1, .inc_h = 1,
+        .has_aspect = 1,
+        .min_aspect_num = 16, .min_aspect_den = 9,
+        .max_aspect_num = 16, .max_aspect_den = 9
+    };
+    int aw = 800, ah = 600;
+    wm_apply_aspect_ratio(&aw, &ah, &asp, WM_MOVERESIZE_SIZE_BOTTOMRIGHT);
+    assert(aw == 800 && ah == 450);
+
+    // Dragging pure bottom edge adjusts width to maintain 16:9
+    aw = 800; ah = 900;
+    wm_apply_aspect_ratio(&aw, &ah, &asp, WM_MOVERESIZE_SIZE_BOTTOM);
+    assert(aw == 1600 && ah == 900);
+
+    // Zero/INT_MAX safe guard (no div-by-zero or overflow)
+    SizeLimits bad_asp = asp;
+    bad_asp.min_aspect_num = 2147483647;
+    bad_asp.min_aspect_den = 0;
+    bad_asp.max_aspect_num = 0;
+    bad_asp.max_aspect_den = -1;
+    aw = 500; ah = 400;
+    wm_apply_aspect_ratio(&aw, &ah, &bad_asp, WM_MOVERESIZE_SIZE_BOTTOMRIGHT);
+    assert(aw == 500 && ah == 400);
+
+    // Clamped resize with PAspect + PBaseSize respects frame/base offset and [min, max]
+    SizeLimits asp_base = {
+        .min_w = 200, .min_h = 150, .max_w = 1000, .max_h = 700,
+        .base_w = 20, .base_h = 30, .inc_w = 1, .inc_h = 1,
+        .has_aspect = 1,
+        .min_aspect_num = 16, .min_aspect_den = 9,
+        .max_aspect_num = 16, .max_aspect_den = 9
+    };
+    rx = 0; ry = 0; rw = 0; rh = 0;
+    wm_compute_resize_rect_clamped(100, 100, 660, 390, 0, 100, WM_MOVERESIZE_SIZE_BOTTOMRIGHT,
+                                   &asp_base, &rx, &ry, &rw, &rh);
+    // width 660 - base 20 = 640 content; 16:9 -> 360 content + base 30 = 390 outer
+    assert(rw >= asp_base.min_w && rw <= asp_base.max_w);
+    assert(rh >= asp_base.min_h && rh <= asp_base.max_h);
+    assert(rh == 390 && rw == 660);
+
     printf("test_layout passed!\n");
     return 0;
 }

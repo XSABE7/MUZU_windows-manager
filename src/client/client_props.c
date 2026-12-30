@@ -477,6 +477,41 @@ int client_supports_resize(Display *dpy, Window win) {
                                           hints.max_width, hints.max_height);
 }
 
+void client_resolve_aspect_hints(long flags, int min_num, int min_den,
+                                 int max_num, int max_den, SizeLimits *out) {
+    if (!out) return;
+    out->has_aspect = 0;
+    out->min_aspect_num = 0;
+    out->min_aspect_den = 0;
+    out->max_aspect_num = 0;
+    out->max_aspect_den = 0;
+    if (!(flags & PAspect)) return;
+
+    int min_ok = (min_num > 0 && min_den > 0 && min_num <= 16384 && min_den <= 16384);
+    int max_ok = (max_num > 0 && max_den > 0 && max_num <= 16384 && max_den <= 16384);
+    if (!min_ok && !max_ok) return;
+
+    if (min_ok && max_ok) {
+        long long lhs = (long long)min_num * (long long)max_den;
+        long long rhs = (long long)max_num * (long long)min_den;
+        if (lhs > rhs) {
+            int tn = min_num, td = min_den;
+            min_num = max_num; min_den = max_den;
+            max_num = tn; max_den = td;
+        }
+    }
+
+    out->has_aspect = 1;
+    if (min_ok) {
+        out->min_aspect_num = min_num;
+        out->min_aspect_den = min_den;
+    }
+    if (max_ok) {
+        out->max_aspect_num = max_num;
+        out->max_aspect_den = max_den;
+    }
+}
+
 void client_resolve_size_limits_ex(long flags, int hint_min_w, int hint_min_h,
                                    int hint_max_w, int hint_max_h,
                                    int hint_base_w, int hint_base_h,
@@ -524,6 +559,11 @@ void client_resolve_size_limits_ex(long flags, int hint_min_w, int hint_min_h,
     out->base_h = base_h + th;
     out->inc_w = inc_w;
     out->inc_h = inc_h;
+    out->has_aspect = 0;
+    out->min_aspect_num = 0;
+    out->min_aspect_den = 0;
+    out->max_aspect_num = 0;
+    out->max_aspect_den = 0;
 }
 
 void client_resolve_size_limits(long flags, int hint_min_w, int hint_min_h,
@@ -566,6 +606,10 @@ void client_get_size_limits_ex(Display *dpy, Window win, int work_w, int work_h,
                                   hints.width_inc, hints.height_inc,
                                   work_w, work_h, top_inset_h,
                                   default_min_w, default_min_h, out);
+    client_resolve_aspect_hints(hints.flags,
+                                hints.min_aspect.x, hints.min_aspect.y,
+                                hints.max_aspect.x, hints.max_aspect.y,
+                                out);
 }
 
 void client_get_size_limits(Display *dpy, Window win, int work_w, int work_h,

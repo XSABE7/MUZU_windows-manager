@@ -95,6 +95,10 @@ int client_size_hints_allow_resize(long flags, int min_w, int min_h, int max_w, 
 // Query WM_NORMAL_HINTS to determine if window can be resized
 int client_supports_resize(Display *dpy, Window win);
 
+// Resolve ICCCM PAspect ratio hints safely into SizeLimits
+void client_resolve_aspect_hints(long flags, int min_num, int min_den,
+                                 int max_num, int max_den, SizeLimits *out);
+
 // Resolve outer-frame resize limits combining WM_NORMAL_HINTS and monitor workarea.
 // Uses app's PMinSize when provided; otherwise falls back to default_min_w/default_min_h.
 void client_resolve_size_limits_ex(long flags, int hint_min_w, int hint_min_h,

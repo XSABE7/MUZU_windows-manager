@@ -362,10 +362,10 @@ void ev_handle_motion_notify(WmState *st, XEvent *ev) {
             int fh_extra = ft + fb;
             if (lim.min_w < 1000000) lim.min_w += fw_extra;
             if (lim.max_w > 0 && lim.max_w < 1000000) lim.max_w += fw_extra;
-            if (lim.base_w > 0 && lim.base_w < 1000000) lim.base_w += fw_extra;
+            if ((lim.base_w > 0 || lim.has_aspect) && lim.base_w < 1000000) lim.base_w += fw_extra;
             if (lim.min_h < 1000000) lim.min_h += fh_extra;
             if (lim.max_h > 0 && lim.max_h < 1000000) lim.max_h += fh_extra;
-            if (lim.base_h > 0 && lim.base_h < 1000000) lim.base_h += fh_extra;
+            if ((lim.base_h > 0 || lim.has_aspect) && lim.base_h < 1000000) lim.base_h += fh_extra;
             int nx = rc->x, ny = rc->y;
             int nw = rc->width, nh = rc->height;
             wm_compute_resize_rect_in_bounds(st->drag.orig_x, st->drag.orig_y,
