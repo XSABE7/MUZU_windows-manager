@@ -6,6 +6,7 @@
 
 #include <X11/Xlib.h>
 #include "wm.h"
+#include "monitors.h"
 
 typedef struct {
     int has_fullscreen;
@@ -118,6 +119,23 @@ void ewmh_set_frame_extents(Display *dpy, Window win, int left, int right, int t
 
 // Publish _NET_WM_ALLOWED_ACTIONS on a client window
 void ewmh_set_allowed_actions(Display *dpy, Window win, int can_fullscreen);
+
+// Publish _NET_WM_ALLOWED_ACTIONS including _NET_WM_ACTION_SHADE when can_shade != 0
+void ewmh_set_allowed_actions_ex(Display *dpy, Window win, int can_fullscreen, int can_shade);
+
+// Parse _NET_WM_BYPASS_COMPOSITOR value: 0=none, 1=bypass, 2=force composite (invalid -> 0)
+int ewmh_parse_bypass_compositor(long val);
+
+// Compute bounding box union of 4 monitor indices [top, bottom, left, right]. Returns 0 if invalid.
+int ewmh_compute_fullscreen_monitors_rect(const Monitor *mons, int mon_count,
+                                          const int indices[4],
+                                          int *out_x, int *out_y, int *out_w, int *out_h);
+
+// Returns 1 if client is eligible for _NET_WM_STATE_SHADED (floating SSD, non-fullscreen, non-minimized)
+int ewmh_client_can_shade(const Client *c);
+
+// Validate _NET_RESTACK_WINDOW detail (Above/Below/TopIf/BottomIf/Opposite)
+int ewmh_restack_mode_valid(int detail);
 
 // Publish ICCCM WM_STATE property (NormalState / IconicState / WithdrawnState)
 void ewmh_set_wm_state(Display *dpy, Window win, long state);

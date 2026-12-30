@@ -351,7 +351,27 @@ void wm_migrate_disconnected_monitors(WmState *st) {
         int max_h = (wh > 2 * cbw + 10) ? (wh - 2 * cbw) : 10;
 
         if (c->is_fullscreen) {
-            if (!rect_intersects_any_monitor(st, active_count, c->x, c->y, c->width, c->height)) {
+            if (c->has_fullscreen_monitors) {
+                int fx = 0, fy = 0, fw = 0, fh = 0;
+                if (!ewmh_compute_fullscreen_monitors_rect(st->monitors, active_count,
+                                                           c->fs_monitors, &fx, &fy, &fw, &fh)) {
+                    c->has_fullscreen_monitors = 0;
+                    if (st->atoms.net_wm_fullscreen_monitors != None) {
+                        XDeleteProperty(st->dpy, c->win, st->atoms.net_wm_fullscreen_monitors);
+                    }
+                    c->x = prim_cfg.mon_x;
+                    c->y = prim_cfg.mon_y;
+                    c->width = prim_cfg.screen_width > 0 ? prim_cfg.screen_width : max_w;
+                    c->height = prim_cfg.screen_height > 0 ? prim_cfg.screen_height : max_h;
+                } else {
+                    c->x = fx;
+                    c->y = fy;
+                    c->width = fw;
+                    c->height = fh;
+                }
+                wm_client_sync_geometry(st, c);
+                wm_send_synthetic_configure_notify(st, c);
+            } else if (!rect_intersects_any_monitor(st, active_count, c->x, c->y, c->width, c->height)) {
                 c->x = prim_cfg.mon_x;
                 c->y = prim_cfg.mon_y;
                 c->width = prim_cfg.screen_width > 0 ? prim_cfg.screen_width : max_w;

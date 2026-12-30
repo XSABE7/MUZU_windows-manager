@@ -46,6 +46,11 @@ void wm_client_sync_geometry(WmState *st, Client *c) {
     Window outer = client_outer_win(c);
     unsigned int w = (unsigned int)((c->width > 0) ? c->width : 1);
     unsigned int h = (unsigned int)((c->height > 0) ? c->height : 1);
+    if (c->is_shaded && c->frame != None && c->frame_th > 0) {
+        XMoveResizeWindow(d, c->frame, c->x, c->y, w, (unsigned int)c->frame_th);
+        wm_client_render_titlebar(st, c);
+        return;
+    }
     XMoveResizeWindow(d, outer, c->x, c->y, w, h);
     if (c->frame != None) {
         frame_sync_inner_window(d, &st->beb4u, c);
@@ -148,6 +153,11 @@ int wm_client_ensure_deco_frame(WmState *st, Client *c, int map_now) {
     c->height = frame_h;
     ewmh_set_frame_extents(d, c->win, fl, fr, ft, fb);
     beb4u_apply_border(d, &st->beb4u, c);
+    if (c->bypass_compositor > 0 && st->atoms.net_wm_bypass_compositor != None) {
+        unsigned long bc = (unsigned long)c->bypass_compositor;
+        XChangeProperty(d, c->frame, st->atoms.net_wm_bypass_compositor, XA_CARDINAL, 32,
+                        PropModeReplace, (unsigned char *)&bc, 1);
+    }
 
     if ((map_now || was_mapped) && !c->is_minimized && !c->ws_hidden) {
         XMapWindow(d, c->win);

@@ -179,6 +179,8 @@ void ev_handle_property_notify(WmState *st, XEvent *ev) {
             } else if (atom == XA_WM_NORMAL_HINTS) {
                 c->can_fullscreen = client_supports_fullscreen(st->dpy, c->win);
                 c->can_resize = client_supports_resize(st->dpy, c->win);
+            } else if (w == c->win && atom == st->atoms.net_wm_bypass_compositor) {
+                wm_sync_bypass_compositor(st, c);
             } else if (w == c->win && atom == XA_WM_TRANSIENT_FOR) {
                 Window new_trans = client_get_transient_for(st->dpy, c->win);
                 if (new_trans != c->transient_for) {

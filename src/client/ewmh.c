@@ -21,6 +21,7 @@ typedef struct {
     Atom net_wm_state_skip_taskbar;
     Atom net_wm_state_skip_pager;
     Atom net_wm_state_modal;
+    Atom net_wm_state_shaded;
     Atom net_frame_extents;
     Atom net_allowed_actions;
     Atom net_action_move;
@@ -31,6 +32,9 @@ typedef struct {
     Atom net_action_fs;
     Atom net_action_close;
     Atom net_action_desk;
+    Atom net_action_shade;
+    Atom net_wm_bypass_compositor;
+    Atom net_wm_fullscreen_monitors;
     Atom wm_state;
     Atom net_active;
     Atom net_wm_desktop;
@@ -56,6 +60,7 @@ static const EwmhAtoms *ewmh_atoms(Display *dpy) {
         g_ewmh_atoms.net_wm_state_skip_taskbar = XInternAtom(dpy, "_NET_WM_STATE_SKIP_TASKBAR", False);
         g_ewmh_atoms.net_wm_state_skip_pager = XInternAtom(dpy, "_NET_WM_STATE_SKIP_PAGER", False);
         g_ewmh_atoms.net_wm_state_modal = XInternAtom(dpy, "_NET_WM_STATE_MODAL", False);
+        g_ewmh_atoms.net_wm_state_shaded = XInternAtom(dpy, "_NET_WM_STATE_SHADED", False);
         g_ewmh_atoms.net_frame_extents = XInternAtom(dpy, "_NET_FRAME_EXTENTS", False);
         g_ewmh_atoms.net_allowed_actions = XInternAtom(dpy, "_NET_WM_ALLOWED_ACTIONS", False);
         g_ewmh_atoms.net_action_move = XInternAtom(dpy, "_NET_WM_ACTION_MOVE", False);
@@ -66,6 +71,9 @@ static const EwmhAtoms *ewmh_atoms(Display *dpy) {
         g_ewmh_atoms.net_action_fs = XInternAtom(dpy, "_NET_WM_ACTION_FULLSCREEN", False);
         g_ewmh_atoms.net_action_close = XInternAtom(dpy, "_NET_WM_ACTION_CLOSE", False);
         g_ewmh_atoms.net_action_desk = XInternAtom(dpy, "_NET_WM_ACTION_CHANGE_DESKTOP", False);
+        g_ewmh_atoms.net_action_shade = XInternAtom(dpy, "_NET_WM_ACTION_SHADE", False);
+        g_ewmh_atoms.net_wm_bypass_compositor = XInternAtom(dpy, "_NET_WM_BYPASS_COMPOSITOR", False);
+        g_ewmh_atoms.net_wm_fullscreen_monitors = XInternAtom(dpy, "_NET_WM_FULLSCREEN_MONITORS", False);
         g_ewmh_atoms.wm_state = XInternAtom(dpy, "WM_STATE", False);
         g_ewmh_atoms.net_active = XInternAtom(dpy, "_NET_ACTIVE_WINDOW", False);
         g_ewmh_atoms.net_wm_desktop = XInternAtom(dpy, "_NET_WM_DESKTOP", False);
@@ -460,7 +468,7 @@ void ewmh_sync_client_state_all(Display *dpy, const Client *c) {
     if (!dpy || !c || c->win == None) return;
 
     const EwmhAtoms *at = ewmh_atoms(dpy);
-    Atom atoms[12];
+    Atom atoms[14];
     int count = 0;
 
     if (c->is_fullscreen) atoms[count++] = at->net_wm_state_fs;
@@ -477,6 +485,7 @@ void ewmh_sync_client_state_all(Display *dpy, const Client *c) {
     if (c->skip_taskbar) atoms[count++] = at->net_wm_state_skip_taskbar;
     if (c->skip_pager) atoms[count++] = at->net_wm_state_skip_pager;
     if (c->is_modal) atoms[count++] = at->net_wm_state_modal;
+    if (c->is_shaded) atoms[count++] = at->net_wm_state_shaded;
 
     if (count == 0) {
         XDeleteProperty(dpy, c->win, at->net_wm_state);
@@ -614,10 +623,10 @@ void ewmh_set_frame_extents(Display *dpy, Window win, int left, int right, int t
                     (unsigned char *)extents, 4);
 }
 
-void ewmh_set_allowed_actions(Display *dpy, Window win, int can_fullscreen) {
+void ewmh_set_allowed_actions_ex(Display *dpy, Window win, int can_fullscreen, int can_shade) {
     if (!dpy || win == None) return;
     const EwmhAtoms *at = ewmh_atoms(dpy);
-    Atom atoms[8];
+    Atom atoms[9];
     int count = 0;
     atoms[count++] = at->net_action_move;
     atoms[count++] = at->net_action_min;
@@ -629,8 +638,56 @@ void ewmh_set_allowed_actions(Display *dpy, Window win, int can_fullscreen) {
         atoms[count++] = at->net_action_max_v;
         atoms[count++] = at->net_action_fs;
     }
+    if (can_shade) {
+        atoms[count++] = at->net_action_shade;
+    }
     XChangeProperty(dpy, win, at->net_allowed_actions, XA_ATOM, 32, PropModeReplace,
                     (unsigned char *)atoms, count);
+}
+
+void ewmh_set_allowed_actions(Display *dpy, Window win, int can_fullscreen) {
+    ewmh_set_allowed_actions_ex(dpy, win, can_fullscreen, 0);
+}
+
+int ewmh_parse_bypass_compositor(long val) {
+    if (val == 1 || val == 2) return (int)val;
+    return 0;
+}
+
+int ewmh_compute_fullscreen_monitors_rect(const Monitor *mons, int mon_count,
+                                          const int indices[4],
+                                          int *out_x, int *out_y, int *out_w, int *out_h) {
+    if (!mons || mon_count <= 0 || !indices) return 0;
+    for (int i = 0; i < 4; i++) {
+        if (indices[i] < 0 || indices[i] >= mon_count) return 0;
+    }
+    const Monitor *m_top = &mons[indices[0]];
+    const Monitor *m_bot = &mons[indices[1]];
+    const Monitor *m_left = &mons[indices[2]];
+    const Monitor *m_right = &mons[indices[3]];
+
+    int x1 = m_left->x;
+    int y1 = m_top->y;
+    int x2 = m_right->x + m_right->width;
+    int y2 = m_bot->y + m_bot->height;
+    if (x2 <= x1 || y2 <= y1) return 0;
+
+    if (out_x) *out_x = x1;
+    if (out_y) *out_y = y1;
+    if (out_w) *out_w = x2 - x1;
+    if (out_h) *out_h = y2 - y1;
+    return 1;
+}
+
+int ewmh_client_can_shade(const Client *c) {
+    if (!c) return 0;
+    return (c->mode == CLIENT_FLOATING && c->frame != None && c->frame_th > 0 &&
+            !c->is_fullscreen && !c->is_minimized) ? 1 : 0;
+}
+
+int ewmh_restack_mode_valid(int detail) {
+    return (detail == Above || detail == Below || detail == TopIf ||
+            detail == BottomIf || detail == Opposite) ? 1 : 0;
 }
 
 void ewmh_set_wm_state(Display *dpy, Window win, long state) {

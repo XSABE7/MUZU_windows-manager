@@ -390,6 +390,69 @@ int main(void) {
                                         &mx, &my, &mw, &mh);
     assert(mx == 1520 && my == 780 && mw == 400 && mh == 300);
 
+    // Test 16: _NET_WM_BYPASS_COMPOSITOR parser
+    assert(ewmh_parse_bypass_compositor(0) == 0);
+    assert(ewmh_parse_bypass_compositor(1) == 1);
+    assert(ewmh_parse_bypass_compositor(2) == 2);
+    assert(ewmh_parse_bypass_compositor(3) == 0);
+    assert(ewmh_parse_bypass_compositor(-1) == 0);
+
+    // Test 17: _NET_WM_FULLSCREEN_MONITORS bounding box & invalid indices
+    Monitor fm_mons[3] = {
+        { .x = 0,    .y = 0,   .width = 1920, .height = 1080, .primary = 1 },
+        { .x = 1920, .y = 0,   .width = 1920, .height = 1080, .primary = 0 },
+        { .x = 0,    .y = 1080,.width = 1280, .height = 720,  .primary = 0 }
+    };
+    int fx = 0, fy = 0, fw = 0, fh = 0;
+    int idx_single[4] = { 1, 1, 1, 1 };
+    assert(ewmh_compute_fullscreen_monitors_rect(fm_mons, 3, idx_single, &fx, &fy, &fw, &fh) == 1);
+    assert(fx == 1920 && fy == 0 && fw == 1920 && fh == 1080);
+
+    int idx_span[4] = { 0, 0, 0, 1 };
+    assert(ewmh_compute_fullscreen_monitors_rect(fm_mons, 3, idx_span, &fx, &fy, &fw, &fh) == 1);
+    assert(fx == 0 && fy == 0 && fw == 3840 && fh == 1080);
+
+    int idx_lshape[4] = { 0, 2, 0, 1 };
+    assert(ewmh_compute_fullscreen_monitors_rect(fm_mons, 3, idx_lshape, &fx, &fy, &fw, &fh) == 1);
+    assert(fx == 0 && fy == 0 && fw == 3840 && fh == 1800);
+
+    int idx_oob[4] = { 0, 3, 0, 1 };
+    assert(ewmh_compute_fullscreen_monitors_rect(fm_mons, 3, idx_oob, &fx, &fy, &fw, &fh) == 0);
+    int idx_neg[4] = { -1, 0, 0, 0 };
+    assert(ewmh_compute_fullscreen_monitors_rect(fm_mons, 3, idx_neg, &fx, &fy, &fw, &fh) == 0);
+    assert(ewmh_compute_fullscreen_monitors_rect(NULL, 3, idx_single, &fx, &fy, &fw, &fh) == 0);
+
+    // Test 18: _NET_WM_STATE_SHADED eligibility (floating SSD only)
+    Client sc = {0};
+    sc.mode = CLIENT_FLOATING;
+    sc.frame = 555;
+    sc.frame_th = 28;
+    assert(ewmh_client_can_shade(&sc) == 1);
+    sc.mode = CLIENT_TILED;
+    assert(ewmh_client_can_shade(&sc) == 0);
+    sc.mode = CLIENT_FLOATING;
+    sc.frame = None;
+    assert(ewmh_client_can_shade(&sc) == 0);
+    sc.frame = 555;
+    sc.frame_th = 0;
+    assert(ewmh_client_can_shade(&sc) == 0);
+    sc.frame_th = 28;
+    sc.is_fullscreen = 1;
+    assert(ewmh_client_can_shade(&sc) == 0);
+    sc.is_fullscreen = 0;
+    sc.is_minimized = 1;
+    assert(ewmh_client_can_shade(&sc) == 0);
+    assert(ewmh_client_can_shade(NULL) == 0);
+
+    // Test 19: _NET_RESTACK_WINDOW detail validation
+    assert(ewmh_restack_mode_valid(Above) == 1);
+    assert(ewmh_restack_mode_valid(Below) == 1);
+    assert(ewmh_restack_mode_valid(TopIf) == 1);
+    assert(ewmh_restack_mode_valid(BottomIf) == 1);
+    assert(ewmh_restack_mode_valid(Opposite) == 1);
+    assert(ewmh_restack_mode_valid(99) == 0);
+    assert(ewmh_restack_mode_valid(-1) == 0);
+
     client_remove(&t_head, 701);
     client_remove(&t_head, 702);
     client_remove(&t_head, 703);

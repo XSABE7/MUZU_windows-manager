@@ -192,6 +192,25 @@ void wm_raise_client_with_transients(WmState *st, Client *target_c) {
     wm_restack_layers(st);
 }
 
+void wm_restack_client_relative(WmState *st, Client *c, Window sibling, int detail) {
+    if (!st || !st->dpy || !c || !ewmh_restack_mode_valid(detail)) return;
+    if (c->is_minimized || c->ws_hidden || c->hidden_by_show_desktop) return;
+
+    XWindowChanges wc;
+    unsigned int mask = CWStackMode;
+    wc.stack_mode = detail;
+    if (sibling != None) {
+        Client *sib = client_find_by_any(st->clients, sibling);
+        if (!sib || sib == c || sib->is_minimized || sib->ws_hidden || sib->hidden_by_show_desktop) {
+            return;
+        }
+        wc.sibling = client_outer_win(sib);
+        mask |= CWSibling;
+    }
+    XConfigureWindow(st->dpy, client_outer_win(c), mask, &wc);
+    wm_restack_layers(st);
+}
+
 void wm_activate_client(WmState *st, Client *target_c) {
     if (!st || !st->dpy || !target_c) return;
 
@@ -344,6 +363,12 @@ void wm_move_client_to_monitor_step(WmState *st, Client *c, int delta) {
     dst_cfg.border_width = st->cfg.border_width;
 
     if (c->is_fullscreen) {
+        if (c->has_fullscreen_monitors) {
+            c->has_fullscreen_monitors = 0;
+            if (st->atoms.net_wm_fullscreen_monitors != None) {
+                XDeleteProperty(st->dpy, c->win, st->atoms.net_wm_fullscreen_monitors);
+            }
+        }
         int orig_sx = c->saved_fs_x, orig_sy = c->saved_fs_y;
         int orig_sw = c->saved_fs_w, orig_sh = c->saved_fs_h;
         ClientMode orig_fs_mode = c->saved_fs_mode;

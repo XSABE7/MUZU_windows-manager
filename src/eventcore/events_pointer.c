@@ -128,8 +128,10 @@ void ev_handle_button_press(WmState *st, XEvent *ev) {
                     return;
                 }
             }
-            int rdir = beb4u_hit_test_resize(&st->beb4u, c, c->width, c->height,
-                                             ev->xbutton.x, ev->xbutton.y);
+            int rdir = (!c->is_shaded)
+                ? beb4u_hit_test_resize(&st->beb4u, c, c->width, c->height,
+                                        ev->xbutton.x, ev->xbutton.y)
+                : -1;
             if (rdir >= 0) {
                 if (ewmh_can_drag_client(c) && c->can_resize) {
                     wm_start_client_drag(st, c, 1, rdir,
@@ -257,7 +259,7 @@ void ev_handle_motion_notify(WmState *st, XEvent *ev) {
     if (!st->drag.client) {
         Client *hc = client_find_by_any(st->clients, ev->xmotion.window);
         if (hc && hc->frame != None && ev->xmotion.window == hc->frame) {
-            int hover_dir = (hc->can_fullscreen && !hc->is_fullscreen)
+            int hover_dir = (hc->can_fullscreen && !hc->is_fullscreen && !hc->is_shaded)
                 ? beb4u_hit_test_resize(&st->beb4u, hc, hc->width, hc->height,
                                         ev->xmotion.x, ev->xmotion.y)
                 : -1;

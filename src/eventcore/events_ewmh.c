@@ -186,6 +186,27 @@ void ev_handle_client_message(WmState *st, XEvent *ev) {
         if (ext.has_modal && c->is_modal && !c->is_minimized && !c->ws_hidden) {
             wm_set_focused_client(st, c);
         }
+        if ((Atom)cm->data.l[1] == st->atoms.net_wm_state_shaded ||
+            (Atom)cm->data.l[2] == st->atoms.net_wm_state_shaded) {
+            int want_shade = ewmh_resolve_state_action(action, c->is_shaded);
+            wm_set_client_shaded(st, c, want_shade);
+        }
+    } else if (cm->message_type == st->atoms.net_wm_fullscreen_monitors) {
+        Client *c = client_find_by_any(st->clients, cm->window);
+        if (!c) return;
+        int idxs[4] = {
+            ev_clamp_int_range(cm->data.l[0], -1, 1024),
+            ev_clamp_int_range(cm->data.l[1], -1, 1024),
+            ev_clamp_int_range(cm->data.l[2], -1, 1024),
+            ev_clamp_int_range(cm->data.l[3], -1, 1024)
+        };
+        wm_apply_fullscreen_monitors(st, c, idxs);
+    } else if (cm->message_type == st->atoms.net_restack_window) {
+        Client *c = client_find_by_any(st->clients, cm->window);
+        if (!c) return;
+        Window sibling = (Window)cm->data.l[1];
+        int detail = (int)cm->data.l[2];
+        wm_restack_client_relative(st, c, sibling, detail);
     } else if (cm->message_type == st->atoms.wm_change_state) {
         Client *c = client_find_by_any(st->clients, cm->window);
         if (c) {

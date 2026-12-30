@@ -44,7 +44,12 @@ void wm_migrate_disconnected_monitors(WmState *st);
 void wm_set_focused_client(WmState *st, Client *c);
 void wm_raise_client_with_transients(WmState *st, Client *target_c);
 void wm_restack_layers(WmState *st);
+void wm_restack_client_relative(WmState *st, Client *c, Window sibling, int detail);
 void wm_update_ewmh_client_list(WmState *st);
+
+void wm_sync_bypass_compositor(WmState *st, Client *c);
+void wm_set_client_shaded(WmState *st, Client *c, int want);
+void wm_apply_fullscreen_monitors(WmState *st, Client *c, const int indices[4]);
 
 void wm_activate_client(WmState *st, Client *target_c);
 void wm_switch_to_workspace(WmState *st, int target_ws);
