@@ -65,7 +65,17 @@ static const char *const ATOM_NAMES[WM_ATOM_COUNT] = {
     "_MUZU_RELOAD_SETTINGS",
     "_NET_STARTUP_ID",
     "_NET_STARTUP_INFO_BEGIN",
-    "_NET_STARTUP_INFO"
+    "_NET_STARTUP_INFO",
+    "_NET_WM_PING",
+    "_NET_SHOWING_DESKTOP",
+    "_NET_WM_STATE_SHADED",
+    "_NET_WM_ACTION_SHADE",
+    "_NET_RESTACK_WINDOW",
+    "_NET_WM_BYPASS_COMPOSITOR",
+    "_NET_WM_FULLSCREEN_MONITORS",
+    "WM_PROTOCOLS",
+    "WM_COLORMAP_WINDOWS",
+    "SM_CLIENT_ID"
 };
 
 const char *const *wm_atoms_names(size_t *out_count) {
@@ -153,6 +163,16 @@ void wm_atoms_init(Display *dpy, WmAtoms *atoms) {
     atoms->net_startup_id = tmp[idx++];
     atoms->net_startup_info_begin = tmp[idx++];
     atoms->net_startup_info = tmp[idx++];
+    atoms->net_wm_ping = tmp[idx++];
+    atoms->net_showing_desktop = tmp[idx++];
+    atoms->net_wm_state_shaded = tmp[idx++];
+    atoms->net_wm_action_shade = tmp[idx++];
+    atoms->net_restack_window = tmp[idx++];
+    atoms->net_wm_bypass_compositor = tmp[idx++];
+    atoms->net_wm_fullscreen_monitors = tmp[idx++];
+    atoms->wm_protocols = tmp[idx++];
+    atoms->wm_colormap_windows = tmp[idx++];
+    atoms->sm_client_id = tmp[idx++];
 }
 
 int wm_atoms_get_supported_list(const WmAtoms *a, Atom *out, int max_count) {
@@ -213,7 +233,14 @@ int wm_atoms_get_supported_list(const WmAtoms *a, Atom *out, int max_count) {
         a->net_wm_sync_request_counter,
         a->net_startup_id,
         a->net_startup_info_begin,
-        a->net_startup_info
+        a->net_startup_info,
+        a->net_wm_ping,
+        a->net_showing_desktop,
+        a->net_wm_state_shaded,
+        a->net_wm_action_shade,
+        a->net_restack_window,
+        a->net_wm_bypass_compositor,
+        a->net_wm_fullscreen_monitors
     };
 
     int n = (max_count < WM_SUPPORTED_ATOM_COUNT) ? max_count : WM_SUPPORTED_ATOM_COUNT;

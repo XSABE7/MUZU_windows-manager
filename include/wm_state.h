@@ -40,6 +40,8 @@ typedef struct WmState {
     int xshape_event_base;
     int xshape_error_base;
     WmAtoms atoms;
+    Atom wm_sn_atom;
+    Colormap active_colormap;
     Time last_x_time;
     Time last_user_time;
 
@@ -79,6 +81,9 @@ typedef struct WmState {
     int sig_fd;
     unsigned int pending_settings_reload : 1;
     unsigned int should_quit : 1;
+    unsigned int showing_desktop : 1;
+    unsigned int replace_wm : 1;
+    unsigned int ping_next_serial;
 } WmState;
 
 #endif

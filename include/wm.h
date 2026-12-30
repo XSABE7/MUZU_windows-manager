@@ -86,9 +86,21 @@ typedef struct Client {
     unsigned int is_modal : 1;
     unsigned int has_user_time : 1;
     unsigned int can_resize : 1;
+    unsigned int is_shaded : 1;
+    unsigned int hidden_by_show_desktop : 1;
+    unsigned int has_fullscreen_monitors : 1;
+    unsigned int is_hung : 1;
+    unsigned int supports_ping : 1;
     unsigned int ignore_unmap;
     Time user_time;
     Window user_time_win;
+    int bypass_compositor;
+    int fs_monitors[4];
+    Colormap colormap;
+    Window *cmap_windows;
+    int cmap_window_count;
+    unsigned long ping_serial;
+    unsigned long long ping_sent_ms;
     int frame_th;
     int frame_left;
     int frame_right;
@@ -177,6 +189,11 @@ typedef struct {
     int base_h;
     int inc_w;
     int inc_h;
+    int has_aspect;
+    int min_aspect_num;
+    int min_aspect_den;
+    int max_aspect_num;
+    int max_aspect_den;
 } SizeLimits;
 
 int wm_resolve_resize_dir(int x, int y, int w, int h, int px, int py);
