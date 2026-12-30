@@ -31,6 +31,7 @@
 #include "theme.h"
 #include "ping.h"
 #include "wm_selection.h"
+#include "session.h"
 #include "ipc.h"
 
 #ifndef MUZUWM_VERSION
@@ -173,6 +174,7 @@ static void shutdown_wm(WmState *st) {
         st->wm_check_win = None;
     }
     sn_cleanup(st->dpy, st->root, &st->sn);
+    session_shutdown(&st->session);
     ipc_server_close(&st->ipc);
     XSync(st->dpy, True);
     XCloseDisplay(st->dpy);
@@ -342,6 +344,7 @@ static int run_gen_config_cli(int argc, char **argv) {
 
 int main(int argc, char **argv) {
     int replace_wm = 0;
+    const char *sm_client_id = NULL;
     for (int i = 1; i < argc; i++) {
         if (strcmp(argv[i], "--gen-config") == 0) {
             return run_gen_config_cli(argc, argv);
@@ -352,6 +355,18 @@ int main(int argc, char **argv) {
         }
         if (strcmp(argv[i], "--replace") == 0) {
             replace_wm = 1;
+        } else if (strcmp(argv[i], "--sm-client-id") == 0) {
+            if (i + 1 >= argc || !session_validate_client_id(argv[i + 1])) {
+                fprintf(stderr, "muzuwm: invalid --sm-client-id\n");
+                return 2;
+            }
+            sm_client_id = argv[++i];
+        } else if (strncmp(argv[i], "--sm-client-id=", 15) == 0) {
+            if (!session_validate_client_id(argv[i] + 15)) {
+                fprintf(stderr, "muzuwm: invalid --sm-client-id\n");
+                return 2;
+            }
+            sm_client_id = argv[i] + 15;
         }
     }
 
@@ -471,6 +486,9 @@ int main(int argc, char **argv) {
     wm_atoms_init(st->dpy, &st->atoms);
     sn_init(st->dpy, &st->sn);
     publish_wm_identity(st);
+    session_init(&st->session, sm_client_id, (argc > 0) ? argv[0] : "muzuwm", &running);
+    session_publish_client_id(st->dpy, st->root, st->wm_check_win,
+                              st->atoms.sm_client_id, &st->session);
 
     st->cfg.mon_x = st->monitors[0].x;
     st->cfg.mon_y = st->monitors[0].y;
@@ -570,10 +588,11 @@ int main(int argc, char **argv) {
             timeout_ms = 16;
         }
 #endif
-        struct pollfd pfds[3];
+        struct pollfd pfds[4];
         nfds_t nfds = 0;
         int sig_idx = -1;
         int ipc_idx = -1;
+        int sm_idx = -1;
         pfds[nfds].fd = x11_fd;
         pfds[nfds].events = POLLIN;
         pfds[nfds].revents = 0;
@@ -592,6 +611,13 @@ int main(int argc, char **argv) {
             pfds[nfds].revents = 0;
             nfds++;
         }
+        if (st->session.fd >= 0) {
+            sm_idx = (int)nfds;
+            pfds[nfds].fd = st->session.fd;
+            pfds[nfds].events = POLLIN;
+            pfds[nfds].revents = 0;
+            nfds++;
+        }
         int pr = poll(pfds, nfds, timeout_ms);
         if (pr < 0) {
             if (errno != EINTR) break;
@@ -604,6 +630,10 @@ int main(int argc, char **argv) {
         if (running && !st->should_quit && pr > 0 && ipc_idx >= 0 &&
             (pfds[ipc_idx].revents & POLLIN)) {
             ipc_handle_pending(st);
+        }
+        if (running && !st->should_quit && pr > 0 && sm_idx >= 0 &&
+            (pfds[sm_idx].revents & (POLLIN | POLLHUP | POLLERR))) {
+            session_process_events(&st->session);
         }
     }
 

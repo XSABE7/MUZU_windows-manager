@@ -811,9 +811,16 @@ void ipc_format_state_json(const WmState *st, IpcBuf *out) {
                     esc_ver, st->cfg.current_workspace, st->num_workspaces,
                     st->monitor_count, mode_str, client_count);
     if (focused_win != 0) {
-        ipc_buf_appendf(out, "\"0x%lx\"}\n", focused_win);
+        ipc_buf_appendf(out, "\"0x%lx\"", focused_win);
     } else {
-        ipc_buf_append(out, "null}\n");
+        ipc_buf_append(out, "null");
+    }
+    if (st->session.client_id[0] != '\0') {
+        char esc_sm[SESSION_MAX_CLIENT_ID * 6 + 1];
+        ipc_json_escape(st->session.client_id, esc_sm, sizeof(esc_sm));
+        ipc_buf_appendf(out, ",\"sm_client_id\":\"%s\"}\n", esc_sm);
+    } else {
+        ipc_buf_append(out, ",\"sm_client_id\":null}\n");
     }
 }
 
