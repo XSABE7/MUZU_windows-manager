@@ -475,6 +475,7 @@ def _msg_usage():
         "Commands:\n"
         "  version | state | workspaces | monitors | clients | reload\n"
         "  focus <window_id>\n"
+        "  ping <window_id>\n"
         "  cmd <action>\n"
     )
 

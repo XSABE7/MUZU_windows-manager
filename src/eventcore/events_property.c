@@ -10,6 +10,7 @@
 #include "ewmh.h"
 #include "workspace.h"
 #include "wm_sync.h"
+#include "ping.h"
 
 static void apply_settings_reload(WmState *st) {
     st->cfg.master_count = config_get_master_count();
@@ -181,6 +182,8 @@ void ev_handle_property_notify(WmState *st, XEvent *ev) {
                 c->can_resize = client_supports_resize(st->dpy, c->win);
             } else if (w == c->win && atom == st->atoms.net_wm_bypass_compositor) {
                 wm_sync_bypass_compositor(st, c);
+            } else if (w == c->win && atom == st->atoms.wm_protocols) {
+                c->supports_ping = wm_ping_client_supports(st->dpy, c->win, st->atoms.net_wm_ping) ? 1U : 0U;
             } else if (w == c->win && atom == XA_WM_TRANSIENT_FOR) {
                 Window new_trans = client_get_transient_for(st->dpy, c->win);
                 if (new_trans != c->transient_for) {

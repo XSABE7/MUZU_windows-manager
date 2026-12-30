@@ -104,7 +104,7 @@ void ev_dispatch_shortcut_action(WmState *st, ShortcutActionType type,
             wm_bsp_equalize(st, focused);
             break;
         case SHORTCUT_ACT_CLOSE:
-            if (focused) client_close(st->dpy, focused->win);
+            if (focused) wm_close_client(st, focused);
             break;
         case SHORTCUT_ACT_MINIMIZE:
             if (focused) wm_minimize_client(st, focused);

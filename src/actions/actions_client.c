@@ -6,7 +6,9 @@
 #include <string.h>
 #include <X11/Xlib.h>
 #include <X11/Xutil.h>
+#include <stdio.h>
 #include "actions_internal.h"
+#include "ping.h"
 #include "frame.h"
 #include "moveresize.h"
 #include "client_props.h"
@@ -124,6 +126,26 @@ void wm_apply_fullscreen_monitors(WmState *st, Client *c, const int indices[4]) 
         Window outer = client_outer_win(c);
         XMoveResizeWindow(st->dpy, outer, fx, fy, (unsigned int)fw, (unsigned int)fh);
         wm_send_synthetic_configure_notify(st, c);
+    }
+}
+
+void wm_close_client(WmState *st, Client *c) {
+    if (!st || !st->dpy || !c || c->win == None) return;
+    if (c->is_hung) {
+        fprintf(stderr, "muzuwm: warning: window 0x%lx is unresponsive; killing client\n",
+                (unsigned long)c->win);
+        XKillClient(st->dpy, c->win);
+        return;
+    }
+    client_close(st->dpy, c->win);
+    if (c->supports_ping && c->ping_serial == 0UL) {
+        struct timespec ts;
+        unsigned long long now_ms = 0ULL;
+        if (clock_gettime(CLOCK_MONOTONIC, &ts) == 0) {
+            now_ms = (unsigned long long)ts.tv_sec * 1000ULL +
+                     (unsigned long long)(ts.tv_nsec / 1000000L);
+        }
+        wm_ping_send(st, c, now_ms);
     }
 }
 
@@ -508,6 +530,7 @@ void wm_client_manage(WmState *st, Window w) {
         }
     }
     ewmh_set_allowed_actions_ex(d, w, can_fs, ewmh_client_can_shade(c));
+    c->supports_ping = wm_ping_client_supports(d, w, st->atoms.net_wm_ping) ? 1U : 0U;
     wm_apply_client_border(st, c, 0);
     workspace_set_client_sticky(d, w, c->is_sticky, c->workspace);
     if (c->ws_hidden) {

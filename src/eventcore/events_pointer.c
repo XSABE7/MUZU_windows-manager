@@ -118,7 +118,7 @@ void ev_handle_button_press(WmState *st, XEvent *ev) {
                 Beb4uButton btn = beb4u_hit_test_button(&st->beb4u, c->width,
                                                         ev->xbutton.x, ev->xbutton.y);
                 if (btn == BEB4U_BTN_CLOSE) {
-                    client_close(st->dpy, c->win);
+                    wm_close_client(st, c);
                     return;
                 } else if (btn == BEB4U_BTN_MAXIMIZE) {
                     wm_toggle_maximize_client(st, c);

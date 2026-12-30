@@ -29,6 +29,7 @@
 #include "shape.h"
 #include "config_gen.h"
 #include "theme.h"
+#include "ping.h"
 #include "ipc.h"
 
 #ifndef MUZUWM_VERSION
@@ -215,6 +216,19 @@ static void ipc_dispatch_request(void *userdata, const char *line, IpcBuf *resp)
             wm_activate_client(st, c);
             XFlush(st->dpy);
             ipc_buf_appendf(resp, "{\"ok\":true,\"window\":\"0x%lx\"}\n", (unsigned long)c->win);
+            break;
+        }
+        case IPC_REQ_PING: {
+            Client *c = client_find_by_any(st->clients, (Window)req.window_id);
+            if (!c) {
+                ipc_buf_append(resp, "{\"ok\":false,\"error\":\"client_not_found\"}\n");
+                return;
+            }
+            unsigned long long now_ms = main_monotonic_ms();
+            int sent = wm_ping_send(st, c, now_ms);
+            XFlush(st->dpy);
+            ipc_buf_appendf(resp, "{\"ok\":%s,\"window\":\"0x%lx\",\"serial\":%lu}\n",
+                            sent ? "true" : "false", (unsigned long)c->win, c->ping_serial);
             break;
         }
         case IPC_REQ_CMD: {
@@ -508,11 +522,16 @@ int main(int argc, char **argv) {
         unsigned long long now_ms = main_monotonic_ms();
         sn_expire(&st->sn, now_ms);
         sn_update_root_cursor(st->dpy, st->root, &st->sn);
+        wm_ping_check_timeouts(st, now_ms);
         XFlush(st->dpy);
         int timeout_ms = wm_next_reload_timeout_ms(st);
         int sn_timeout_ms = sn_next_timeout_ms(&st->sn, now_ms);
         if (sn_timeout_ms >= 0 && (timeout_ms < 0 || sn_timeout_ms < timeout_ms)) {
             timeout_ms = sn_timeout_ms;
+        }
+        int ping_timeout_ms = wm_ping_next_timeout_ms(st, now_ms);
+        if (ping_timeout_ms >= 0 && (timeout_ms < 0 || ping_timeout_ms < timeout_ms)) {
+            timeout_ms = ping_timeout_ms;
         }
 #ifdef HAVE_GTK3
         if (st->desktop_menu.is_visible && st->desktop_menu.gtk_menu != NULL &&

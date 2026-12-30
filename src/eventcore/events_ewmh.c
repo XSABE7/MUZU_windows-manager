@@ -10,10 +10,16 @@
 #include "moveresize.h"
 #include "client_props.h"
 #include "ewmh.h"
+#include "ping.h"
 #include "workspace.h"
 
 void ev_handle_client_message(WmState *st, XEvent *ev) {
     XClientMessageEvent *cm = &ev->xclient;
+    if (cm->window == st->root && cm->message_type == st->atoms.wm_protocols &&
+        (Atom)cm->data.l[0] == st->atoms.net_wm_ping) {
+        wm_ping_handle_reply(st, cm);
+        return;
+    }
     if (cm->message_type == st->atoms.net_active) {
         Client *c = client_find_by_any(st->clients, cm->window);
         if (c) wm_activate_client(st, c);
@@ -307,7 +313,7 @@ void ev_handle_client_message(WmState *st, XEvent *ev) {
         }
     } else if (cm->message_type == st->atoms.net_close_window) {
         Client *c = client_find_by_any(st->clients, cm->window);
-        if (c) client_close(st->dpy, c->win);
+        if (c) wm_close_client(st, c);
     } else if (cm->message_type == st->atoms.net_cur_desktop) {
         int target_ws = ewmh_parse_desktop_index(cm->data.l[0], st->num_workspaces);
         if (target_ws >= 0) wm_switch_to_workspace(st, target_ws);

@@ -350,6 +350,13 @@ int ipc_parse_request(const char *line, IpcRequest *out) {
         out->window_id = wid;
         return 1;
     }
+    if (strcmp(verb, "ping") == 0) {
+        unsigned long wid = 0;
+        if (!parse_window_id(arg, &wid)) return 0;
+        out->kind = IPC_REQ_PING;
+        out->window_id = wid;
+        return 1;
+    }
     if (strcmp(verb, "cmd") == 0) {
         size_t alen = strlen(arg);
         if (alen == 0 || alen >= sizeof(out->arg)) return 0;
@@ -865,7 +872,7 @@ void ipc_format_clients_json(const WmState *st, IpcBuf *out) {
                         "\"workspace\":%d,\"monitor\":%d,"
                         "\"x\":%d,\"y\":%d,\"width\":%d,\"height\":%d,"
                         "\"mode\":\"%s\",\"focused\":%s,\"minimized\":%s,"
-                        "\"maximized\":%s,\"fullscreen\":%s,\"sticky\":%s}",
+                        "\"maximized\":%s,\"fullscreen\":%s,\"sticky\":%s,\"hung\":%s}",
                         first ? "" : ",",
                         (unsigned long)c->win, (unsigned long)c->frame, esc_title,
                         c->workspace, mon_idx,
@@ -875,7 +882,8 @@ void ipc_format_clients_json(const WmState *st, IpcBuf *out) {
                         c->is_minimized ? "true" : "false",
                         c->is_maximized ? "true" : "false",
                         c->is_fullscreen ? "true" : "false",
-                        c->is_sticky ? "true" : "false");
+                        c->is_sticky ? "true" : "false",
+                        c->is_hung ? "true" : "false");
         first = 0;
         if (out->overflow) break;
     }

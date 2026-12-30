@@ -143,6 +143,11 @@ static void test_parse_request(void) {
     assert(ipc_parse_request("  focus   42  \n", &req) == 1);
     assert(req.kind == IPC_REQ_FOCUS && req.window_id == 42UL);
 
+    assert(ipc_parse_request("ping 0x12ab", &req) == 1);
+    assert(req.kind == IPC_REQ_PING && req.window_id == 0x12abUL);
+    assert(ipc_parse_request("ping 0", &req) == 0);
+    assert(ipc_parse_request("ping", &req) == 0);
+
     assert(ipc_parse_request("cmd tile_left", &req) == 1);
     assert(req.kind == IPC_REQ_CMD && strcmp(req.arg, "tile_left") == 0);
     assert(ipc_parse_request("  cmd   workspace_2 \r\n", &req) == 1);

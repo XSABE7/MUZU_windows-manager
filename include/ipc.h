@@ -37,6 +37,7 @@ typedef enum {
     IPC_REQ_CLIENTS,
     IPC_REQ_RELOAD,
     IPC_REQ_FOCUS,
+    IPC_REQ_PING,
     IPC_REQ_CMD
 } IpcReqKind;
 
