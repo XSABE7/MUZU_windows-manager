@@ -476,8 +476,8 @@ void ewmh_sync_client_state_all(Display *dpy, const Client *c) {
         atoms[count++] = at->net_wm_state_max_h;
         atoms[count++] = at->net_wm_state_max_v;
     }
-    if (c->is_minimized) atoms[count++] = at->net_wm_state_hidden;
-    if (c->is_focused && !c->is_minimized) atoms[count++] = at->net_wm_state_focused;
+    if (c->is_minimized || c->hidden_by_show_desktop) atoms[count++] = at->net_wm_state_hidden;
+    if (c->is_focused && !c->is_minimized && !c->hidden_by_show_desktop) atoms[count++] = at->net_wm_state_focused;
     if (c->is_above) atoms[count++] = at->net_wm_state_above;
     if (c->is_below && !c->is_above) atoms[count++] = at->net_wm_state_below;
     if (c->is_sticky) atoms[count++] = at->net_wm_state_sticky;
@@ -685,6 +685,12 @@ int ewmh_client_can_shade(const Client *c) {
             !c->is_fullscreen && !c->is_minimized) ? 1 : 0;
 }
 
+int ewmh_should_show_desktop_hide(const Client *c, int current_ws) {
+    if (!c) return 0;
+    if (c->is_minimized || c->ws_hidden || c->hidden_by_show_desktop) return 0;
+    return (c->is_sticky || c->workspace == current_ws) ? 1 : 0;
+}
+
 int ewmh_restack_mode_valid(int detail) {
     return (detail == Above || detail == Below || detail == TopIf ||
             detail == BottomIf || detail == Opposite) ? 1 : 0;
@@ -832,7 +838,7 @@ void ewmh_apply_fullscreen(Display *dpy, Client *c, LayoutConfig *cfg, int enabl
 }
 
 Window ewmh_resolve_active_window(const Client *c) {
-    if (!c || c->is_minimized || c->ws_hidden) return None;
+    if (!c || c->is_minimized || c->ws_hidden || c->hidden_by_show_desktop) return None;
     return c->win;
 }
 

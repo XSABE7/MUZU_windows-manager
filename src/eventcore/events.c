@@ -188,7 +188,7 @@ static void handle_unmap_or_destroy(WmState *st, XEvent *ev) {
                 c->ignore_unmap--;
                 return;
             }
-            if (c->is_minimized || c->ws_hidden ||
+            if (c->is_minimized || c->ws_hidden || c->hidden_by_show_desktop ||
                 (!c->is_sticky && c->workspace != st->cfg.current_workspace)) {
                 return;
             }

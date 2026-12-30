@@ -85,6 +85,11 @@ static void publish_wm_identity(WmState *st) {
                     XA_WINDOW, 32, PropModeReplace, (unsigned char *)&st->wm_check_win, 1);
     XChangeProperty(st->dpy, st->root, st->atoms.net_wm_name, st->atoms.utf8_string,
                     8, PropModeReplace, (unsigned char *)"MUZUwm", 6);
+    if (st->atoms.net_showing_desktop != None) {
+        unsigned long sd = 0;
+        XChangeProperty(st->dpy, st->root, st->atoms.net_showing_desktop, XA_CARDINAL, 32,
+                        PropModeReplace, (unsigned char *)&sd, 1);
+    }
 }
 
 static void discover_existing_windows(WmState *st) {

@@ -69,11 +69,11 @@ void wm_restack_layers(WmState *st) {
 
     int total = 0;
     for (Client *c = st->clients; c; c = c->next) {
-        if (!c->is_minimized && !c->ws_hidden) total++;
+        if (!c->is_minimized && !c->ws_hidden && !c->hidden_by_show_desktop) total++;
     }
     if (total <= 1) {
         for (Client *c = st->clients; c; c = c->next) {
-            unsigned int new_top = (!c->is_minimized && !c->ws_hidden) ? 1U : 0U;
+            unsigned int new_top = (!c->is_minimized && !c->ws_hidden && !c->hidden_by_show_desktop) ? 1U : 0U;
             if (c->is_stack_top != new_top) {
                 c->is_stack_top = new_top;
                 if (c->is_focused) {
@@ -103,14 +103,14 @@ void wm_restack_layers(WmState *st) {
     if (XQueryTree(st->dpy, st->root, &qroot, &qparent, &children, &nchildren) && children) {
         for (unsigned int i = 0; i < nchildren; i++) {
             Client *c = client_find_by_any(st->clients, children[i]);
-            if (!c || c->is_minimized || c->ws_hidden) continue;
+            if (!c || c->is_minimized || c->ws_hidden || c->hidden_by_show_desktop) continue;
             if (client_outer_win(c) != children[i]) continue;
             if (n < total) arr[n++] = c;
         }
         XFree(children);
     }
     for (Client *c = st->clients; c; c = c->next) {
-        if (c->is_minimized || c->ws_hidden) continue;
+        if (c->is_minimized || c->ws_hidden || c->hidden_by_show_desktop) continue;
         int seen = 0;
         for (int i = 0; i < n; i++) {
             if (arr[i] == c) { seen = 1; break; }
@@ -136,7 +136,7 @@ void wm_restack_layers(WmState *st) {
         top_to_bottom[n - 1 - i] = client_outer_win(c);
     }
     for (Client *c = st->clients; c; c = c->next) {
-        if ((c->is_minimized || c->ws_hidden) && c->is_stack_top) {
+        if ((c->is_minimized || c->ws_hidden || c->hidden_by_show_desktop) && c->is_stack_top) {
             c->is_stack_top = 0U;
             if (c->is_focused) {
                 wm_update_client_focus_button_grabs(st->dpy, c);
@@ -213,6 +213,9 @@ void wm_restack_client_relative(WmState *st, Client *c, Window sibling, int deta
 
 void wm_activate_client(WmState *st, Client *target_c) {
     if (!st || !st->dpy || !target_c) return;
+    if (st->showing_desktop) {
+        wm_set_showing_desktop(st, 0);
+    }
 
     int switched = 0;
     if (!target_c->is_sticky && target_c->workspace != st->cfg.current_workspace) {

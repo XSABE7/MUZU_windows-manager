@@ -134,6 +134,9 @@ int ewmh_compute_fullscreen_monitors_rect(const Monitor *mons, int mon_count,
 // Returns 1 if client is eligible for _NET_WM_STATE_SHADED (floating SSD, non-fullscreen, non-minimized)
 int ewmh_client_can_shade(const Client *c);
 
+// Returns 1 if client should be hidden when entering _NET_SHOWING_DESKTOP
+int ewmh_should_show_desktop_hide(const Client *c, int current_ws);
+
 // Validate _NET_RESTACK_WINDOW detail (Above/Below/TopIf/BottomIf/Opposite)
 int ewmh_restack_mode_valid(int detail);
 

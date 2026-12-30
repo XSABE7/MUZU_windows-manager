@@ -300,6 +300,54 @@ static int point_in_any_monitor(const WmState *st, int active_count, int px, int
     return 0;
 }
 
+void wm_set_showing_desktop(WmState *st, int want) {
+    if (!st || !st->dpy || st->root == None) return;
+    int eff = want ? 1 : 0;
+    unsigned long val = (unsigned long)eff;
+    if (st->atoms.net_showing_desktop != None) {
+        XChangeProperty(st->dpy, st->root, st->atoms.net_showing_desktop, XA_CARDINAL, 32,
+                        PropModeReplace, (unsigned char *)&val, 1);
+    }
+    if (eff == (int)st->showing_desktop) return;
+    st->showing_desktop = (unsigned int)eff;
+
+    if (eff) {
+        for (Client *c = st->clients; c; c = c->next) {
+            if (!ewmh_should_show_desktop_hide(c, st->cfg.current_workspace)) continue;
+            c->hidden_by_show_desktop = 1;
+            Window outer = client_outer_win(c);
+            if (outer != None) {
+                workspace_set_slide_hint(st->dpy, outer, NULL);
+                if (c->frame == None) c->ignore_unmap++;
+                XUnmapWindow(st->dpy, outer);
+            }
+            ewmh_sync_client_state_all(st->dpy, c);
+        }
+        wm_set_focused_client(st, NULL);
+        wm_restack_layers(st);
+    } else {
+        Client *restore_focus = NULL;
+        for (Client *c = st->clients; c; c = c->next) {
+            if (!c->hidden_by_show_desktop) continue;
+            c->hidden_by_show_desktop = 0;
+            if (!c->is_minimized && !c->ws_hidden &&
+                (c->is_sticky || c->workspace == st->cfg.current_workspace)) {
+                if (c->frame != None && c->win != None) {
+                    XMapWindow(st->dpy, c->win);
+                }
+                Window outer = client_outer_win(c);
+                if (outer != None) XMapWindow(st->dpy, outer);
+                if (!restore_focus) restore_focus = c;
+            }
+            ewmh_sync_client_state_all(st->dpy, c);
+        }
+        wm_restack_layers(st);
+        if (restore_focus) {
+            wm_set_focused_client(st, restore_focus);
+        }
+    }
+}
+
 void wm_migrate_disconnected_monitors(WmState *st) {
     if (!st) return;
     int active_count = (st->monitor_count > 0) ? st->monitor_count : 1;

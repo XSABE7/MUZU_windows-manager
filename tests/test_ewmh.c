@@ -453,6 +453,26 @@ int main(void) {
     assert(ewmh_restack_mode_valid(99) == 0);
     assert(ewmh_restack_mode_valid(-1) == 0);
 
+    // Test 20: _NET_SHOWING_DESKTOP hide eligibility
+    Client sd = {0};
+    sd.workspace = 1;
+    assert(ewmh_should_show_desktop_hide(&sd, 1) == 1);
+    assert(ewmh_should_show_desktop_hide(&sd, 0) == 0);
+    sd.is_sticky = 1;
+    assert(ewmh_should_show_desktop_hide(&sd, 0) == 1);
+    sd.is_sticky = 0;
+    sd.is_minimized = 1;
+    assert(ewmh_should_show_desktop_hide(&sd, 1) == 0);
+    sd.is_minimized = 0;
+    sd.ws_hidden = 1;
+    assert(ewmh_should_show_desktop_hide(&sd, 1) == 0);
+    sd.ws_hidden = 0;
+    sd.hidden_by_show_desktop = 1;
+    assert(ewmh_should_show_desktop_hide(&sd, 1) == 0);
+    assert(ewmh_should_show_desktop_hide(NULL, 1) == 0);
+    // ewmh_resolve_active_window returns None when hidden_by_show_desktop is set
+    assert(ewmh_resolve_active_window(&sd) == None);
+
     client_remove(&t_head, 701);
     client_remove(&t_head, 702);
     client_remove(&t_head, 703);

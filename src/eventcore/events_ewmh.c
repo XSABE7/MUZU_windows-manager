@@ -201,6 +201,8 @@ void ev_handle_client_message(WmState *st, XEvent *ev) {
             ev_clamp_int_range(cm->data.l[3], -1, 1024)
         };
         wm_apply_fullscreen_monitors(st, c, idxs);
+    } else if (cm->message_type == st->atoms.net_showing_desktop) {
+        wm_set_showing_desktop(st, cm->data.l[0] != 0);
     } else if (cm->message_type == st->atoms.net_restack_window) {
         Client *c = client_find_by_any(st->clients, cm->window);
         if (!c) return;

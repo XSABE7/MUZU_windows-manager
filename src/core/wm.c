@@ -495,7 +495,7 @@ int wm_should_focus_on_enter(int ffm_enabled, int enter_mode, int enter_detail,
     if (!ffm_enabled) return 0;
     if (enter_mode != NotifyNormal || enter_detail == NotifyInferior) return 0;
     if (has_drag || menu_visible || alttab_visible) return 0;
-    if (!c || c->is_minimized || c->ws_hidden) return 0;
+    if (!c || c->is_minimized || c->ws_hidden || c->hidden_by_show_desktop) return 0;
     if ((!c->is_sticky && c->workspace != current_ws) || c->is_focused) return 0;
     return 1;
 }

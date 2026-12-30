@@ -522,6 +522,9 @@ void wm_client_manage(WmState *st, Window w) {
         }
         ewmh_sync_client_state_all(d, c);
     } else {
+        if (st->showing_desktop) {
+            wm_set_showing_desktop(st, 0);
+        }
         int want_max = (!want_fs && can_fs && ewmh_window_has_maximized_state(d, w));
         if (want_fs) {
             wm_apply_fullscreen_client(st, c, 1);

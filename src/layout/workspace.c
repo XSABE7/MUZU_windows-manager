@@ -150,7 +150,7 @@ int workspace_switch(Display *dpy, Window root, Client *clients, LayoutConfig *c
     for (Client *c = clients; c; c = c->next) {
         if (c->workspace == target_ws || c->is_sticky) {
             c->ws_hidden = 0;
-            if (!c->is_minimized) {
+            if (!c->is_minimized && !c->hidden_by_show_desktop) {
                 if (!c->is_sticky) {
                     workspace_set_slide_hint(dpy, client_outer_win(c), in_hint);
                 }
@@ -163,7 +163,7 @@ int workspace_switch(Display *dpy, Window root, Client *clients, LayoutConfig *c
             }
         } else {
             c->ws_hidden = 1;
-            if (!c->is_minimized) {
+            if (!c->is_minimized && !c->hidden_by_show_desktop) {
                 workspace_set_slide_hint(dpy, client_outer_win(c), out_hint);
                 unmap_client_windows(dpy, c);
             }
@@ -191,19 +191,19 @@ int workspace_move_client(Display *dpy, Client *c, Client *clients, LayoutConfig
     Client *next_focus = NULL;
     if (c->is_sticky) {
         c->ws_hidden = 0;
-        if (!c->is_minimized) {
+        if (!c->is_minimized && !c->hidden_by_show_desktop) {
             workspace_set_slide_hint(dpy, client_outer_win(c), NULL);
             map_client_windows(dpy, c);
         }
         next_focus = c;
     } else if (target_ws != cfg->current_workspace) {
         c->ws_hidden = 1;
-        if (!c->is_minimized) {
+        if (!c->is_minimized && !c->hidden_by_show_desktop) {
             workspace_set_slide_hint(dpy, client_outer_win(c), NULL);
             unmap_client_windows(dpy, c);
         }
         for (Client *curr = clients; curr; curr = curr->next) {
-            if (curr != c && !curr->is_minimized &&
+            if (curr != c && !curr->is_minimized && !curr->hidden_by_show_desktop &&
                 (curr->workspace == cfg->current_workspace || curr->is_sticky)) {
                 next_focus = curr;
                 break;
@@ -211,7 +211,7 @@ int workspace_move_client(Display *dpy, Client *c, Client *clients, LayoutConfig
         }
     } else {
         c->ws_hidden = 0;
-        if (!c->is_minimized) {
+        if (!c->is_minimized && !c->hidden_by_show_desktop) {
             workspace_set_slide_hint(dpy, client_outer_win(c), NULL);
             map_client_windows(dpy, c);
         }

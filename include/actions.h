@@ -50,6 +50,7 @@ void wm_update_ewmh_client_list(WmState *st);
 void wm_sync_bypass_compositor(WmState *st, Client *c);
 void wm_set_client_shaded(WmState *st, Client *c, int want);
 void wm_apply_fullscreen_monitors(WmState *st, Client *c, const int indices[4]);
+void wm_set_showing_desktop(WmState *st, int want);
 
 void wm_activate_client(WmState *st, Client *target_c);
 void wm_switch_to_workspace(WmState *st, int target_ws);
