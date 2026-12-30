@@ -336,6 +336,13 @@ void wm_handle_event(WmState *st, XEvent *ev) {
         case ButtonRelease:    ev_handle_button_release(st, ev); break;
         case Expose:           handle_expose(st, ev); break;
         case ClientMessage:    ev_handle_client_message(st, ev); break;
+        case SelectionClear:
+            if (st->wm_sn_atom != None &&
+                ev->xselectionclear.selection == st->wm_sn_atom &&
+                ev->xselectionclear.window == st->wm_check_win) {
+                st->should_quit = 1;
+            }
+            break;
         default:
             if (st->has_xrandr &&
                 (ev->type == st->rr_event_base + RRScreenChangeNotify ||

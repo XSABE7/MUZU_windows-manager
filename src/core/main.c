@@ -30,6 +30,7 @@
 #include "config_gen.h"
 #include "theme.h"
 #include "ping.h"
+#include "wm_selection.h"
 #include "ipc.h"
 
 #ifndef MUZUWM_VERSION
@@ -77,7 +78,9 @@ static void publish_wm_identity(WmState *st) {
     XChangeProperty(st->dpy, st->root, st->atoms.net_supported, XA_ATOM, 32,
                     PropModeReplace, (unsigned char *)supported, nsup);
 
-    st->wm_check_win = XCreateSimpleWindow(st->dpy, st->root, -1, -1, 1, 1, 0, 0, 0);
+    if (st->wm_check_win == None) {
+        st->wm_check_win = XCreateSimpleWindow(st->dpy, st->root, -1, -1, 1, 1, 0, 0, 0);
+    }
     XChangeProperty(st->dpy, st->wm_check_win, st->atoms.net_supporting_wm_check,
                     XA_WINDOW, 32, PropModeReplace, (unsigned char *)&st->wm_check_win, 1);
     XChangeProperty(st->dpy, st->wm_check_win, st->atoms.net_wm_name, st->atoms.utf8_string,
@@ -338,6 +341,7 @@ static int run_gen_config_cli(int argc, char **argv) {
 }
 
 int main(int argc, char **argv) {
+    int replace_wm = 0;
     for (int i = 1; i < argc; i++) {
         if (strcmp(argv[i], "--gen-config") == 0) {
             return run_gen_config_cli(argc, argv);
@@ -345,6 +349,9 @@ int main(int argc, char **argv) {
         if (strcmp(argv[i], "-v") == 0 || strcmp(argv[i], "--version") == 0) {
             printf("MUZUwm %s\n", MUZUWM_VERSION);
             return 0;
+        }
+        if (strcmp(argv[i], "--replace") == 0) {
+            replace_wm = 1;
         }
     }
 
@@ -390,6 +397,7 @@ int main(int argc, char **argv) {
     st->last_user_time = CurrentTime;
     st->running_flag = &running;
     st->sig_fd = sig_pipe[0];
+    st->replace_wm = replace_wm ? 1U : 0U;
     ipc_server_init(&st->ipc);
 
     st->dpy = XOpenDisplay(NULL);
@@ -411,17 +419,40 @@ int main(int argc, char **argv) {
     st->total_screen_w = DisplayWidth(st->dpy, st->screen);
     st->total_screen_h = DisplayHeight(st->dpy, st->screen);
 
+    st->wm_check_win = XCreateSimpleWindow(st->dpy, st->root, -1, -1, 1, 1, 0, 0, 0);
+    char wm_sn_name[32];
+    Time wm_sn_ts = CurrentTime;
+    if (wm_selection_format_atom_name(st->screen, wm_sn_name, sizeof(wm_sn_name))) {
+        st->wm_sn_atom = XInternAtom(st->dpy, wm_sn_name, False);
+        XSetErrorHandler(x_error_handler);
+        if (wm_selection_acquire_ex(st->dpy, st->root, st->wm_check_win, st->wm_sn_atom,
+                                    (int)st->replace_wm, WM_REPLACE_TIMEOUT_MS, &wm_sn_ts) != 0) {
+            fprintf(stderr, "muzuwm: could not acquire %s selection (use --replace to replace existing WM)\n",
+                    wm_sn_name);
+            XDestroyWindow(st->dpy, st->wm_check_win);
+            XCloseDisplay(st->dpy);
+            free(st);
+            if (sig_pipe[0] >= 0) close(sig_pipe[0]);
+            if (sig_pipe[1] >= 0) close(sig_pipe[1]);
+            return 1;
+        }
+    }
+
     wm_conflict_detected = 0;
     XSetErrorHandler(startup_xerror_handler);
     XSelectInput(st->dpy, st->root, ROOT_EVENT_MASK);
     XSync(st->dpy, False);
     if (wm_conflict_detected) {
         fprintf(stderr, "muzuwm: another window manager is already running\n");
+        XDestroyWindow(st->dpy, st->wm_check_win);
         XCloseDisplay(st->dpy);
         free(st);
         if (sig_pipe[0] >= 0) close(sig_pipe[0]);
         if (sig_pipe[1] >= 0) close(sig_pipe[1]);
         return 1;
+    }
+    if (st->wm_sn_atom != None) {
+        wm_selection_broadcast_manager(st->dpy, st->root, st->wm_check_win, st->wm_sn_atom, wm_sn_ts);
     }
 
     int rr_error_base = 0;
