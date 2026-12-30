@@ -57,6 +57,13 @@ void wm_set_focused_client(WmState *st, Client *c) {
     ewmh_set_active_window(d, st->root, active_win);
 }
 
+static int client_layer_rank(const Client *c) {
+    if (!c) return 0;
+    if (c->is_below) return -1;
+    if (c->is_above) return 1;
+    return 0;
+}
+
 void wm_restack_layers(WmState *st) {
     if (!st || !st->dpy || st->root == None) return;
 
@@ -65,6 +72,15 @@ void wm_restack_layers(WmState *st) {
         if (!c->is_minimized && !c->ws_hidden) total++;
     }
     if (total <= 1) {
+        for (Client *c = st->clients; c; c = c->next) {
+            unsigned int new_top = (!c->is_minimized && !c->ws_hidden) ? 1U : 0U;
+            if (c->is_stack_top != new_top) {
+                c->is_stack_top = new_top;
+                if (c->is_focused) {
+                    wm_update_client_focus_button_grabs(st->dpy, c);
+                }
+            }
+        }
         wm_update_ewmh_client_list(st);
         return;
     }
@@ -103,8 +119,29 @@ void wm_restack_layers(WmState *st) {
     }
 
     ewmh_sort_clients_with_transients(arr, n, st->clients);
-    for (int i = 0; i < n; i++) {
-        top_to_bottom[i] = client_outer_win(arr[n - 1 - i]);
+    int saw_below = 0, saw_normal = 0, saw_above = 0;
+    for (int i = n - 1; i >= 0; i--) {
+        Client *c = arr[i];
+        int lr = client_layer_rank(c);
+        unsigned int new_top = 0U;
+        if (lr < 0 && !saw_below) { new_top = 1U; saw_below = 1; }
+        else if (lr == 0 && !saw_normal) { new_top = 1U; saw_normal = 1; }
+        else if (lr > 0 && !saw_above) { new_top = 1U; saw_above = 1; }
+        if (c->is_stack_top != new_top) {
+            c->is_stack_top = new_top;
+            if (c->is_focused) {
+                wm_update_client_focus_button_grabs(st->dpy, c);
+            }
+        }
+        top_to_bottom[n - 1 - i] = client_outer_win(c);
+    }
+    for (Client *c = st->clients; c; c = c->next) {
+        if ((c->is_minimized || c->ws_hidden) && c->is_stack_top) {
+            c->is_stack_top = 0U;
+            if (c->is_focused) {
+                wm_update_client_focus_button_grabs(st->dpy, c);
+            }
+        }
     }
     if (n > 1) {
         XRestackWindows(st->dpy, top_to_bottom, n);

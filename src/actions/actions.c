@@ -205,7 +205,7 @@ void wm_update_client_focus_button_grabs(Display *d, const Client *c) {
     if (!d || !c || c->win == None) return;
     const unsigned int mouse_locks[4] = { 0, LockMask, Mod2Mask, LockMask | Mod2Mask };
     for (int l = 0; l < 4; l++) {
-        if (c->is_focused) {
+        if (c->is_focused && c->is_stack_top) {
             XUngrabButton(d, Button1, mouse_locks[l], c->win);
             XUngrabButton(d, Button3, mouse_locks[l], c->win);
         } else {

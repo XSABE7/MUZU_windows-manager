@@ -2,7 +2,7 @@
   <img src="muZU.jpg" alt="MUZUwm logo" width="128" height="128">
 </p>
 
-# MUZUwm
+                                # MUZUwm
 
 **A lightweight, hardened hybrid X11 window manager combining floating usability with dynamic BSP tiling.**
 
@@ -79,7 +79,7 @@ make
 sudo make install
 ```
 
-### Run in Nested Xephyr (Testing)
+### Run in Nested Xephyr (Testing) has know bug lag and picom not work on
 ```sh
 ./run-xephyr.sh 1280x720
 ```

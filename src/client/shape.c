@@ -100,3 +100,4 @@ void wm_shape_handle_event(WmState *st, XEvent *ev) {
         wm_shape_sync_frame(st, c);
     }
 }
+// 102 line of code and it good

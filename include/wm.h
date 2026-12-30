@@ -72,6 +72,7 @@ typedef struct Client {
     unsigned int is_fullscreen : 1;
     unsigned int saved_fs_maximized : 1;
     unsigned int is_focused : 1;
+    unsigned int is_stack_top : 1;
     unsigned int can_fullscreen : 1;
     unsigned int ws_hidden : 1;
     unsigned int is_above : 1;
