@@ -15,12 +15,12 @@
 #include "wm_sync.h"
 #include "colormap.h"
 
-void wm_set_focused_client(WmState *st, Client *c) {
+void wm_sync_focus_state(WmState *st, Client *c) {
     if (!st || !st->dpy) return;
     Display *d = st->dpy;
     if (c) {
-        Client *modal = ewmh_find_active_modal_descendant(st->clients, c, st->cfg.current_workspace);
-        if (modal) c = modal;
+        st->focus_seq_counter++;
+        c->focus_seq = st->focus_seq_counter;
     }
     for (Client *curr = st->clients; curr; curr = curr->next) {
         int was_focused = curr->is_focused;
@@ -43,20 +43,32 @@ void wm_set_focused_client(WmState *st, Client *c) {
         }
     }
     Window active_win = ewmh_resolve_active_window(c);
+    ewmh_set_active_window(d, st->root, active_win);
+    wm_colormap_install_for_client(st, c);
+}
+
+void wm_set_focused_client(WmState *st, Client *c) {
+    if (!st || !st->dpy) return;
+    Display *d = st->dpy;
+    if (c) {
+        Client *modal = ewmh_find_active_modal_descendant(st->clients, c, st->cfg.current_workspace);
+        if (modal) c = modal;
+    }
+    wm_sync_focus_state(st, c);
+    Window active_win = ewmh_resolve_active_window(c);
+    Time focus_time = st->last_x_time;
     if (c && active_win != None) {
         int set_input = 1, send_take_focus = 0;
         client_get_focus_model(d, c->win, &set_input, &send_take_focus);
         if (set_input) {
-            XSetInputFocus(d, c->win, RevertToPointerRoot, CurrentTime);
+            XSetInputFocus(d, c->win, RevertToPointerRoot, focus_time);
         }
         if (send_take_focus) {
-            client_send_take_focus(d, c->win, st->last_x_time);
+            client_send_take_focus(d, c->win, focus_time);
         }
     } else {
-        XSetInputFocus(d, st->root, RevertToPointerRoot, CurrentTime);
+        XSetInputFocus(d, st->root, RevertToPointerRoot, focus_time);
     }
-    ewmh_set_active_window(d, st->root, active_win);
-    wm_colormap_install_for_client(st, c);
 }
 
 static int client_layer_rank(const Client *c) {

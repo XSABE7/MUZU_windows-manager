@@ -339,6 +339,37 @@ void wm_handle_event(WmState *st, XEvent *ev) {
         case ColormapNotify:   wm_colormap_handle_notify(st, &ev->xcolormap); break;
         case Expose:           handle_expose(st, ev); break;
         case ClientMessage:    ev_handle_client_message(st, ev); break;
+        case MappingNotify:
+            XRefreshKeyboardMapping(&ev->xmapping);
+            if (ev->xmapping.request == MappingKeyboard) {
+                XUngrabKey(st->dpy, AnyKey, AnyModifier, st->root);
+                shortcuts_grab_keys(st->dpy, st->root, &st->sc);
+                if (st->alttab_enabled) {
+                    wm_grab_alttab_keys(st, 1);
+                }
+            }
+            break;
+        case FocusIn: {
+            XFocusChangeEvent *fe = &ev->xfocus;
+            if (fe->mode == NotifyGrab || fe->mode == NotifyUngrab) break;
+            if (fe->detail == NotifyPointer || fe->detail == NotifyInferior) break;
+            Client *c = client_find_by_any(st->clients, fe->window);
+            if (c && !c->is_focused && !client_is_hidden(c) &&
+                !st->alttab.is_visible && !st->desktop_menu.is_visible) {
+                wm_sync_focus_state(st, c);
+            }
+            break;
+        }
+        case FocusOut:
+            break;
+        case ReparentNotify: {
+            XReparentEvent *re = &ev->xreparent;
+            Client *c = client_find(st->clients, re->window);
+            if (c && re->parent != st->root && re->parent != c->frame) {
+                wm_client_teardown_ex(st, c->win, 0);
+            }
+            break;
+        }
         case SelectionClear:
             if (st->wm_sn_atom != None &&
                 ev->xselectionclear.selection == st->wm_sn_atom &&

@@ -263,6 +263,19 @@ int main(void) {
     assert(rh >= asp_base.min_h && rh <= asp_base.max_h);
     assert(rh == 390 && rw == 660);
 
+    // Test 11: MRU focus fallback picks highest focus_seq visible client on current workspace
+    Client m1 = {0}, m2 = {0}, m3 = {0};
+    m1.win = 1; m1.workspace = 0; m1.focus_seq = 10; m1.next = &m2;
+    m2.win = 2; m2.workspace = 0; m2.focus_seq = 30; m2.next = &m3;
+    m3.win = 3; m3.workspace = 1; m3.focus_seq = 99; m3.next = NULL;
+    assert(client_pick_mru_focus(&m1, 0, NULL) == &m2);
+    assert(client_pick_mru_focus(&m1, 0, &m2) == &m1);
+    m1.is_minimized = 1;
+    assert(client_pick_mru_focus(&m1, 0, &m2) == NULL);
+    m3.is_sticky = 1;
+    assert(client_pick_mru_focus(&m1, 0, &m2) == &m3);
+    assert(client_pick_mru_focus(NULL, 0, NULL) == NULL);
+
     printf("test_layout passed!\n");
     return 0;
 }

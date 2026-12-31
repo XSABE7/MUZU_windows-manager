@@ -130,14 +130,7 @@ void ev_handle_client_message(WmState *st, XEvent *ev) {
                             }
                         }
                         if (c->is_focused) {
-                            Client *next_focus = NULL;
-                            for (Client *curr = st->clients; curr; curr = curr->next) {
-                                if (curr != c && !client_is_hidden(curr) &&
-                                    (curr->workspace == st->cfg.current_workspace || curr->is_sticky)) {
-                                    next_focus = curr;
-                                    break;
-                                }
-                            }
+                            Client *next_focus = client_pick_mru_focus(st->clients, st->cfg.current_workspace, c);
                             wm_set_focused_client(st, next_focus);
                         }
                         restack_needed = 1;

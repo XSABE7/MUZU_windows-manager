@@ -123,6 +123,18 @@ Client *client_find_by_slot(Client *head, int slot) {
     return NULL;
 }
 
+Client *client_pick_mru_focus(Client *head, int current_ws, const Client *exclude) {
+    Client *best = NULL;
+    for (Client *curr = head; curr; curr = curr->next) {
+        if (curr == exclude || client_is_hidden(curr)) continue;
+        if (!curr->is_sticky && curr->workspace != current_ws) continue;
+        if (!best || curr->focus_seq > best->focus_seq) {
+            best = curr;
+        }
+    }
+    return best;
+}
+
 int client_count_tiled(Client *head) {
     int count = 0;
     for (Client *curr = head; curr; curr = curr->next) {

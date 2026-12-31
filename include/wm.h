@@ -101,6 +101,7 @@ typedef struct Client {
     int cmap_window_count;
     unsigned long ping_serial;
     unsigned long long ping_sent_ms;
+    unsigned long long focus_seq;
     int frame_th;
     int frame_left;
     int frame_right;
@@ -167,6 +168,7 @@ void client_remove(Client **head, Window win);
 Client *client_find(Client *head, Window win);
 Client *client_find_by_any(Client *head, Window win);
 Client *client_find_by_slot(Client *head, int slot);
+Client *client_pick_mru_focus(Client *head, int current_ws, const Client *exclude);
 int client_count_tiled(Client *head);
 
 static inline Window client_outer_win(const Client *c) {

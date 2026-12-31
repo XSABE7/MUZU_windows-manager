@@ -42,6 +42,7 @@ void wm_apply_new_window_behavior_change(WmState *st, ClientMode next_mode);
 void wm_migrate_disconnected_monitors(WmState *st);
 
 void wm_set_focused_client(WmState *st, Client *c);
+void wm_sync_focus_state(WmState *st, Client *c);
 void wm_raise_client_with_transients(WmState *st, Client *target_c);
 void wm_restack_layers(WmState *st);
 void wm_restack_client_relative(WmState *st, Client *c, Window sibling, int detail);

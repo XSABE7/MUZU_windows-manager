@@ -178,14 +178,7 @@ void wm_minimize_client(WmState *st, Client *c) {
     }
     if (was_focused) {
         wm_update_client_focus_button_grabs(st->dpy, c);
-        Client *next_focus = NULL;
-        for (Client *curr = st->clients; curr; curr = curr->next) {
-            if (!client_is_hidden(curr) &&
-                (curr->workspace == st->cfg.current_workspace || curr->is_sticky)) {
-                next_focus = curr;
-                break;
-            }
-        }
+        Client *next_focus = client_pick_mru_focus(st->clients, st->cfg.current_workspace, c);
         wm_set_focused_client(st, next_focus);
     }
     wm_reflow_all(st);
@@ -623,13 +616,7 @@ void wm_client_teardown_ex(WmState *st, Window w, int remap_client) {
             }
         }
         if (!next_focus) {
-            for (Client *curr = st->clients; curr; curr = curr->next) {
-                if (!client_is_hidden(curr) &&
-                    (curr->workspace == st->cfg.current_workspace || curr->is_sticky)) {
-                    next_focus = curr;
-                    break;
-                }
-            }
+            next_focus = client_pick_mru_focus(st->clients, st->cfg.current_workspace, NULL);
         }
         wm_set_focused_client(st, next_focus);
     }
