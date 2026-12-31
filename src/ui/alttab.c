@@ -108,7 +108,13 @@ static int alttab_ensure_capacity(AltTab *at, int needed) {
 
 static cairo_surface_t *alttab_load_net_wm_icon(Display *dpy, Window win, int target_size) {
     if (!dpy || win == None || target_size <= 0) return NULL;
-    Atom icon_atom = XInternAtom(dpy, "_NET_WM_ICON", False);
+    static Display *s_icon_dpy = NULL;
+    static Atom s_icon_atom = None;
+    if (s_icon_dpy != dpy) {
+        s_icon_dpy = dpy;
+        s_icon_atom = XInternAtom(dpy, "_NET_WM_ICON", False);
+    }
+    Atom icon_atom = s_icon_atom;
     if (icon_atom == None) return NULL;
 
     Atom actual_type = None;

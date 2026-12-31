@@ -122,6 +122,8 @@ typedef struct {
 } WindowRuleList;
 
 // Create ~/.config/muzuwm/{settings.conf,shortcuts.conf,rules.conf,b4u.conf} with defaults if missing
+int config_resolve_muzu_dir(const char *xdg_config_home, const char *home,
+                            char *out, size_t len);
 void config_rules_ensure_files(void);
 
 /* Values managed by the Settings app in ~/.config/muzuwm/settings.conf. */

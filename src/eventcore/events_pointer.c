@@ -225,10 +225,11 @@ static void show_bsp_drop_preview(WmState *st, BspRect r) {
                                CopyFromParent, InputOutput, CopyFromParent,
                                CWOverrideRedirect | CWBackPixel | CWBorderPixel, &attrs);
         if (p->win == None) return;
-        Atom net_wm_opacity = XInternAtom(st->dpy, "_NET_WM_WINDOW_OPACITY", False);
-        unsigned long opacity = (unsigned long)(0.40 * 0xFFFFFFFF);
-        XChangeProperty(st->dpy, p->win, net_wm_opacity, XA_CARDINAL, 32,
-                        PropModeReplace, (unsigned char *)&opacity, 1);
+        if (st->atoms.net_wm_window_opacity != None) {
+            unsigned long opacity = (unsigned long)(0.40 * 0xFFFFFFFF);
+            XChangeProperty(st->dpy, p->win, st->atoms.net_wm_window_opacity, XA_CARDINAL, 32,
+                            PropModeReplace, (unsigned char *)&opacity, 1);
+        }
     }
     p->current_snap = SNAP_NONE;
     p->x = r.x;

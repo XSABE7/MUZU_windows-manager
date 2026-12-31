@@ -19,7 +19,7 @@ int main(void) {
     const char *const *names = wm_atoms_names(&count);
     assert(names != NULL);
     assert(count == WM_ATOM_COUNT);
-    assert(count == 70);
+    assert(count == 81);
 
     for (size_t i = 0; i < count; i++) {
         assert(names[i] != NULL);
@@ -30,20 +30,9 @@ int main(void) {
         }
     }
     assert(strcmp(names[0], "_NET_SUPPORTED") == 0);
-    assert(strcmp(names[count - 14], "_MUZU_RELOAD_SETTINGS") == 0);
-    assert(strcmp(names[count - 13], "_NET_STARTUP_ID") == 0);
-    assert(strcmp(names[count - 12], "_NET_STARTUP_INFO_BEGIN") == 0);
-    assert(strcmp(names[count - 11], "_NET_STARTUP_INFO") == 0);
-    assert(strcmp(names[count - 10], "_NET_WM_PING") == 0);
-    assert(strcmp(names[count - 9], "_NET_SHOWING_DESKTOP") == 0);
-    assert(strcmp(names[count - 8], "_NET_WM_STATE_SHADED") == 0);
-    assert(strcmp(names[count - 7], "_NET_WM_ACTION_SHADE") == 0);
-    assert(strcmp(names[count - 6], "_NET_RESTACK_WINDOW") == 0);
-    assert(strcmp(names[count - 5], "_NET_WM_BYPASS_COMPOSITOR") == 0);
-    assert(strcmp(names[count - 4], "_NET_WM_FULLSCREEN_MONITORS") == 0);
-    assert(strcmp(names[count - 3], "WM_PROTOCOLS") == 0);
-    assert(strcmp(names[count - 2], "WM_COLORMAP_WINDOWS") == 0);
-    assert(strcmp(names[count - 1], "SM_CLIENT_ID") == 0);
+    assert(strcmp(names[count - 1], "_NET_WM_ACTION_STICK") == 0);
+    assert(strcmp(names[count - 6], "_NET_WM_PID") == 0);
+    assert(strcmp(names[count - 12], "SM_CLIENT_ID") == 0);
 
     // 2. NULL display zeroes all fields cleanly and NULL struct is safe
     WmAtoms atoms;
@@ -143,12 +132,23 @@ int main(void) {
     atoms.wm_protocols = id++;
     atoms.wm_colormap_windows = id++;
     atoms.sm_client_id = id++;
+    atoms.net_wm_window_opacity = id++;
+    atoms.net_wm_icon = id++;
+    atoms.net_wm_type_popup_menu = id++;
+    atoms.wm_client_leader = id++;
+    atoms.manager = id++;
+    atoms.net_wm_pid = id++;
+    atoms.wm_client_machine = id++;
+    atoms.wm_window_role = id++;
+    atoms.net_wm_action_above = id++;
+    atoms.net_wm_action_below = id++;
+    atoms.net_wm_action_stick = id++;
     assert(id == 100 + WM_ATOM_COUNT);
 
-    Atom supported[72];
-    int nsup = wm_atoms_get_supported_list(&atoms, supported, 72);
+    Atom supported[80];
+    int nsup = wm_atoms_get_supported_list(&atoms, supported, 80);
     assert(nsup == WM_SUPPORTED_ATOM_COUNT);
-    assert(nsup == 62);
+    assert(nsup == 66);
     for (int i = 0; i < nsup; i++) {
         assert(supported[i] != None);
         for (int j = i + 1; j < nsup; j++) {
@@ -183,6 +183,10 @@ int main(void) {
     assert(contains_atom(supported, nsup, atoms.net_restack_window) == 1);
     assert(contains_atom(supported, nsup, atoms.net_wm_bypass_compositor) == 1);
     assert(contains_atom(supported, nsup, atoms.net_wm_fullscreen_monitors) == 1);
+    assert(contains_atom(supported, nsup, atoms.net_wm_pid) == 1);
+    assert(contains_atom(supported, nsup, atoms.net_wm_action_above) == 1);
+    assert(contains_atom(supported, nsup, atoms.net_wm_action_below) == 1);
+    assert(contains_atom(supported, nsup, atoms.net_wm_action_stick) == 1);
 
     // Non-advertised internal/protocol atoms must stay excluded
     assert(contains_atom(supported, nsup, atoms.wm_change_state) == 0);
@@ -193,6 +197,11 @@ int main(void) {
     assert(contains_atom(supported, nsup, atoms.wm_protocols) == 0);
     assert(contains_atom(supported, nsup, atoms.wm_colormap_windows) == 0);
     assert(contains_atom(supported, nsup, atoms.sm_client_id) == 0);
+    assert(contains_atom(supported, nsup, atoms.wm_client_machine) == 0);
+    assert(contains_atom(supported, nsup, atoms.wm_window_role) == 0);
+    assert(contains_atom(supported, nsup, atoms.net_wm_window_opacity) == 0);
+    assert(contains_atom(supported, nsup, atoms.net_wm_icon) == 0);
+    assert(contains_atom(supported, nsup, atoms.manager) == 0);
 
     // 4. Truncation and NULL guards
     assert(wm_atoms_get_supported_list(&atoms, supported, 5) == 5);

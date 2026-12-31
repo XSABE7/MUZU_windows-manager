@@ -245,11 +245,17 @@ void beb4u_load(Display *dpy, Beb4uConfig *cfg) {
     if (!cfg) return;
     beb4u_init_defaults(cfg);
 
+    const char *xdg = getenv("XDG_CONFIG_HOME");
     const char *home = resolve_home_dir();
     char user_path[1024];
     int loaded = 0;
 
-    if (home) {
+    if (xdg && xdg[0] == '/') {
+        int n = snprintf(user_path, sizeof(user_path), "%s/muzuwm/b4u.conf", xdg);
+        if (n > 0 && (size_t)n < sizeof(user_path)) {
+            loaded = beb4u_load_file(cfg, user_path);
+        }
+    } else if (home) {
         int n = snprintf(user_path, sizeof(user_path), "%s/.config/muzuwm/b4u.conf", home);
         if (n > 0 && (size_t)n < sizeof(user_path)) {
             loaded = beb4u_load_file(cfg, user_path);

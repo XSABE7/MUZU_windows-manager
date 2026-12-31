@@ -42,6 +42,7 @@
 
 static volatile sig_atomic_t running = 1;
 static volatile sig_atomic_t wm_conflict_detected = 0;
+static int g_debug_enabled = 0;
 static int sig_pipe[2] = { -1, -1 };
 
 static void sig_handler(int sig) {
@@ -71,7 +72,20 @@ static int startup_xerror_handler(Display *d, XErrorEvent *ee) {
 }
 
 static int x_error_handler(Display *d, XErrorEvent *ee) {
-    (void)d; (void)ee;
+    if (!ee) return 0;
+    int benign = (ee->error_code == BadWindow || ee->error_code == BadDrawable ||
+                  ee->error_code == BadMatch);
+    if (!benign || g_debug_enabled) {
+        char buf[128];
+        buf[0] = '\0';
+        if (d) {
+            XGetErrorText(d, ee->error_code, buf, (int)sizeof(buf));
+        }
+        fprintf(stderr, "muzuwm: X error%s: req=%d.%d err=%d (%s) res=0x%lx\n",
+                benign ? " [debug]" : "",
+                (int)ee->request_code, (int)ee->minor_code,
+                (int)ee->error_code, buf, (unsigned long)ee->resourceid);
+    }
     return 0;
 }
 
@@ -342,8 +356,7 @@ static int run_gen_config_cli(int argc, char **argv) {
             fprintf(stderr, "muzuwm: cannot determine home directory for --gen-config\n");
             return 1;
         }
-        int n = snprintf(default_dir, sizeof(default_dir), "%s/.config/muzuwm", home);
-        if (n <= 0 || (size_t)n >= sizeof(default_dir)) {
+        if (!config_resolve_muzu_dir(getenv("XDG_CONFIG_HOME"), home, default_dir, sizeof(default_dir))) {
             fprintf(stderr, "muzuwm: config path too long\n");
             return 1;
         }
@@ -371,6 +384,8 @@ int main(int argc, char **argv) {
         }
         if (strcmp(argv[i], "--replace") == 0) {
             replace_wm = 1;
+        } else if (strcmp(argv[i], "--debug") == 0) {
+            g_debug_enabled = 1;
         } else if (strcmp(argv[i], "--sm-client-id") == 0) {
             if (i + 1 >= argc || !session_validate_client_id(argv[i + 1])) {
                 fprintf(stderr, "muzuwm: invalid --sm-client-id\n");
@@ -429,6 +444,7 @@ int main(int argc, char **argv) {
     st->running_flag = &running;
     st->sig_fd = sig_pipe[0];
     st->replace_wm = replace_wm ? 1U : 0U;
+    st->debug_enabled = g_debug_enabled ? 1U : 0U;
     ipc_server_init(&st->ipc);
 
     st->dpy = XOpenDisplay(NULL);

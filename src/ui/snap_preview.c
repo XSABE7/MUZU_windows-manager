@@ -214,9 +214,14 @@ static int snap_preview_ensure_window(Display *dpy, SnapPreview *preview) {
                                  &attrs);
     if (preview->win == None) return 0;
 
-    Atom net_wm_opacity = XInternAtom(dpy, "_NET_WM_WINDOW_OPACITY", False);
+    static Display *s_sp_dpy = NULL;
+    static Atom s_opacity_atom = None;
+    if (s_sp_dpy != dpy) {
+        s_sp_dpy = dpy;
+        s_opacity_atom = XInternAtom(dpy, "_NET_WM_WINDOW_OPACITY", False);
+    }
     unsigned long opacity = (unsigned long)(0.40 * 0xFFFFFFFF);
-    XChangeProperty(dpy, preview->win, net_wm_opacity, XA_CARDINAL, 32,
+    XChangeProperty(dpy, preview->win, s_opacity_atom, XA_CARDINAL, 32,
                     PropModeReplace, (unsigned char *)&opacity, 1);
     return 1;
 }

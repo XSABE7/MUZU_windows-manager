@@ -7,8 +7,8 @@
 #include <stddef.h>
 #include <X11/Xlib.h>
 
-#define WM_ATOM_COUNT 70
-#define WM_SUPPORTED_ATOM_COUNT 62
+#define WM_ATOM_COUNT 81
+#define WM_SUPPORTED_ATOM_COUNT 66
 
 typedef struct {
     Atom net_supported;
@@ -81,6 +81,17 @@ typedef struct {
     Atom wm_protocols;
     Atom wm_colormap_windows;
     Atom sm_client_id;
+    Atom net_wm_window_opacity;
+    Atom net_wm_icon;
+    Atom net_wm_type_popup_menu;
+    Atom wm_client_leader;
+    Atom manager;
+    Atom net_wm_pid;
+    Atom wm_client_machine;
+    Atom wm_window_role;
+    Atom net_wm_action_above;
+    Atom net_wm_action_below;
+    Atom net_wm_action_stick;
 } WmAtoms;
 
 const char *const *wm_atoms_names(size_t *out_count);

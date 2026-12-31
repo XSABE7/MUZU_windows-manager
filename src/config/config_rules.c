@@ -39,11 +39,23 @@ static const char *resolve_home_dir(void) {
     return NULL;
 }
 
+int config_resolve_muzu_dir(const char *xdg_config_home, const char *home,
+                            char *out, size_t len) {
+    if (!out || len == 0) return 0;
+    if (xdg_config_home && xdg_config_home[0] == '/') {
+        int n = snprintf(out, len, "%s/muzuwm", xdg_config_home);
+        if (n > 0 && (size_t)n < len) return 1;
+        return 0;
+    }
+    if (home && home[0] == '/') {
+        int n = snprintf(out, len, "%s/.config/muzuwm", home);
+        if (n > 0 && (size_t)n < len) return 1;
+    }
+    return 0;
+}
+
 static int config_dir(char *out, size_t len) {
-    const char *home = resolve_home_dir();
-    if (!home) return 0;
-    int n = snprintf(out, len, "%s/.config/muzuwm", home);
-    return (n > 0 && (size_t)n < len);
+    return config_resolve_muzu_dir(getenv("XDG_CONFIG_HOME"), resolve_home_dir(), out, len);
 }
 
 static int config_path(const char *name, char *out, size_t len) {

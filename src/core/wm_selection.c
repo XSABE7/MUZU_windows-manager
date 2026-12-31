@@ -117,7 +117,13 @@ int wm_selection_acquire(Display *dpy, Window root, Window owner, Atom wm_sn_ato
 void wm_selection_broadcast_manager(Display *dpy, Window root, Window owner,
                                     Atom wm_sn_atom, Time ts) {
     if (!dpy || root == None || owner == None || wm_sn_atom == None) return;
-    Atom manager = XInternAtom(dpy, "MANAGER", False);
+    static Display *s_mgr_dpy = NULL;
+    static Atom s_manager = None;
+    if (s_mgr_dpy != dpy) {
+        s_mgr_dpy = dpy;
+        s_manager = XInternAtom(dpy, "MANAGER", False);
+    }
+    Atom manager = s_manager;
     XClientMessageEvent ev;
     memset(&ev, 0, sizeof(ev));
     ev.type = ClientMessage;

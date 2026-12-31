@@ -16,7 +16,9 @@ int main(void) {
     char tmp_dir[] = "/tmp/muzuwm_test_rules_XXXXXX";
     assert(mkdtemp(tmp_dir) != NULL);
     const char *orig_home = getenv("HOME");
+    const char *orig_xdg = getenv("XDG_CONFIG_HOME");
     setenv("HOME", tmp_dir, 1);
+    unsetenv("XDG_CONFIG_HOME");
     setenv("MUZUWM_SYSTEM_CONFIG", "", 1);
 
     // 1. Ensure default config files are created
@@ -761,7 +763,19 @@ int main(void) {
     char small_cmd[8];
     assert(shortcuts_parse_action_name("exec too_long_command_for_small_cmd", &act_type, &act_ws, small_cmd, sizeof(small_cmd)) == 0);
 
+    /* Test XDG_CONFIG_HOME resolution helper */
+    char cfg_buf[128];
+    assert(config_resolve_muzu_dir("/tmp/myxdg", "/home/u", cfg_buf, sizeof(cfg_buf)) == 1);
+    assert(strcmp(cfg_buf, "/tmp/myxdg/muzuwm") == 0);
+    assert(config_resolve_muzu_dir("relative/bad", "/home/u", cfg_buf, sizeof(cfg_buf)) == 1);
+    assert(strcmp(cfg_buf, "/home/u/.config/muzuwm") == 0);
+    assert(config_resolve_muzu_dir(NULL, "/home/u", cfg_buf, sizeof(cfg_buf)) == 1);
+    assert(strcmp(cfg_buf, "/home/u/.config/muzuwm") == 0);
+    assert(config_resolve_muzu_dir(NULL, NULL, cfg_buf, sizeof(cfg_buf)) == 0);
+    assert(config_resolve_muzu_dir("/tmp/myxdg", "/home/u", cfg_buf, 5) == 0);
+
     if (orig_home) setenv("HOME", orig_home, 1);
+    if (orig_xdg) setenv("XDG_CONFIG_HOME", orig_xdg, 1);
     char rm_cmd[600];
     snprintf(rm_cmd, sizeof(rm_cmd), "rm -rf %s", tmp_dir);
     assert(system(rm_cmd) == 0);

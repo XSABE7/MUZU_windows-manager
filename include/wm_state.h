@@ -87,6 +87,7 @@ typedef struct WmState {
     unsigned int should_quit : 1;
     unsigned int showing_desktop : 1;
     unsigned int replace_wm : 1;
+    unsigned int debug_enabled : 1;
     unsigned int ping_next_serial;
     unsigned long long focus_seq_counter;
 } WmState;

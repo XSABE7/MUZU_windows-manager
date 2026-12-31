@@ -246,10 +246,16 @@ static int menu_ensure_window(Display *dpy, Menu *menu) {
                               CWOverrideRedirect | CWBackPixel | CWEventMask, &attrs);
     if (menu->win == None) return 0;
 
-    Atom net_wm_type = XInternAtom(dpy, "_NET_WM_WINDOW_TYPE", False);
-    Atom net_wm_popup = XInternAtom(dpy, "_NET_WM_WINDOW_TYPE_POPUP_MENU", False);
-    XChangeProperty(dpy, menu->win, net_wm_type, XA_ATOM, 32,
-                    PropModeReplace, (unsigned char *)&net_wm_popup, 1);
+    static Display *s_menu_dpy = NULL;
+    static Atom s_net_wm_type = None;
+    static Atom s_net_wm_popup = None;
+    if (s_menu_dpy != dpy) {
+        s_menu_dpy = dpy;
+        s_net_wm_type = XInternAtom(dpy, "_NET_WM_WINDOW_TYPE", False);
+        s_net_wm_popup = XInternAtom(dpy, "_NET_WM_WINDOW_TYPE_POPUP_MENU", False);
+    }
+    XChangeProperty(dpy, menu->win, s_net_wm_type, XA_ATOM, 32,
+                    PropModeReplace, (unsigned char *)&s_net_wm_popup, 1);
     return 1;
 }
 

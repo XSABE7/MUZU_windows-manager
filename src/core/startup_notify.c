@@ -459,7 +459,13 @@ static int sn_read_startup_id_prop(Display *dpy, Window win, Atom atom_id,
 }
 
 static Window sn_read_client_leader(Display *dpy, Window win) {
-    Atom leader_atom = XInternAtom(dpy, "WM_CLIENT_LEADER", True);
+    static Display *s_sn_dpy = NULL;
+    static Atom s_leader_atom = None;
+    if (s_sn_dpy != dpy) {
+        s_sn_dpy = dpy;
+        s_leader_atom = XInternAtom(dpy, "WM_CLIENT_LEADER", False);
+    }
+    Atom leader_atom = s_leader_atom;
     if (leader_atom == None) return None;
 
     Atom actual_type = None;

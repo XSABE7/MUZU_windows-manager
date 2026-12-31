@@ -75,7 +75,18 @@ static const char *const ATOM_NAMES[WM_ATOM_COUNT] = {
     "_NET_WM_FULLSCREEN_MONITORS",
     "WM_PROTOCOLS",
     "WM_COLORMAP_WINDOWS",
-    "SM_CLIENT_ID"
+    "SM_CLIENT_ID",
+    "_NET_WM_WINDOW_OPACITY",
+    "_NET_WM_ICON",
+    "_NET_WM_WINDOW_TYPE_POPUP_MENU",
+    "WM_CLIENT_LEADER",
+    "MANAGER",
+    "_NET_WM_PID",
+    "WM_CLIENT_MACHINE",
+    "WM_WINDOW_ROLE",
+    "_NET_WM_ACTION_ABOVE",
+    "_NET_WM_ACTION_BELOW",
+    "_NET_WM_ACTION_STICK"
 };
 
 const char *const *wm_atoms_names(size_t *out_count) {
@@ -173,6 +184,17 @@ void wm_atoms_init(Display *dpy, WmAtoms *atoms) {
     atoms->wm_protocols = tmp[idx++];
     atoms->wm_colormap_windows = tmp[idx++];
     atoms->sm_client_id = tmp[idx++];
+    atoms->net_wm_window_opacity = tmp[idx++];
+    atoms->net_wm_icon = tmp[idx++];
+    atoms->net_wm_type_popup_menu = tmp[idx++];
+    atoms->wm_client_leader = tmp[idx++];
+    atoms->manager = tmp[idx++];
+    atoms->net_wm_pid = tmp[idx++];
+    atoms->wm_client_machine = tmp[idx++];
+    atoms->wm_window_role = tmp[idx++];
+    atoms->net_wm_action_above = tmp[idx++];
+    atoms->net_wm_action_below = tmp[idx++];
+    atoms->net_wm_action_stick = tmp[idx++];
 }
 
 int wm_atoms_get_supported_list(const WmAtoms *a, Atom *out, int max_count) {
@@ -240,7 +262,11 @@ int wm_atoms_get_supported_list(const WmAtoms *a, Atom *out, int max_count) {
         a->net_wm_action_shade,
         a->net_restack_window,
         a->net_wm_bypass_compositor,
-        a->net_wm_fullscreen_monitors
+        a->net_wm_fullscreen_monitors,
+        a->net_wm_pid,
+        a->net_wm_action_above,
+        a->net_wm_action_below,
+        a->net_wm_action_stick
     };
 
     int n = (max_count < WM_SUPPORTED_ATOM_COUNT) ? max_count : WM_SUPPORTED_ATOM_COUNT;
