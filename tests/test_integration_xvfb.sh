@@ -50,7 +50,11 @@ if pkg-config --exists xi; then
     CFLAGS="$CFLAGS -DHAVE_XI2=1 $(pkg-config --cflags xi)"
     LIBS="$LIBS $(pkg-config --libs xi)"
 fi
-SRCS="src/core/wm.c src/core/atoms.c src/core/ipc.c src/core/wm_sync.c src/core/startup_notify.c src/core/ping.c src/core/wm_selection.c src/core/colormap.c src/core/session.c src/core/xi2.c src/core/main.c src/eventcore/events.c src/eventcore/events_keys.c src/eventcore/events_pointer.c src/eventcore/events_property.c src/eventcore/events_ewmh.c src/actions/actions.c src/actions/actions_layout.c src/actions/actions_stack.c src/actions/actions_client.c src/client/client_props.c src/client/ewmh.c src/client/frame.c src/client/moveresize.c src/client/shape.c src/layout/bsp.c src/layout/monitors.c src/layout/workspace.c src/layout/struts.c src/ui/theme.c src/ui/beb4u.c src/ui/menu.c src/ui/alttab.c src/ui/snap_preview.c src/config/config_rules.c src/config/config_gen.c"
+if pkg-config --exists pangocairo; then
+    CFLAGS="$CFLAGS -DHAVE_PANGO=1 $(pkg-config --cflags pangocairo)"
+    LIBS="$LIBS $(pkg-config --libs pangocairo)"
+fi
+SRCS="src/core/wm.c src/core/atoms.c src/core/ipc.c src/core/wm_sync.c src/core/startup_notify.c src/core/ping.c src/core/wm_selection.c src/core/colormap.c src/core/session.c src/core/xi2.c src/core/main.c src/eventcore/events.c src/eventcore/events_keys.c src/eventcore/events_pointer.c src/eventcore/events_property.c src/eventcore/events_ewmh.c src/actions/actions.c src/actions/actions_layout.c src/actions/actions_stack.c src/actions/actions_client.c src/client/client_props.c src/client/ewmh.c src/client/frame.c src/client/moveresize.c src/client/shape.c src/layout/bsp.c src/layout/monitors.c src/layout/workspace.c src/layout/struts.c src/ui/theme.c src/ui/text_render.c src/ui/beb4u.c src/ui/menu.c src/ui/alttab.c src/ui/snap_preview.c src/config/config_rules.c src/config/config_gen.c"
 
 echo "Building ASan+UBSan muzuwm in $TMP_DIR..."
 gcc -Wall -Wextra -pedantic -std=c11 -O1 -g -fsanitize=address,undefined -Iinclude \

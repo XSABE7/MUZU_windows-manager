@@ -11,6 +11,7 @@
 #include <cairo/cairo.h>
 #include <cairo/cairo-xlib.h>
 #include "beb4u.h"
+#include "text_render.h"
 #include "theme.h"
 
 #define BEB4U_SYS_CONF_PATH "/etc/muzuwm/b4u.conf"
@@ -512,29 +513,11 @@ void beb4u_render_titlebar(Display *dpy, const Beb4uConfig *cfg, const GtkTheme 
 
         if (avail_w > 12) {
             const char *font_family = (theme->font_family[0] != '\0') ? theme->font_family : "Sans";
-            cairo_save(cr);
-            cairo_rectangle(cr, (double)left_pad, 0.0, (double)avail_w, (double)th);
-            cairo_clip(cr);
-
-            cairo_select_font_face(cr, font_family, CAIRO_FONT_SLANT_NORMAL,
-                                   CAIRO_FONT_WEIGHT_NORMAL);
-            cairo_set_font_size(cr, 11.5);
             ColorRGBA fg = theme->fg_color;
             cairo_set_source_rgba(cr, fg.r, fg.g, fg.b, c->is_focused ? fg.a : 0.6);
-
-            cairo_text_extents_t ext;
-            cairo_text_extents(cr, c->title, &ext);
-            double tx = (double)left_pad;
-            if (ext.width < (double)avail_w) {
-                double centered = ((double)frame_w - ext.width) * 0.5;
-                if (centered >= (double)left_pad && centered + ext.width <= (double)(frame_w - right_pad)) {
-                    tx = centered;
-                }
-            }
-            double ty = ((double)th + ext.height) * 0.5 - 1.0;
-            cairo_move_to(cr, tx, ty);
-            cairo_show_text(cr, c->title);
-            cairo_restore(cr);
+            text_render_draw(cr, font_family, 11.5, 0,
+                             (double)left_pad, 0.0, (double)avail_w,
+                             TEXT_ALIGN_CENTER, (double)th, c->title);
         }
     }
 

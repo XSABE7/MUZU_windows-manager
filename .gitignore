@@ -47,6 +47,7 @@ test_moveresize
 test_shape
 test_startup_notify
 test_theme
+test_text_render
 test_ping
 test_wm_selection
 test_colormap

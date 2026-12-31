@@ -61,19 +61,31 @@ else ifeq ($(USE_XI2),auto)
     endif
 endif
 
+USE_PANGO ?= auto
+PANGO_AVAILABLE := $(shell pkg-config --exists pangocairo && echo 1 || echo 0)
+ifeq ($(USE_PANGO),1)
+    CFLAGS += -DHAVE_PANGO=1 $(shell pkg-config --cflags pangocairo)
+    LIBS += $(shell pkg-config --libs pangocairo)
+else ifeq ($(USE_PANGO),auto)
+    ifeq ($(PANGO_AVAILABLE),1)
+        CFLAGS += -DHAVE_PANGO=1 $(shell pkg-config --cflags pangocairo)
+        LIBS += $(shell pkg-config --libs pangocairo)
+    endif
+endif
+
 SRCS = \
 	src/core/wm.c src/core/atoms.c src/core/wm_sync.c src/core/startup_notify.c src/core/ping.c src/core/wm_selection.c src/core/colormap.c src/core/session.c src/core/xi2.c src/core/ipc.c src/core/main.c \
 	src/eventcore/events.c src/eventcore/events_keys.c src/eventcore/events_pointer.c src/eventcore/events_property.c src/eventcore/events_ewmh.c \
 	src/actions/actions.c src/actions/actions_layout.c src/actions/actions_stack.c src/actions/actions_client.c \
 	src/client/client_props.c src/client/ewmh.c src/client/frame.c src/client/moveresize.c src/client/shape.c \
 	src/layout/bsp.c src/layout/monitors.c src/layout/workspace.c src/layout/struts.c \
-	src/ui/theme.c src/ui/beb4u.c src/ui/menu.c src/ui/alttab.c src/ui/snap_preview.c \
+	src/ui/theme.c src/ui/text_render.c src/ui/beb4u.c src/ui/menu.c src/ui/alttab.c src/ui/snap_preview.c \
 	src/config/config_rules.c src/config/config_gen.c
 OBJS = $(SRCS:.c=.o)
 
 all: muzuwm
 
-tests: test_atoms test_struts test_snap_preview test_layout test_client_props test_ewmh test_monitors test_workspace test_config_rules test_config_gen test_theme test_beb4u test_menu test_alttab test_bsp test_wm_sync test_moveresize test_shape test_startup_notify test_ping test_wm_selection test_colormap test_session test_xi2 test_ipc
+tests: test_atoms test_struts test_snap_preview test_layout test_client_props test_ewmh test_monitors test_workspace test_config_rules test_config_gen test_theme test_text_render test_beb4u test_menu test_alttab test_bsp test_wm_sync test_moveresize test_shape test_startup_notify test_ping test_wm_selection test_colormap test_session test_xi2 test_ipc
 
 %.o: %.c
 	$(CC) $(CFLAGS) -MMD -MP -c $< -o $@
@@ -111,13 +123,16 @@ test_config_gen: tests/test_config_gen.c src/config/config_gen.c
 test_theme: tests/test_theme.c src/ui/theme.c
 	$(CC) $(CFLAGS) $(LDFLAGS) $^ -o $@ $(LIBS)
 
-test_beb4u: tests/test_beb4u.c src/ui/beb4u.c src/ui/theme.c
+test_text_render: tests/test_text_render.c src/ui/text_render.c
 	$(CC) $(CFLAGS) $(LDFLAGS) $^ -o $@ $(LIBS)
 
-test_menu: tests/test_menu.c src/ui/menu.c src/ui/theme.c
+test_beb4u: tests/test_beb4u.c src/ui/beb4u.c src/ui/text_render.c src/ui/theme.c
 	$(CC) $(CFLAGS) $(LDFLAGS) $^ -o $@ $(LIBS)
 
-test_alttab: tests/test_alttab.c src/ui/alttab.c src/ui/theme.c
+test_menu: tests/test_menu.c src/ui/menu.c src/ui/text_render.c src/ui/theme.c
+	$(CC) $(CFLAGS) $(LDFLAGS) $^ -o $@ $(LIBS)
+
+test_alttab: tests/test_alttab.c src/ui/alttab.c src/ui/text_render.c src/ui/theme.c
 	$(CC) $(CFLAGS) $(LDFLAGS) $^ -o $@ $(LIBS)
 
 test_bsp: tests/test_bsp.c src/layout/bsp.c
@@ -166,7 +181,7 @@ asan: LIBS += -fsanitize=address,undefined
 asan: clean all
 
 clean:
-	rm -f src/*.o src/*.d src/*/*.o src/*/*.d test_atoms test_struts test_snap_preview test_layout test_client_props test_ewmh test_monitors test_workspace test_config_rules test_config_gen test_theme test_beb4u test_menu test_alttab test_bsp test_wm_sync test_moveresize test_shape test_startup_notify test_ping test_wm_selection test_colormap test_session test_xi2 test_ipc muzuwm
+	rm -f src/*.o src/*.d src/*/*.o src/*/*.d test_atoms test_struts test_snap_preview test_layout test_client_props test_ewmh test_monitors test_workspace test_config_rules test_config_gen test_theme test_text_render test_beb4u test_menu test_alttab test_bsp test_wm_sync test_moveresize test_shape test_startup_notify test_ping test_wm_selection test_colormap test_session test_xi2 test_ipc muzuwm
 
 install: muzuwm
 	install -d "$(DESTDIR)$(BINDIR)"

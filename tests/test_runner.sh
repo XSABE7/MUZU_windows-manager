@@ -21,6 +21,7 @@ make -s tests muzuwm
 ./test_config_rules
 ./test_config_gen
 ./test_theme
+./test_text_render
 ./test_beb4u
 ./test_menu
 ./test_alttab

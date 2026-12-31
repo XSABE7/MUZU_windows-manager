@@ -11,6 +11,7 @@
 #include <cairo/cairo-xlib.h>
 
 #include "menu.h"
+#include "text_render.h"
 #include "theme.h"
 
 #ifdef HAVE_GTK3
@@ -464,14 +465,12 @@ void menu_render(Display *dpy, Menu *menu) {
                 cairo_fill(cr);
             }
 
-            cairo_select_font_face(cr, font_family, CAIRO_FONT_SLANT_NORMAL,
-                                   CAIRO_FONT_WEIGHT_NORMAL);
-            cairo_set_font_size(cr, 12.5);
-
             ColorRGBA fg = is_hovered ? theme->hover_fg : theme->fg_color;
             cairo_set_source_rgba(cr, fg.r, fg.g, fg.b, fg.a);
-            cairo_move_to(cr, 16.0, cur_y + 19.0);
-            cairo_show_text(cr, menu->items[i].label);
+            text_render_draw(cr, font_family, 12.5, 0,
+                             16.0, cur_y, (double)(menu->width - 28),
+                             TEXT_ALIGN_LEFT, (double)MENU_ROW_HEIGHT,
+                             menu->items[i].label);
 
             cur_y += MENU_ROW_HEIGHT;
         }
