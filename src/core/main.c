@@ -121,6 +121,7 @@ static void discover_existing_windows(WmState *st) {
     }
     for (unsigned int i = 0; i < nchildren; i++) {
         if (children[i] == st->wm_check_win || children[i] == st->desktop_menu.win ||
+            children[i] == st->window_menu.win ||
             children[i] == st->snap_preview.win ||
             (st->alttab.win != None && children[i] == st->alttab.win)) {
             continue;
@@ -151,7 +152,8 @@ static unsigned long long main_monotonic_ms(void) {
 
 static void shutdown_wm(WmState *st) {
     wm_cancel_active_drag(st);
-    if (st->desktop_menu.is_visible && !st->desktop_menu.gtk_menu) {
+    if ((st->desktop_menu.is_visible && !st->desktop_menu.gtk_menu) ||
+        (st->window_menu.is_visible && !st->window_menu.gtk_menu)) {
         XUngrabPointer(st->dpy, CurrentTime);
     }
     if (st->alttab.is_visible) {
@@ -168,6 +170,12 @@ static void shutdown_wm(WmState *st) {
     if (st->desktop_menu.win != None) {
         XDestroyWindow(st->dpy, st->desktop_menu.win);
         st->desktop_menu.win = None;
+    }
+
+    menu_cleanup(&st->window_menu);
+    if (st->window_menu.win != None) {
+        XDestroyWindow(st->dpy, st->window_menu.win);
+        st->window_menu.win = None;
     }
 
     snap_preview_destroy(st->dpy, &st->snap_preview);
@@ -547,6 +555,7 @@ int main(int argc, char **argv) {
     st->desktop_menu_enabled = config_is_desktop_menu_enabled();
     st->min_window_w = config_get_min_window_width();
     st->min_window_h = config_get_min_window_height();
+    st->window_gap = config_get_window_gap();
     st->cfg.border_width = beb4u_effective_border_width(&st->beb4u, NULL);
 
     snap_preview_init(st->dpy, st->root, &st->snap_preview);
@@ -558,6 +567,15 @@ int main(int argc, char **argv) {
     menu_add_item(&st->desktop_menu, "Settings", DESKTOP_ACTION_SETTINGS);
     menu_add_separator(&st->desktop_menu);
     menu_add_item(&st->desktop_menu, "Log Out", DESKTOP_ACTION_LOGOUT);
+    menu_init(st->dpy, &st->window_menu, &st->theme, wm_window_menu_callback, st);
+    menu_add_item(&st->window_menu, "Minimize", WIN_ACTION_MINIMIZE);
+    menu_add_item(&st->window_menu, "Maximize", WIN_ACTION_MAXIMIZE);
+    menu_add_item(&st->window_menu, "Shade", WIN_ACTION_SHADE);
+    menu_add_item(&st->window_menu, "Always on Top", WIN_ACTION_ABOVE);
+    menu_add_item(&st->window_menu, "Always on Bottom", WIN_ACTION_BELOW);
+    menu_add_item(&st->window_menu, "Sticky", WIN_ACTION_STICKY);
+    menu_add_separator(&st->window_menu);
+    menu_add_item(&st->window_menu, "Close", WIN_ACTION_CLOSE);
     alttab_init(st->dpy, &st->alttab, &st->theme);
 
     st->cfg.master_count = config_get_master_count();
@@ -602,6 +620,10 @@ int main(int argc, char **argv) {
             if (!st->desktop_menu.is_visible && st->desktop_menu.gtk_menu != NULL) {
                 menu_hide(st->dpy, &st->desktop_menu);
             }
+            if (!st->window_menu.is_visible && st->window_menu.gtk_menu != NULL) {
+                menu_hide(st->dpy, &st->window_menu);
+                st->window_menu_target = None;
+            }
         }
 #endif
         if (!running || st->should_quit) break;
@@ -624,7 +646,8 @@ int main(int argc, char **argv) {
             continue;
         }
 #ifdef HAVE_GTK3
-        if (st->desktop_menu.is_visible && st->desktop_menu.gtk_menu != NULL &&
+        if (((st->desktop_menu.is_visible && st->desktop_menu.gtk_menu != NULL) ||
+             (st->window_menu.is_visible && st->window_menu.gtk_menu != NULL)) &&
             (timeout_ms < 0 || timeout_ms > 16)) {
             timeout_ms = 16;
         }

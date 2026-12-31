@@ -44,7 +44,16 @@ typedef enum {
     DESKTOP_ACTION_APPLICATIONS,
     DESKTOP_ACTION_SETTINGS,
     DESKTOP_ACTION_INTERNET,
-    DESKTOP_ACTION_LOGOUT
+    DESKTOP_ACTION_LOGOUT,
+
+    // Window titlebar context menu actions
+    WIN_ACTION_MINIMIZE = 201,
+    WIN_ACTION_MAXIMIZE,
+    WIN_ACTION_SHADE,
+    WIN_ACTION_ABOVE,
+    WIN_ACTION_BELOW,
+    WIN_ACTION_STICKY,
+    WIN_ACTION_CLOSE
 } MenuActionId;
 
 typedef void (*MenuCallback)(int action_id, void *userdata);

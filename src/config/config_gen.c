@@ -32,6 +32,7 @@ static const char TEMPLATE_SETTINGS[] =
     "# Default Minimum Window Size (used when an app does not define PMinSize)\n"
     "min_window_width = 100\n"
     "min_window_height = 100\n"
+    "window_gap = 0\n"
     "\n"
     "# Theme Settings (borders & window decorations live in b4u.conf)\n"
     "theme_mode = light\n"

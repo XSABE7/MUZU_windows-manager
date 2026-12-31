@@ -26,7 +26,7 @@ unsigned long long ev_monotonic_ms(void) {
 
 static void handle_map_request(WmState *st, XEvent *ev) {
     Window w = ev->xmaprequest.window;
-    if (w == st->desktop_menu.win || w == st->snap_preview.win ||
+    if (w == st->desktop_menu.win || w == st->window_menu.win || w == st->snap_preview.win ||
         (st->alttab.win != None && w == st->alttab.win)) {
         XMapWindow(st->dpy, w);
         return;
@@ -173,7 +173,7 @@ static void handle_configure_request(WmState *st, XEvent *ev) {
 
 static void handle_unmap_or_destroy(WmState *st, XEvent *ev) {
     Window w = (ev->type == DestroyNotify) ? ev->xdestroywindow.window : ev->xunmap.window;
-    if (w == st->desktop_menu.win || w == st->snap_preview.win ||
+    if (w == st->desktop_menu.win || w == st->window_menu.win || w == st->snap_preview.win ||
         (st->alttab.win != None && w == st->alttab.win)) {
         return;
     }
@@ -223,6 +223,10 @@ static void handle_expose(WmState *st, XEvent *ev) {
     }
     if (st->desktop_menu.is_visible && ev->xexpose.window == st->desktop_menu.win) {
         menu_render(st->dpy, &st->desktop_menu);
+        return;
+    }
+    if (st->window_menu.is_visible && ev->xexpose.window == st->window_menu.win) {
+        menu_render(st->dpy, &st->window_menu);
         return;
     }
     Client *c = client_find_by_any(st->clients, ev->xexpose.window);
@@ -317,6 +321,9 @@ static void handle_randr_event(WmState *st, XEvent *ev) {
     if (st->desktop_menu.is_visible) {
         wm_dismiss_desktop_menu(st);
     }
+    if (st->window_menu.is_visible) {
+        wm_dismiss_window_menu(st);
+    }
     wm_reflow_all(st);
     wm_restack_layers(st);
 }
@@ -355,7 +362,8 @@ void wm_handle_event(WmState *st, XEvent *ev) {
             if (fe->detail == NotifyPointer || fe->detail == NotifyInferior) break;
             Client *c = client_find_by_any(st->clients, fe->window);
             if (c && !c->is_focused && !client_is_hidden(c) &&
-                !st->alttab.is_visible && !st->desktop_menu.is_visible) {
+                !st->alttab.is_visible && !st->desktop_menu.is_visible &&
+                !st->window_menu.is_visible) {
                 wm_sync_focus_state(st, c);
             }
             break;

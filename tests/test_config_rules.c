@@ -789,6 +789,44 @@ int main(void) {
     assert(config_rules_match_client_ex(&rlist, "Firefox", "firefox", "Settings", "browser", &role_matched) == 0);
     assert(config_rules_match_client(&rlist, "Firefox", "firefox", "Settings", &role_matched) == 0);
 
+    /* Test window_gap config setting (default 0, clamp [0, 64]) */
+    {
+        char gap_cfg[512];
+        snprintf(gap_cfg, sizeof(gap_cfg), "%s/.config/muzuwm/settings.conf", tmp_dir);
+        unsetenv("XDG_CONFIG_HOME");
+        setenv("HOME", tmp_dir, 1);
+
+        FILE *gf = fopen(gap_cfg, "w");
+        assert(gf != NULL);
+        fputs("workspace_count = 4\n", gf);
+        fclose(gf);
+        assert(config_get_window_gap() == 0);
+
+        gf = fopen(gap_cfg, "w");
+        assert(gf != NULL);
+        fputs("window_gap = 12\n", gf);
+        fclose(gf);
+        assert(config_get_window_gap() == 12);
+
+        gf = fopen(gap_cfg, "w");
+        assert(gf != NULL);
+        fputs("window_gap = -5\n", gf);
+        fclose(gf);
+        assert(config_get_window_gap() == 0);
+
+        gf = fopen(gap_cfg, "w");
+        assert(gf != NULL);
+        fputs("window_gap = 200\n", gf);
+        fclose(gf);
+        assert(config_get_window_gap() == 64);
+
+        gf = fopen(gap_cfg, "w");
+        assert(gf != NULL);
+        fputs("window_gap = abc\n", gf);
+        fclose(gf);
+        assert(config_get_window_gap() == 0);
+    }
+
     if (orig_home) setenv("HOME", orig_home, 1);
     if (orig_xdg) setenv("XDG_CONFIG_HOME", orig_xdg, 1);
     char rm_cmd[600];

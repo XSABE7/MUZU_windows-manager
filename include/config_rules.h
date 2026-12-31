@@ -136,6 +136,7 @@ int config_is_focus_follows_mouse_enabled(void);
 int config_is_desktop_menu_enabled(void);
 int config_get_min_window_width(void);
 int config_get_min_window_height(void);
+int config_get_window_gap(void);
 ClientMode config_get_new_window_behavior(void);
 int config_parse_hex_color(const char *hex, unsigned short *r16, unsigned short *g16, unsigned short *b16);
 void config_get_theme_mode(char *out, size_t out_len);

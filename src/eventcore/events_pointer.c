@@ -56,6 +56,22 @@ static void show_desktop_menu_at(WmState *st, int x_root, int y_root, int dismis
     }
 }
 
+static void show_window_menu_at(WmState *st, Window target_win, int x_root, int y_root) {
+    int m = monitor_find_for_point(st->monitors, st->monitor_count, x_root, y_root);
+    int mx_end = (st->monitor_count > 0) ? (st->monitors[m].x + st->monitors[m].width) : st->total_screen_w;
+    int my_end = (st->monitor_count > 0) ? (st->monitors[m].y + st->monitors[m].height) : st->total_screen_h;
+    st->window_menu_target = target_win;
+    menu_show(st->dpy, &st->window_menu, x_root, y_root, mx_end, my_end);
+    if (st->window_menu.gtk_menu != NULL) {
+        return;
+    }
+    if (XGrabPointer(st->dpy, st->root, True, ButtonPressMask | PointerMotionMask,
+                     GrabModeAsync, GrabModeAsync, None, None, CurrentTime) != GrabSuccess) {
+        menu_hide(st->dpy, &st->window_menu);
+        st->window_menu_target = None;
+    }
+}
+
 void ev_handle_button_press(WmState *st, XEvent *ev) {
     st->last_x_time = ev->xbutton.time;
     if (ev->xbutton.time != CurrentTime) {
@@ -75,6 +91,16 @@ void ev_handle_button_press(WmState *st, XEvent *ev) {
             if (ev->xbutton.button == Button3 && st->desktop_menu_enabled) {
                 show_desktop_menu_at(st, ev->xbutton.x_root, ev->xbutton.y_root, 1);
             }
+        }
+        return;
+    }
+
+    if (st->window_menu.is_visible) {
+        if (ev->xbutton.window == st->window_menu.win) {
+            menu_handle_click(st->dpy, &st->window_menu, ev->xbutton.button, ev->xbutton.x, ev->xbutton.y);
+            wm_dismiss_window_menu(st);
+        } else {
+            wm_dismiss_window_menu(st);
         }
         return;
     }
@@ -139,8 +165,31 @@ void ev_handle_button_press(WmState *st, XEvent *ev) {
                 }
                 return;
             }
-            if (th > 0 && ev->xbutton.y >= 0 && ev->xbutton.y < th && ewmh_can_drag_client(c)) {
-                muzu_client_move(st, c, ev);
+            if (th > 0 && ev->xbutton.y >= 0 && ev->xbutton.y < th) {
+                int dx = ev->xbutton.x_root - st->last_tb_click_x;
+                int dy = ev->xbutton.y_root - st->last_tb_click_y;
+                int is_dbl = (st->last_tb_click_win == c->win &&
+                              ev->xbutton.time >= st->last_tb_click_time &&
+                              (ev->xbutton.time - st->last_tb_click_time) <= 350 &&
+                              abs(dx) <= 6 && abs(dy) <= 6);
+                if (is_dbl) {
+                    st->last_tb_click_win = None;
+                    wm_toggle_maximize_client(st, c);
+                    return;
+                }
+                st->last_tb_click_win = c->win;
+                st->last_tb_click_time = ev->xbutton.time;
+                st->last_tb_click_x = ev->xbutton.x_root;
+                st->last_tb_click_y = ev->xbutton.y_root;
+                if (ewmh_can_drag_client(c)) {
+                    muzu_client_move(st, c, ev);
+                }
+            }
+        } else if (ev->xbutton.button == Button3) {
+            int th = beb4u_effective_titlebar_height(&st->beb4u, c);
+            if (th > 0 && ev->xbutton.y >= 0 && ev->xbutton.y < th) {
+                show_window_menu_at(st, c->win, ev->xbutton.x_root, ev->xbutton.y_root);
+                return;
             }
         }
     } else if (ev->xbutton.window == c->win) {
@@ -159,7 +208,7 @@ void ev_handle_enter_notify(WmState *st, XEvent *ev) {
                                  ev->xcrossing.mode,
                                  ev->xcrossing.detail,
                                  st->drag.client != NULL,
-                                 st->desktop_menu.is_visible,
+                                 st->desktop_menu.is_visible || st->window_menu.is_visible,
                                  st->alttab.is_visible,
                                  c,
                                  st->cfg.current_workspace)) {
@@ -253,6 +302,16 @@ void ev_handle_motion_notify(WmState *st, XEvent *ev) {
         } else if (st->desktop_menu.hover_idx != -1) {
             st->desktop_menu.hover_idx = -1;
             menu_render(st->dpy, &st->desktop_menu);
+        }
+        return;
+    }
+
+    if (st->window_menu.is_visible) {
+        if (ev->xmotion.window == st->window_menu.win) {
+            menu_handle_motion(st->dpy, &st->window_menu, ev->xmotion.x, ev->xmotion.y);
+        } else if (st->window_menu.hover_idx != -1) {
+            st->window_menu.hover_idx = -1;
+            menu_render(st->dpy, &st->window_menu);
         }
         return;
     }
@@ -479,7 +538,7 @@ void ev_handle_motion_notify(WmState *st, XEvent *ev) {
 
 void ev_handle_button_release(WmState *st, XEvent *ev) {
     st->last_x_time = ev->xbutton.time;
-    if (st->desktop_menu.is_visible) return;
+    if (st->desktop_menu.is_visible || st->window_menu.is_visible) return;
     if (!st->drag.client) return;
 
     XUngrabPointer(st->dpy, CurrentTime);

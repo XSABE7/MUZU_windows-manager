@@ -23,6 +23,8 @@ void wm_spawn_launcher(void);
 void wm_spawn_terminal(void);
 void wm_desktop_menu_callback(int action_id, void *userdata);
 void wm_dismiss_desktop_menu(WmState *st);
+void wm_window_menu_callback(int action_id, void *userdata);
+void wm_dismiss_window_menu(WmState *st);
 
 void wm_grab_client_mod_buttons(WmState *st, Window w);
 void wm_update_client_focus_button_grabs(Display *d, const Client *c);

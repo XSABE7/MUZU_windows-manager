@@ -60,6 +60,12 @@ typedef struct WmState {
     DragState drag;
     SnapPreview snap_preview;
     Menu desktop_menu;
+    Menu window_menu;
+    Window window_menu_target;
+    Window last_tb_click_win;
+    Time last_tb_click_time;
+    int last_tb_click_x;
+    int last_tb_click_y;
     AltTab alttab;
     GtkTheme theme;
     Beb4uConfig beb4u;
@@ -71,6 +77,7 @@ typedef struct WmState {
     int desktop_menu_enabled;
     int min_window_w;
     int min_window_h;
+    int window_gap;
 
     char applied_xkb_layouts[128];
     char applied_xkb_option[128];

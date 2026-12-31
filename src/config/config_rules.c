@@ -175,6 +175,17 @@ int config_get_min_window_height(void) {
     return config_get_min_window_dim("min_window_height", 100);
 }
 
+int config_get_window_gap(void) {
+    char value[32];
+    if (!config_get_setting("window_gap", value, sizeof(value))) return 0;
+    char *end = NULL;
+    long v = strtol(value, &end, 10);
+    if (!end || *end != '\0') return 0;
+    if (v < 0) return 0;
+    if (v > 64) return 64;
+    return (int)v;
+}
+
 ClientMode config_get_new_window_behavior(void) {
     char val[32];
     if (!config_get_setting("new_window_behavior", val, sizeof(val))) {

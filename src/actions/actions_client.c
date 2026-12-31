@@ -372,6 +372,7 @@ void wm_client_manage(WmState *st, Window w) {
     c->can_fullscreen = can_fs;
     c->can_resize = can_rsz;
     client_get_title(d, w, c->title, sizeof(c->title));
+    c->icon_surface = alttab_load_icon(d, w, 16);
 
     XAddToSaveSet(d, w);
     XSelectInput(d, w, CLIENT_EVENT_MASK);
@@ -598,6 +599,12 @@ void wm_client_teardown_ex(WmState *st, Window w, int remap_client) {
         st->drag.drop_target_win = None;
         st->drag.drop_presel = (int)BSP_PRESEL_NONE;
         snap_preview_hide(st->dpy, &st->snap_preview);
+    }
+    if (st->window_menu.is_visible && st->window_menu_target == c->win) {
+        wm_dismiss_window_menu(st);
+    }
+    if (st->last_tb_click_win == c->win) {
+        st->last_tb_click_win = None;
     }
 
     Window win = c->win;

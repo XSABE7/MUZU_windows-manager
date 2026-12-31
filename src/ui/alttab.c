@@ -185,6 +185,10 @@ static cairo_surface_t *alttab_load_net_wm_icon(Display *dpy, Window win, int ta
     return surf;
 }
 
+cairo_surface_t *alttab_load_icon(Display *dpy, Window win, int target_size) {
+    return alttab_load_net_wm_icon(dpy, win, target_size);
+}
+
 static void alttab_ensure_app_icon(Display *dpy, AltTabApp *app, Client *c) {
     if (!app || app->icon_surface) return;
     if (c && c->icon_surface) {

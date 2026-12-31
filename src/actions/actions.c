@@ -15,6 +15,7 @@
 #include "ewmh.h"
 #include "moveresize.h"
 #include "theme.h"
+#include "workspace.h"
 
 void wm_launch_settings_app(void) {
     char exe_path[1024];
@@ -68,6 +69,7 @@ void wm_load_appearance_settings(WmState *st) {
     st->desktop_menu_enabled = config_is_desktop_menu_enabled();
     st->min_window_w = config_get_min_window_width();
     st->min_window_h = config_get_min_window_height();
+    st->window_gap = config_get_window_gap();
 
     char theme_mode[32];
     char theme_backend[32];
@@ -75,6 +77,7 @@ void wm_load_appearance_settings(WmState *st) {
     config_get_theme_backend(theme_backend, sizeof(theme_backend));
     theme_load(&st->theme, theme_mode, theme_backend);
     menu_set_theme(&st->desktop_menu, &st->theme);
+    menu_set_theme(&st->window_menu, &st->theme);
     alttab_set_theme(&st->alttab, &st->theme);
     snap_preview_apply_theme(st->dpy, &st->snap_preview, &st->theme);
 
@@ -166,6 +169,72 @@ void wm_desktop_menu_callback(int action_id, void *userdata) {
             break;
         case DESKTOP_ACTION_LOGOUT:
             if (st) st->should_quit = 1;
+            break;
+        default:
+            break;
+    }
+}
+
+void wm_window_menu_callback(int action_id, void *userdata) {
+    WmState *st = (WmState *)userdata;
+    if (!st || !st->dpy || st->window_menu_target == None) return;
+    Client *c = client_find(st->clients, st->window_menu_target);
+    st->window_menu_target = None;
+    if (!c) return;
+
+    switch (action_id) {
+        case WIN_ACTION_MINIMIZE:
+            wm_minimize_client(st, c);
+            break;
+        case WIN_ACTION_MAXIMIZE:
+            wm_toggle_maximize_client(st, c);
+            break;
+        case WIN_ACTION_SHADE:
+            wm_set_client_shaded(st, c, !c->is_shaded);
+            break;
+        case WIN_ACTION_ABOVE:
+            ewmh_apply_layer_state(c, !c->is_above, 0);
+            ewmh_sync_client_state_all(st->dpy, c);
+            wm_restack_layers(st);
+            break;
+        case WIN_ACTION_BELOW:
+            ewmh_apply_layer_state(c, 0, !c->is_below);
+            ewmh_sync_client_state_all(st->dpy, c);
+            wm_restack_layers(st);
+            break;
+        case WIN_ACTION_STICKY: {
+            c->is_sticky = c->is_sticky ? 0U : 1U;
+            workspace_set_client_sticky(st->dpy, c->win, c->is_sticky, c->workspace);
+            workspace_set_slide_hint(st->dpy, client_outer_win(c), NULL);
+            if (c->is_sticky) {
+                if (c->mode == CLIENT_TILED &&
+                    !c->is_minimized && !c->is_fullscreen && !c->is_maximized) {
+                    int mon_idx = wm_client_monitor_idx(st, c);
+                    int ws_limit = (st->num_workspaces < MAX_WORKSPACE_COUNT)
+                        ? st->num_workspaces : MAX_WORKSPACE_COUNT;
+                    for (int ws = 0; ws < ws_limit; ws++) {
+                        bsp_tree_remove(&st->bsp_trees[mon_idx][ws], c->win);
+                        bsp_tree_insert(&st->bsp_trees[mon_idx][ws], c->win, None, BSP_PRESEL_NONE, 0.5);
+                    }
+                    wm_reflow_all(st);
+                }
+            } else {
+                if (c->mode == CLIENT_TILED &&
+                    !c->is_minimized && !c->is_fullscreen && !c->is_maximized) {
+                    int mon_idx = wm_client_monitor_idx(st, c);
+                    wm_bsp_remove_client(st, c);
+                    if (c->workspace >= 0 && c->workspace < MAX_WORKSPACE_COUNT) {
+                        bsp_tree_insert(&st->bsp_trees[mon_idx][c->workspace], c->win, None, BSP_PRESEL_NONE, 0.5);
+                    }
+                    wm_reflow_all(st);
+                }
+            }
+            ewmh_sync_client_state_all(st->dpy, c);
+            wm_restack_layers(st);
+            break;
+        }
+        case WIN_ACTION_CLOSE:
+            wm_close_client(st, c);
             break;
         default:
             break;
@@ -286,6 +355,25 @@ void wm_dismiss_desktop_menu(WmState *st) {
     if (!st || !st->dpy) return;
     int had_gtk_menu = (st->desktop_menu.gtk_menu != NULL);
     menu_hide(st->dpy, &st->desktop_menu);
+    if (!had_gtk_menu) {
+        XUngrabPointer(st->dpy, CurrentTime);
+    }
+    Client *refocus = NULL;
+    for (Client *curr = st->clients; curr; curr = curr->next) {
+        if (curr->is_focused && !curr->is_minimized &&
+            (curr->workspace == st->cfg.current_workspace || curr->is_sticky)) {
+            refocus = curr;
+            break;
+        }
+    }
+    wm_set_focused_client(st, refocus);
+}
+
+void wm_dismiss_window_menu(WmState *st) {
+    if (!st || !st->dpy) return;
+    int had_gtk_menu = (st->window_menu.gtk_menu != NULL);
+    menu_hide(st->dpy, &st->window_menu);
+    st->window_menu_target = None;
     if (!had_gtk_menu) {
         XUngrabPointer(st->dpy, CurrentTime);
     }

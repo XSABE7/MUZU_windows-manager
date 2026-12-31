@@ -496,6 +496,31 @@ static void wm_reflow_bsp_monitor(WmState *st, int mon_idx, const LayoutConfig *
     BspRect bounds = mon_cfg_bsp_bounds(mon_cfg);
     int n = bsp_tree_compute_rects_min(tree, bounds, min_w, min_h, wins, rects, total);
 
+    int g = (st->window_gap > 0) ? st->window_gap : 0;
+    if (g > 0 && bounds.width > 2 * g + 10 && bounds.height > 2 * g + 10) {
+        if (n == 1) {
+            bounds.x += g;
+            bounds.y += g;
+            bounds.width -= 2 * g;
+            bounds.height -= 2 * g;
+        } else {
+            int g_lo = g / 2;
+            int g_hi = g - g_lo;
+            for (int i = 0; i < n; i++) {
+                int left_pad = (rects[i].x <= bounds.x) ? g : g_lo;
+                int top_pad = (rects[i].y <= bounds.y) ? g : g_lo;
+                int right_pad = (rects[i].x + rects[i].width >= bounds.x + bounds.width) ? g : g_hi;
+                int bottom_pad = (rects[i].y + rects[i].height >= bounds.y + bounds.height) ? g : g_hi;
+                rects[i].x += left_pad;
+                rects[i].y += top_pad;
+                rects[i].width -= (left_pad + right_pad);
+                rects[i].height -= (top_pad + bottom_pad);
+                if (rects[i].width < 10) rects[i].width = 10;
+                if (rects[i].height < 10) rects[i].height = 10;
+            }
+        }
+    }
+
     if (n == 1) {
         Client *c = client_find(st->clients, wins[0]);
         if (c && c->mode == CLIENT_TILED && !c->is_minimized && !c->is_fullscreen &&

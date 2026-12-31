@@ -178,6 +178,14 @@ void ev_handle_property_notify(WmState *st, XEvent *ev) {
             if (atom == XA_WM_NAME || atom == st->atoms.net_wm_name) {
                 client_get_title(st->dpy, c->win, c->title, sizeof(c->title));
                 wm_client_render_titlebar(st, c);
+            } else if (w == c->win && atom == st->atoms.net_wm_icon) {
+                if (c->icon_surface) {
+                    cairo_surface_finish(c->icon_surface);
+                    cairo_surface_destroy(c->icon_surface);
+                    c->icon_surface = NULL;
+                }
+                c->icon_surface = alttab_load_icon(st->dpy, c->win, 16);
+                wm_client_render_titlebar(st, c);
             } else if (atom == XA_WM_NORMAL_HINTS) {
                 c->can_fullscreen = client_supports_fullscreen(st->dpy, c->win);
                 c->can_resize = client_supports_resize(st->dpy, c->win);

@@ -510,21 +510,39 @@ void beb4u_render_titlebar(Display *dpy, const Beb4uConfig *cfg, const GtkTheme 
     Beb4uButtonRect btns[3];
     int btn_count = beb4u_compute_buttons(cfg, frame_w, btns);
 
-    if (c->title[0] != '\0') {
-        int left_pad = (cfg->windowdeco == BEB4U_DECO_MAC && btn_count > 0)
-            ? (btns[btn_count - 1].x + btns[btn_count - 1].w + 10) : 10;
-        int right_pad = (cfg->windowdeco == BEB4U_DECO_WINDOWS && btn_count > 0)
-            ? (frame_w - btns[0].x + 10) : 10;
-        int avail_w = frame_w - left_pad - right_pad;
+    int left_pad = (cfg->windowdeco == BEB4U_DECO_MAC && btn_count > 0)
+        ? (btns[btn_count - 1].x + btns[btn_count - 1].w + 10) : 10;
+    int right_pad = (cfg->windowdeco == BEB4U_DECO_WINDOWS && btn_count > 0)
+        ? (frame_w - btns[0].x + 10) : 10;
+    int avail_w = frame_w - left_pad - right_pad;
 
-        if (avail_w > 12) {
-            const char *font_family = (theme->font_family[0] != '\0') ? theme->font_family : "Sans";
-            ColorRGBA fg = theme->fg_color;
-            cairo_set_source_rgba(cr, fg.r, fg.g, fg.b, c->is_focused ? fg.a : 0.6);
-            text_render_draw(cr, font_family, 11.5, 0,
-                             (double)left_pad, 0.0, (double)avail_w,
-                             TEXT_ALIGN_CENTER, (double)th, c->title);
+    if (c->icon_surface && cairo_surface_status(c->icon_surface) == CAIRO_STATUS_SUCCESS &&
+        avail_w > 32) {
+        int iw = cairo_image_surface_get_width(c->icon_surface);
+        int ih = cairo_image_surface_get_height(c->icon_surface);
+        if (iw > 0 && ih > 0) {
+            const double target = 16.0;
+            double sx = target / (double)iw;
+            double sy = target / (double)ih;
+            double iy = ((double)th - target) * 0.5;
+            cairo_save(cr);
+            cairo_translate(cr, (double)left_pad, iy);
+            cairo_scale(cr, sx, sy);
+            cairo_set_source_surface(cr, c->icon_surface, 0.0, 0.0);
+            cairo_paint_with_alpha(cr, c->is_focused ? 1.0 : 0.65);
+            cairo_restore(cr);
+            left_pad += 22;
+            avail_w -= 22;
         }
+    }
+
+    if (c->title[0] != '\0' && avail_w > 12) {
+        const char *font_family = (theme->font_family[0] != '\0') ? theme->font_family : "Sans";
+        ColorRGBA fg = theme->fg_color;
+        cairo_set_source_rgba(cr, fg.r, fg.g, fg.b, c->is_focused ? fg.a : 0.6);
+        text_render_draw(cr, font_family, 11.5, 0,
+                         (double)left_pad, 0.0, (double)avail_w,
+                         TEXT_ALIGN_CENTER, (double)th, c->title);
     }
 
     for (int i = 0; i < btn_count; i++) {
