@@ -37,40 +37,73 @@ void wm_colormap_read_client(WmState *st, Client *c) {
         XSelectInput(d, c->win, wa.your_event_mask | ColormapChangeMask);
     }
 
-    wm_colormap_free_client(c);
-    if (st->atoms.wm_colormap_windows == None) return;
+    /* Save old subwindow list so removed windows drop ColormapChangeMask. */
+    Window *old_list = c->cmap_windows;
+    int old_count = c->cmap_window_count;
+    c->cmap_windows = NULL;
+    c->cmap_window_count = 0;
 
-    Atom actual_type = None;
-    int actual_format = 0;
-    unsigned long nitems = 0, bytes_after = 0;
-    unsigned char *prop = NULL;
-    if (XGetWindowProperty(d, c->win, st->atoms.wm_colormap_windows,
-                           0, MAX_COLORMAP_WINDOWS, False, XA_WINDOW,
-                           &actual_type, &actual_format, &nitems, &bytes_after,
-                           &prop) == Success && prop) {
-        if (actual_type == XA_WINDOW && actual_format == 32 && nitems > 0) {
-            int raw_n = (nitems > (unsigned long)MAX_COLORMAP_WINDOWS)
-                            ? MAX_COLORMAP_WINDOWS
-                            : (int)nitems;
-            Window dedup[MAX_COLORMAP_WINDOWS];
-            int count = colormap_dedup_windows(c->win, (const Window *)prop,
-                                               raw_n, dedup, MAX_COLORMAP_WINDOWS);
-            if (count > 0) {
-                Window *list = malloc((size_t)count * sizeof(Window));
-                if (list) {
-                    for (int i = 0; i < count; i++) {
-                        list[i] = dedup[i];
-                        XWindowAttributes swa;
-                        if (XGetWindowAttributes(d, list[i], &swa)) {
-                            XSelectInput(d, list[i], swa.your_event_mask | ColormapChangeMask);
+    if (st->atoms.wm_colormap_windows != None) {
+        Atom actual_type = None;
+        int actual_format = 0;
+        unsigned long nitems = 0, bytes_after = 0;
+        unsigned char *prop = NULL;
+        if (XGetWindowProperty(d, c->win, st->atoms.wm_colormap_windows,
+                               0, MAX_COLORMAP_WINDOWS, False, XA_WINDOW,
+                               &actual_type, &actual_format, &nitems, &bytes_after,
+                               &prop) == Success && prop) {
+            if (actual_type == XA_WINDOW && actual_format == 32 && nitems > 0) {
+                int raw_n = (nitems > (unsigned long)MAX_COLORMAP_WINDOWS)
+                                ? MAX_COLORMAP_WINDOWS
+                                : (int)nitems;
+                Window dedup[MAX_COLORMAP_WINDOWS];
+                int count = colormap_dedup_windows(c->win, (const Window *)prop,
+                                                   raw_n, dedup, MAX_COLORMAP_WINDOWS);
+                Window filtered[MAX_COLORMAP_WINDOWS];
+                int fcount = 0;
+                for (int i = 0; i < count; i++) {
+                    if (dedup[i] == st->root) continue;
+                    filtered[fcount++] = dedup[i];
+                }
+                if (fcount > 0) {
+                    Window *list = malloc((size_t)fcount * sizeof(Window));
+                    if (list) {
+                        for (int i = 0; i < fcount; i++) {
+                            list[i] = filtered[i];
+                            if (list[i] != c->win) {
+                                XWindowAttributes swa;
+                                if (XGetWindowAttributes(d, list[i], &swa)) {
+                                    XSelectInput(d, list[i], swa.your_event_mask | ColormapChangeMask);
+                                }
+                            }
                         }
+                        c->cmap_windows = list;
+                        c->cmap_window_count = fcount;
                     }
-                    c->cmap_windows = list;
-                    c->cmap_window_count = count;
+                }
+            }
+            XFree(prop);
+        }
+    }
+
+    if (old_list) {
+        for (int i = 0; i < old_count; i++) {
+            Window ow = old_list[i];
+            if (ow == None || ow == c->win || ow == st->root) continue;
+            int still_present = 0;
+            if (c->cmap_windows) {
+                for (int j = 0; j < c->cmap_window_count; j++) {
+                    if (c->cmap_windows[j] == ow) { still_present = 1; break; }
+                }
+            }
+            if (!still_present) {
+                XWindowAttributes swa;
+                if (XGetWindowAttributes(d, ow, &swa)) {
+                    XSelectInput(d, ow, swa.your_event_mask & ~ColormapChangeMask);
                 }
             }
         }
-        XFree(prop);
+        free(old_list);
     }
 }
 

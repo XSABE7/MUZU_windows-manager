@@ -2528,7 +2528,28 @@ int main(void) {
     assert(XGetWindowAttributes(dpy, qparent, &fwa_after));
     assert(fwa_after.height == fwa_before.height);
 
-    /* Verify _NET_WM_FULLSCREEN_MONITORS accepts valid [0,0,0,0] and ignores invalid [9,9,9,9] */
+    /* _NET_WM_STATE_SHADED clears and restores height across minimize + unminimize */
+    send_cm(dpy, root, w1, a_state, 1, (long)a_shaded, 0, 0, 0);
+    for (int i = 0; i < 40; i++) {
+        if (prop_has_atom(dpy, w1, a_state, a_shaded)) break;
+        usleep(25000);
+    }
+    assert(prop_has_atom(dpy, w1, a_state, a_shaded) == 1);
+    send_cm(dpy, root, w1, a_state, 1, (long)a_hidden, 0, 0, 0);
+    for (int i = 0; i < 40; i++) {
+        if (prop_has_atom(dpy, w1, a_state, a_hidden)) break;
+        usleep(25000);
+    }
+    assert(prop_has_atom(dpy, w1, a_state, a_shaded) == 0);
+    send_cm(dpy, root, w1, a_state, 0, (long)a_hidden, 0, 0, 0);
+    for (int i = 0; i < 40; i++) {
+        if (!prop_has_atom(dpy, w1, a_state, a_hidden)) break;
+        usleep(25000);
+    }
+    assert(XGetWindowAttributes(dpy, qparent, &fwa_after));
+    assert(fwa_after.height == fwa_before.height);
+
+    /* _NET_WM_FULLSCREEN_MONITORS accepts valid [0,0,0,0] and ignores invalid [9,9,9,9] */
     send_cm(dpy, root, w1, a_fm, 0, 0, 0, 0, 0);
     usleep(100000);
     Atom type = None; int fmt = 0; unsigned long n = 0, after = 0; unsigned char *data = NULL;

@@ -83,6 +83,30 @@ int main(void) {
     assert(p2.is_hung == 1 && p2.ping_serial == 0UL);
     assert(wm_ping_next_timeout_ms(&st, 5000ULL) == -1);
 
+    /* Format != 32 reply rejected */
+    p1.ping_serial = 0x80000005UL;
+    p1.ping_sent_ms = 5000ULL;
+    cm.format = 16;
+    cm.data.l[1] = (long)(int)0x80000005U;
+    cm.data.l[2] = (long)p1.win;
+    assert(wm_ping_handle_reply(&st, &cm) == 0);
+    assert(p1.ping_serial == 0x80000005UL);
+
+    /* LP64 sign-extended high-bit format-32 serial masked to 32 bits matches */
+    cm.format = 32;
+    cm.data.l[1] = (long)(int)0x80000005U;
+    assert(wm_ping_handle_reply(&st, &cm) == 1);
+    assert(p1.ping_serial == 0UL);
+
+    /* None atom guard prevents false match */
+    st.atoms.wm_protocols = None;
+    p1.ping_serial = 9UL;
+    cm.message_type = None;
+    cm.data.l[0] = None;
+    st.atoms.net_wm_ping = None;
+    assert(wm_ping_handle_reply(&st, &cm) == 0);
+    assert(p1.ping_serial == 9UL);
+
     printf("test_ping passed!\n");
     return 0;
 }

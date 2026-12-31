@@ -229,6 +229,7 @@ void wm_activate_client(WmState *st, Client *target_c) {
         target_c->is_minimized = 0;
         wm_bsp_insert_if_eligible(st, target_c);
         ewmh_set_wm_state(st->dpy, target_c->win, NormalState);
+        ewmh_set_allowed_actions_ex(st->dpy, target_c->win, (int)target_c->can_fullscreen, ewmh_client_can_shade(target_c));
         ewmh_sync_client_state_all(st->dpy, target_c);
         if (target_c->frame != None && target_c->win != None) {
             XMapWindow(st->dpy, target_c->win);
@@ -457,10 +458,10 @@ void wm_move_client_to_monitor_step(WmState *st, Client *c, int delta) {
         client_get_size_limits_ex(st->dpy, c->win, (dww > fw ? dww - fw : 1), (dwh > fh ? dwh - fh : 1), 0, def_min_w, def_min_h, &lim);
         if (lim.min_w < 1000000) lim.min_w += fw;
         if (lim.max_w > 0 && lim.max_w < 1000000) lim.max_w += fw;
-        if (lim.base_w > 0 && lim.base_w < 1000000) lim.base_w += fw;
+        if ((lim.base_w > 0 || lim.has_aspect) && lim.base_w < 1000000) lim.base_w += fw;
         if (lim.min_h < 1000000) lim.min_h += fh;
         if (lim.max_h > 0 && lim.max_h < 1000000) lim.max_h += fh;
-        if (lim.base_h > 0 && lim.base_h < 1000000) lim.base_h += fh;
+        if ((lim.base_h > 0 || lim.has_aspect) && lim.base_h < 1000000) lim.base_h += fh;
         wm_compute_resize_rect_in_bounds(nx, ny, nw, nh, 0, 0,
                                          WM_MOVERESIZE_SIZE_BOTTOMRIGHT, &lim,
                                          dwx, dwy, dww, dwh,

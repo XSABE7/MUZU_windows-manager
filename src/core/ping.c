@@ -66,10 +66,12 @@ int wm_ping_send(WmState *st, Client *c, unsigned long long now_ms) {
 
 int wm_ping_handle_reply(WmState *st, const XClientMessageEvent *cm) {
     if (!st || !cm) return 0;
-    if (cm->window != st->root || cm->message_type != st->atoms.wm_protocols) return 0;
+    if (st->atoms.wm_protocols == None || st->atoms.net_wm_ping == None) return 0;
+    if (cm->format != 32 || cm->window != st->root ||
+        cm->message_type != st->atoms.wm_protocols) return 0;
     if ((Atom)cm->data.l[0] != st->atoms.net_wm_ping) return 0;
 
-    unsigned long reply_serial = (unsigned long)cm->data.l[1];
+    unsigned long reply_serial = ((unsigned long)cm->data.l[1]) & 0xFFFFFFFFUL;
     Window reply_win = (Window)cm->data.l[2];
     for (Client *c = st->clients; c; c = c->next) {
         if (wm_ping_match_reply(c, reply_win, reply_serial)) {

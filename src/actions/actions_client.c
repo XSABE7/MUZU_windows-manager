@@ -2,8 +2,10 @@
 // MODIFINE AND PR ARE OPEN WITH APPOVE BY peachyX86SABE7 ONLY
 
 
+#define _POSIX_C_SOURCE 200809L
 #include <stdlib.h>
 #include <string.h>
+#include <time.h>
 #include <X11/Xlib.h>
 #include <X11/Xutil.h>
 #include <stdio.h>
@@ -164,6 +166,7 @@ void wm_minimize_client(WmState *st, Client *c) {
     c->is_focused = 0;
     wm_bsp_remove_client(st, c);
     ewmh_set_wm_state(st->dpy, c->win, IconicState);
+    ewmh_set_allowed_actions_ex(st->dpy, c->win, (int)c->can_fullscreen, ewmh_client_can_shade(c));
     ewmh_sync_client_state_all(st->dpy, c);
     Window outer = client_outer_win(c);
     if (outer != None) {
@@ -250,6 +253,7 @@ void wm_apply_fullscreen_client(WmState *st, Client *c, int want) {
         wm_reflow_all(st);
     }
     ewmh_sync_client_state_all(st->dpy, c);
+    ewmh_set_allowed_actions_ex(st->dpy, c->win, (int)c->can_fullscreen, ewmh_client_can_shade(c));
     wm_restack_layers(st);
 }
 

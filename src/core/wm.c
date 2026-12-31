@@ -269,40 +269,40 @@ void wm_apply_aspect_ratio(int *w, int *h, const SizeLimits *limits, int dir) {
                   limits->max_aspect_num <= 16384 && limits->max_aspect_den <= 16384);
     if (!min_ok && !max_ok) return;
 
-    int base_w = (limits->base_w >= 0) ? limits->base_w : 0;
-    int base_h = (limits->base_h >= 0) ? limits->base_h : 0;
-    long cw = (long)(*w) - (long)base_w;
-    long ch = (long)(*h) - (long)base_h;
+    long long base_w = (limits->base_w >= 0) ? (long long)limits->base_w : 0LL;
+    long long base_h = (limits->base_h >= 0) ? (long long)limits->base_h : 0LL;
+    long long cw = (long long)(*w) - base_w;
+    long long ch = (long long)(*h) - base_h;
     if (cw <= 0 || ch <= 0) return;
 
     int prefer_height_driver = (dir == WM_MOVERESIZE_SIZE_TOP || dir == WM_MOVERESIZE_SIZE_BOTTOM);
 
-    if (min_ok && (long long)cw * (long long)limits->min_aspect_den <
-                  (long long)ch * (long long)limits->min_aspect_num) {
+    if (min_ok && cw * (long long)limits->min_aspect_den <
+                  ch * (long long)limits->min_aspect_num) {
         if (prefer_height_driver) {
-            cw = (long)(((long long)ch * (long long)limits->min_aspect_num +
-                         (long long)limits->min_aspect_den / 2) / (long long)limits->min_aspect_den);
+            cw = (ch * (long long)limits->min_aspect_num +
+                  (long long)limits->min_aspect_den / 2) / (long long)limits->min_aspect_den;
         } else {
-            ch = (long)(((long long)cw * (long long)limits->min_aspect_den +
-                         (long long)limits->min_aspect_num / 2) / (long long)limits->min_aspect_num);
+            ch = (cw * (long long)limits->min_aspect_den +
+                  (long long)limits->min_aspect_num / 2) / (long long)limits->min_aspect_num;
         }
-    } else if (max_ok && (long long)cw * (long long)limits->max_aspect_den >
-                         (long long)ch * (long long)limits->max_aspect_num) {
+    } else if (max_ok && cw * (long long)limits->max_aspect_den >
+                         ch * (long long)limits->max_aspect_num) {
         if (prefer_height_driver) {
-            cw = (long)(((long long)ch * (long long)limits->max_aspect_num +
-                         (long long)limits->max_aspect_den / 2) / (long long)limits->max_aspect_den);
+            cw = (ch * (long long)limits->max_aspect_num +
+                  (long long)limits->max_aspect_den / 2) / (long long)limits->max_aspect_den;
         } else {
-            ch = (long)(((long long)cw * (long long)limits->max_aspect_den +
-                         (long long)limits->max_aspect_num / 2) / (long long)limits->max_aspect_num);
+            ch = (cw * (long long)limits->max_aspect_den +
+                  (long long)limits->max_aspect_num / 2) / (long long)limits->max_aspect_num;
         }
     }
 
     if (cw < 1) cw = 1;
     if (ch < 1) ch = 1;
-    long new_w = cw + (long)base_w;
-    long new_h = ch + (long)base_h;
-    if (new_w > 16384L) new_w = 16384L;
-    if (new_h > 16384L) new_h = 16384L;
+    long long new_w = cw + base_w;
+    long long new_h = ch + base_h;
+    if (new_w > 16384LL) new_w = 16384LL;
+    if (new_h > 16384LL) new_h = 16384LL;
     *w = (int)new_w;
     *h = (int)new_h;
 }
@@ -363,10 +363,10 @@ void wm_compute_resize_rect_clamped(int orig_x, int orig_y, int orig_w, int orig
         aw = (int)snap_dim_to_inc((long)aw, base_w, inc_w, min_w, max_w);
         ah = (int)snap_dim_to_inc((long)ah, base_h, inc_h, min_h, max_h);
         if (resizes_left) {
-            nx = orig_x + orig_w - aw;
+            nx = (int)((long)orig_x + (long)orig_w - (long)aw);
         }
         if (resizes_top) {
-            ny = orig_y + orig_h - ah;
+            ny = (int)((long)orig_y + (long)orig_h - (long)ah);
         }
         nw = aw;
         nh = ah;

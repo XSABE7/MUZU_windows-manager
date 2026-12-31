@@ -99,7 +99,7 @@ void ev_handle_button_press(WmState *st, XEvent *ev) {
                 muzu_client_move(st, c, ev);
             }
         } else if (mb->type == SHORTCUT_ACT_RESIZE_WINDOW) {
-            if (ewmh_can_drag_client(c) && c->can_resize) {
+            if (ewmh_can_drag_client(c) && c->can_resize && !c->is_shaded) {
                 int rdir = wm_resolve_resize_dir(c->x, c->y, c->width, c->height,
                                                  ev->xbutton.x_root, ev->xbutton.y_root);
                 wm_start_client_drag(st, c, 1, rdir,
@@ -564,6 +564,7 @@ void ev_handle_button_release(WmState *st, XEvent *ev) {
                         dc->is_shaded = 0;
                         ewmh_sync_client_state_all(st->dpy, dc);
                     }
+                    ewmh_set_allowed_actions_ex(st->dpy, dc->win, (int)dc->can_fullscreen, ewmh_client_can_shade(dc));
                     dc->x = tc->x;
                     dc->y = tc->y;
                     if (dc->is_sticky) {

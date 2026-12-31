@@ -124,7 +124,7 @@ static void handle_configure_request(WmState *st, XEvent *ev) {
             if (req_w > max_w) req_w = max_w;
             c->width = ev_clamp_int_range(req_w, 1, 16384);
         }
-        if (cre->value_mask & CWHeight) {
+        if ((cre->value_mask & CWHeight) && !c->is_shaded) {
             long req_h = (long)ev_clamp_int_range(cre->height, 1, 16384) + (long)fh_extra;
             long min_h = (long)((lim.min_h > 0) ? lim.min_h : 1) + (long)fh_extra;
             long max_h = (lim.max_h > 0 && lim.max_h < 16384) ? ((long)lim.max_h + (long)fh_extra) : 16384L;

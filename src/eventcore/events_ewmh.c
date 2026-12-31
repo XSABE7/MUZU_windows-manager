@@ -15,7 +15,9 @@
 
 void ev_handle_client_message(WmState *st, XEvent *ev) {
     XClientMessageEvent *cm = &ev->xclient;
-    if (cm->window == st->root && cm->message_type == st->atoms.wm_protocols &&
+    if (st->atoms.wm_protocols != None && st->atoms.net_wm_ping != None &&
+        cm->format == 32 && cm->window == st->root &&
+        cm->message_type == st->atoms.wm_protocols &&
         (Atom)cm->data.l[0] == st->atoms.net_wm_ping) {
         wm_ping_handle_reply(st, cm);
         return;
@@ -250,7 +252,7 @@ void ev_handle_client_message(WmState *st, XEvent *ev) {
                 wm_raise_client_with_transients(st, c);
                 muzu_client_move(st, c, ev);
             } else if (dir >= WM_MOVERESIZE_SIZE_TOPLEFT &&
-                       dir <= WM_MOVERESIZE_SIZE_LEFT && c->can_resize) {
+                       dir <= WM_MOVERESIZE_SIZE_LEFT && c->can_resize && !c->is_shaded) {
                 wm_set_focused_client(st, c);
                 wm_raise_client_with_transients(st, c);
                 wm_start_client_drag(st, c, 1, dir, sx, sy);
@@ -287,7 +289,9 @@ void ev_handle_client_message(WmState *st, XEvent *ev) {
         c->x = nx;
         c->y = ny;
         c->width = nw;
-        c->height = nh;
+        if (!c->is_shaded) {
+            c->height = nh;
+        }
         wm_client_sync_geometry(st, c);
         wm_send_synthetic_configure_notify(st, c);
     } else if (cm->message_type == st->atoms.net_request_frame_extents) {

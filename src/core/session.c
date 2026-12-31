@@ -25,7 +25,7 @@ int session_validate_client_id(const char *id) {
 
 void session_publish_client_id(Display *dpy, Window root, Window check_win,
                                Atom sm_client_id_atom, const SessionState *ss) {
-    if (!dpy || sm_client_id_atom == None || !ss || ss->client_id[0] == '\0') return;
+    if (!dpy || sm_client_id_atom == None || !ss || !ss->connected || ss->client_id[0] == '\0') return;
     int len = (int)strnlen(ss->client_id, SESSION_MAX_CLIENT_ID);
     if (check_win != None) {
         XChangeProperty(dpy, check_win, sm_client_id_atom, XA_STRING, 8,
