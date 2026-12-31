@@ -12,6 +12,8 @@
 #include <poll.h>
 #include <pwd.h>
 #include <time.h>
+#include <sys/socket.h>
+#include <sys/stat.h>
 #include <sys/wait.h>
 #include <X11/Xlib.h>
 #include <X11/keysym.h>
@@ -215,6 +217,151 @@ static void shutdown_wm(WmState *st) {
     cairo_debug_reset_static_data();
 }
 
+static void write_restart_state_err(const char *msg, const char *path) {
+    if (msg && path) {
+        fprintf(stderr, "muzuwm: restart state error (%s): %s\n", path, msg);
+    }
+}
+
+static int save_restart_state(const WmState *st, char *out_path, size_t out_size) {
+    if (!st || !out_path || out_size < 32) return 0;
+    const char *xdg = getenv("XDG_RUNTIME_DIR");
+    const char *base = (xdg && xdg[0] == '/') ? xdg : "/tmp";
+    size_t blen = strlen(base);
+    while (blen > 1 && base[blen - 1] == '/') blen--;
+    int n = snprintf(out_path, out_size, "%.*s/muzuwm-restart-XXXXXX", (int)blen, base);
+    if (n <= 0 || (size_t)n >= out_size) return 0;
+
+    int fd = mkstemp(out_path);
+    if (fd < 0) return 0;
+    if (fchmod(fd, 0600) != 0) {
+        close(fd);
+        unlink(out_path);
+        return 0;
+    }
+    FILE *f = fdopen(fd, "w");
+    if (!f) {
+        close(fd);
+        unlink(out_path);
+        return 0;
+    }
+    fprintf(f, "MUZUWM_RESTART_V1\n");
+    fprintf(f, "WS %d\n", st->cfg.current_workspace);
+    for (const Client *c = st->clients; c; c = c->next) {
+        fprintf(f, "C 0x%lx %d %d %u %u %u %u %u %u %u %d %d %d %d %d %d %d %d %llu\n",
+                (unsigned long)c->win,
+                c->workspace,
+                (c->mode == CLIENT_TILED) ? 1 : 0,
+                c->is_sticky ? 1U : 0U,
+                c->is_above ? 1U : 0U,
+                c->is_below ? 1U : 0U,
+                c->is_shaded ? 1U : 0U,
+                c->is_minimized ? 1U : 0U,
+                c->is_maximized ? 1U : 0U,
+                c->is_fullscreen ? 1U : 0U,
+                c->x, c->y, c->width, c->height,
+                c->saved_x, c->saved_y, c->saved_width, c->saved_height,
+                c->focus_seq);
+    }
+    if (ferror(f) || fclose(f) != 0) {
+        unlink(out_path);
+        return 0;
+    }
+    return 1;
+}
+
+static void load_and_apply_restart_state(WmState *st, const char *path) {
+    if (!st || !path || path[0] != '/') return;
+    struct stat sb;
+    if (lstat(path, &sb) != 0 || !S_ISREG(sb.st_mode) ||
+        sb.st_uid != geteuid() || (sb.st_mode & 0077) != 0) {
+        write_restart_state_err("invalid file permissions or type", path);
+        return;
+    }
+    int fd = open(path, O_RDONLY | O_NOFOLLOW | O_CLOEXEC);
+    if (fd < 0) return;
+    FILE *f = fdopen(fd, "r");
+    unlink(path);
+    if (!f) {
+        close(fd);
+        return;
+    }
+
+    char line[512];
+    if (!fgets(line, sizeof(line), f) || strncmp(line, "MUZUWM_RESTART_V1", 17) != 0) {
+        fclose(f);
+        return;
+    }
+
+    int saved_ws = -1;
+    while (fgets(line, sizeof(line), f)) {
+        if (strncmp(line, "WS ", 3) == 0) {
+            int ws = atoi(line + 3);
+            if (ws >= 0 && ws < st->num_workspaces) {
+                saved_ws = ws;
+            }
+        } else if (strncmp(line, "C ", 2) == 0) {
+            unsigned long wid = 0;
+            int ws = 0, tiled = 0;
+            unsigned int sticky = 0, above = 0, below = 0, shaded = 0;
+            unsigned int minimized = 0, maximized = 0, fullscreen = 0;
+            int x = 0, y = 0, w = 0, h = 0, sx = 0, sy = 0, sw = 0, sh = 0;
+            unsigned long long fseq = 0;
+            if (sscanf(line + 2,
+                       "0x%lx %d %d %u %u %u %u %u %u %u %d %d %d %d %d %d %d %d %llu",
+                       &wid, &ws, &tiled, &sticky, &above, &below, &shaded,
+                       &minimized, &maximized, &fullscreen,
+                       &x, &y, &w, &h, &sx, &sy, &sw, &sh, &fseq) != 19) {
+                continue;
+            }
+            Client *c = client_find(st->clients, (Window)wid);
+            if (!c) continue;
+            if (ws < 0) ws = 0;
+            if (ws >= st->num_workspaces) ws = st->num_workspaces - 1;
+            c->workspace = ws;
+            c->is_sticky = sticky ? 1U : 0U;
+            c->mode = tiled ? CLIENT_TILED : CLIENT_FLOATING;
+            ewmh_apply_layer_state(c, above != 0, below != 0);
+            if (fseq > st->focus_seq_counter) st->focus_seq_counter = fseq;
+            c->focus_seq = fseq;
+            if (w >= 10 && h >= 10 && !fullscreen && !maximized) {
+                c->x = x;
+                c->y = y;
+                c->width = w;
+                c->height = h;
+            }
+            c->saved_x = sx;
+            c->saved_y = sy;
+            c->saved_width = sw;
+            c->saved_height = sh;
+            workspace_set_client_sticky(st->dpy, c->win, c->is_sticky, c->workspace);
+            if (fullscreen) {
+                wm_apply_fullscreen_client(st, c, 1);
+            } else if (maximized && !c->is_maximized) {
+                wm_toggle_maximize_client(st, c);
+            }
+            if (shaded && !c->is_shaded) {
+                wm_set_client_shaded(st, c, 1);
+            }
+            if (minimized && !c->is_minimized) {
+                wm_minimize_client(st, c);
+            }
+            ewmh_sync_client_state_all(st->dpy, c);
+        }
+    }
+    fclose(f);
+
+    if (saved_ws >= 0 && saved_ws != st->cfg.current_workspace) {
+        wm_switch_to_workspace(st, saved_ws);
+    }
+    Client *mru = client_pick_mru_focus(st->clients, st->cfg.current_workspace, NULL);
+    if (mru) {
+        wm_set_focused_client(st, mru);
+    }
+    wm_reflow_all(st);
+    wm_restack_layers(st);
+}
+
 static void ipc_dispatch_request(void *userdata, const char *line, IpcBuf *resp) {
     WmState *st = (WmState *)userdata;
     IpcRequest req;
@@ -241,6 +388,28 @@ static void ipc_dispatch_request(void *userdata, const char *line, IpcBuf *resp)
             break;
         case IPC_REQ_CLIENTS:
             ipc_format_clients_json(st, resp);
+            break;
+        case IPC_REQ_GET_TREE:
+            ipc_format_tree_json(st, resp);
+            break;
+        case IPC_REQ_SUBSCRIBE:
+            if (st->ipc.current_cfd < 0 ||
+                !ipc_subscribe_fd(&st->ipc, st->ipc.current_cfd, req.event_mask)) {
+                ipc_buf_append(resp, "{\"ok\":false,\"error\":\"max_subscribers\"}\n");
+                return;
+            }
+            st->ipc.keep_current_fd = 1;
+            ipc_buf_appendf(resp, "{\"ok\":true,\"subscribed\":true,\"mask\":%u}\n",
+                            req.event_mask);
+            break;
+        case IPC_REQ_RESTART:
+            if (!save_restart_state(st, st->restart_state_path, sizeof(st->restart_state_path))) {
+                ipc_buf_append(resp, "{\"ok\":false,\"error\":\"restart_state_failed\"}\n");
+                return;
+            }
+            st->should_restart = 1U;
+            st->should_quit = 1U;
+            ipc_buf_append(resp, "{\"ok\":true,\"restarting\":true}\n");
             break;
         case IPC_REQ_RELOAD:
             st->pending_settings_reload = 1;
@@ -382,6 +551,7 @@ static int run_gen_config_cli(int argc, char **argv) {
 int main(int argc, char **argv) {
     int replace_wm = 0;
     const char *sm_client_id = NULL;
+    const char *restart_state_in = NULL;
     for (int i = 1; i < argc; i++) {
         if (strcmp(argv[i], "--gen-config") == 0) {
             return run_gen_config_cli(argc, argv);
@@ -394,6 +564,18 @@ int main(int argc, char **argv) {
             replace_wm = 1;
         } else if (strcmp(argv[i], "--debug") == 0) {
             g_debug_enabled = 1;
+        } else if (strcmp(argv[i], "--restart-state") == 0) {
+            if (i + 1 >= argc || argv[i + 1][0] != '/') {
+                fprintf(stderr, "muzuwm: invalid --restart-state\n");
+                return 2;
+            }
+            restart_state_in = argv[++i];
+        } else if (strncmp(argv[i], "--restart-state=", 16) == 0) {
+            if (argv[i][16] != '/') {
+                fprintf(stderr, "muzuwm: invalid --restart-state\n");
+                return 2;
+            }
+            restart_state_in = argv[i] + 16;
         } else if (strcmp(argv[i], "--sm-client-id") == 0) {
             if (i + 1 >= argc || !session_validate_client_id(argv[i + 1])) {
                 fprintf(stderr, "muzuwm: invalid --sm-client-id\n");
@@ -591,6 +773,9 @@ int main(int argc, char **argv) {
 
     wm_refresh_struts_and_workarea(st);
     discover_existing_windows(st);
+    if (restart_state_in) {
+        load_and_apply_restart_state(st, restart_state_in);
+    }
 
     char ipc_path[IPC_MAX_PATH_LEN];
     if (ipc_build_socket_path(getenv("MUZUWM_SOCKET"), getenv("XDG_RUNTIME_DIR"),
@@ -652,7 +837,10 @@ int main(int argc, char **argv) {
             timeout_ms = 16;
         }
 #endif
-        struct pollfd pfds[4];
+        struct pollfd pfds[4 + IPC_MAX_SUBSCRIBERS];
+        int sub_slots[IPC_MAX_SUBSCRIBERS];
+        int sub_pfds[IPC_MAX_SUBSCRIBERS];
+        int sub_count = 0;
         nfds_t nfds = 0;
         int sig_idx = -1;
         int ipc_idx = -1;
@@ -682,6 +870,17 @@ int main(int argc, char **argv) {
             pfds[nfds].revents = 0;
             nfds++;
         }
+        for (int i = 0; i < IPC_MAX_SUBSCRIBERS; i++) {
+            if (st->ipc.subscribers[i].fd >= 0) {
+                sub_slots[sub_count] = i;
+                sub_pfds[sub_count] = (int)nfds;
+                pfds[nfds].fd = st->ipc.subscribers[i].fd;
+                pfds[nfds].events = POLLIN;
+                pfds[nfds].revents = 0;
+                nfds++;
+                sub_count++;
+            }
+        }
         int pr = poll(pfds, nfds, timeout_ms);
         if (pr < 0) {
             if (errno != EINTR) break;
@@ -690,6 +889,21 @@ int main(int argc, char **argv) {
         if (pr > 0 && sig_idx >= 0 && (pfds[sig_idx].revents & POLLIN)) {
             char drain[32];
             while (read(sig_pipe[0], drain, sizeof(drain)) > 0) {}
+        }
+        if (pr > 0) {
+            for (int i = 0; i < sub_count; i++) {
+                short rev = pfds[sub_pfds[i]].revents;
+                if (rev & (POLLHUP | POLLERR | POLLNVAL)) {
+                    ipc_server_drop_subscriber(&st->ipc, sub_slots[i]);
+                } else if (rev & POLLIN) {
+                    char peek[16];
+                    int sfd = st->ipc.subscribers[sub_slots[i]].fd;
+                    ssize_t r = (sfd >= 0) ? recv(sfd, peek, sizeof(peek), MSG_DONTWAIT) : 0;
+                    if (r == 0 || (r < 0 && errno != EAGAIN && errno != EWOULDBLOCK && errno != EINTR)) {
+                        ipc_server_drop_subscriber(&st->ipc, sub_slots[i]);
+                    }
+                }
+            }
         }
         if (running && !st->should_quit && pr > 0 && ipc_idx >= 0 &&
             (pfds[ipc_idx].revents & POLLIN)) {
@@ -705,9 +919,37 @@ int main(int argc, char **argv) {
         }
     }
 
+    int do_restart = (int)st->should_restart;
+    char restart_path[sizeof(st->restart_state_path)];
+    memcpy(restart_path, st->restart_state_path, sizeof(restart_path));
+    char saved_sm_id[SESSION_MAX_CLIENT_ID];
+    memcpy(saved_sm_id, st->session.client_id, sizeof(saved_sm_id));
+    ipc_broadcast_event(st, IPC_EV_SHUTDOWN, "shutdown",
+                        do_restart ? "{\"reason\":\"restart\"}" : "{\"reason\":\"exit\"}");
+
     shutdown_wm(st);
     free(st);
     if (sig_pipe[0] >= 0) close(sig_pipe[0]);
     if (sig_pipe[1] >= 0) close(sig_pipe[1]);
+
+    if (do_restart && restart_path[0] == '/') {
+        char *exec_argv[8];
+        int ei = 0;
+        exec_argv[ei++] = (argc > 0 && argv[0]) ? argv[0] : (char *)"muzuwm";
+        if (g_debug_enabled) {
+            exec_argv[ei++] = (char *)"--debug";
+        }
+        if (saved_sm_id[0] != '\0') {
+            exec_argv[ei++] = (char *)"--sm-client-id";
+            exec_argv[ei++] = saved_sm_id;
+        }
+        exec_argv[ei++] = (char *)"--restart-state";
+        exec_argv[ei++] = restart_path;
+        exec_argv[ei] = NULL;
+        execvp(exec_argv[0], exec_argv);
+        fprintf(stderr, "muzuwm: restart execvp failed: %s\n", strerror(errno));
+        unlink(restart_path);
+        return 1;
+    }
     return 0;
 }

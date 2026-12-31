@@ -137,6 +137,26 @@ static void test_parse_request(void) {
     assert(req.kind == IPC_REQ_CLIENTS);
     assert(ipc_parse_request("reload", &req) == 1);
     assert(req.kind == IPC_REQ_RELOAD);
+    assert(ipc_parse_request("get_tree", &req) == 1);
+    assert(req.kind == IPC_REQ_GET_TREE);
+    assert(ipc_parse_request("restart", &req) == 1);
+    assert(req.kind == IPC_REQ_RESTART);
+    assert(ipc_parse_request("subscribe focus,workspace", &req) == 1);
+    assert(req.kind == IPC_REQ_SUBSCRIBE);
+    assert(req.event_mask == (IPC_EV_FOCUS | IPC_EV_WORKSPACE));
+    assert(ipc_parse_request("subscribe all", &req) == 1);
+    assert(req.kind == IPC_REQ_SUBSCRIBE && req.event_mask == IPC_EV_ALL);
+    assert(ipc_parse_request("subscribe", &req) == 0);
+    assert(ipc_parse_request("subscribe bogus", &req) == 0);
+    assert(ipc_parse_request("get_tree extra", &req) == 0);
+    assert(ipc_parse_request("restart now", &req) == 0);
+
+    unsigned int emask = 0;
+    assert(ipc_parse_event_mask("window,title,monitor,shutdown", &emask) == 1);
+    assert(emask == (IPC_EV_WINDOW | IPC_EV_TITLE | IPC_EV_MONITOR | IPC_EV_SHUTDOWN));
+    assert(ipc_parse_event_mask("", &emask) == 0);
+    assert(ipc_parse_event_mask("focus,", &emask) == 0);
+    assert(ipc_parse_event_mask("focus,nope", &emask) == 0);
 
     assert(ipc_parse_request("focus 0x12ab", &req) == 1);
     assert(req.kind == IPC_REQ_FOCUS && req.window_id == 0x12abUL);
@@ -383,6 +403,35 @@ static void test_socket_lifecycle(void) {
     rmdir(tmp_dir);
 }
 
+static void test_subscribe_broadcast(void) {
+    int sp1[2], sp2[2];
+    assert(socketpair(AF_UNIX, SOCK_STREAM | SOCK_NONBLOCK, 0, sp1) == 0);
+    assert(socketpair(AF_UNIX, SOCK_STREAM | SOCK_NONBLOCK, 0, sp2) == 0);
+
+    IpcServer srv;
+    ipc_server_init(&srv);
+    assert(ipc_subscribe_fd(&srv, sp1[0], IPC_EV_FOCUS) == 1);
+    assert(ipc_subscribe_fd(&srv, sp2[0], IPC_EV_WORKSPACE) == 1);
+
+    ipc_server_broadcast(&srv, IPC_EV_FOCUS, "focus", "{\"window\":\"0x1\"}");
+    char buf[256];
+    ssize_t n1 = read(sp1[1], buf, sizeof(buf) - 1);
+    assert(n1 > 0);
+    buf[n1] = '\0';
+    assert(strstr(buf, "\"event\":\"focus\"") != NULL);
+    assert(strstr(buf, "\"window\":\"0x1\"") != NULL);
+    assert(read(sp2[1], buf, sizeof(buf) - 1) == -1 && (errno == EAGAIN || errno == EWOULDBLOCK));
+
+    /* Closing peer causes automatic drop on next broadcast */
+    close(sp2[1]);
+    ipc_server_broadcast(&srv, IPC_EV_WORKSPACE, "workspace", "{\"current\":1}");
+    assert(srv.subscribers[1].fd == -1);
+
+    close(sp1[1]);
+    ipc_server_close(&srv);
+    assert(srv.subscribers[0].fd == -1);
+}
+
 int main(void) {
     test_socket_path();
     test_json_escape();
@@ -390,6 +439,7 @@ int main(void) {
     test_parse_request();
     test_action_policies();
     test_socket_lifecycle();
+    test_subscribe_broadcast();
     printf("test_ipc: PASS\n");
     return 0;
 }

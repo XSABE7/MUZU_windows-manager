@@ -2,6 +2,7 @@
 // MODIFINE AND PR ARE OPEN WITH APPOVE BY peachyX86SABE7 ONLY
 
 
+#include <stdio.h>
 #include <stdlib.h>
 #include <X11/Xlib.h>
 #include <X11/Xatom.h>
@@ -45,6 +46,16 @@ void wm_sync_focus_state(WmState *st, Client *c) {
     Window active_win = ewmh_resolve_active_window(c);
     ewmh_set_active_window(d, st->root, active_win);
     wm_colormap_install_for_client(st, c);
+    if (active_win != st->last_broadcast_focus) {
+        st->last_broadcast_focus = active_win;
+        char payload[128];
+        if (active_win != None) {
+            snprintf(payload, sizeof(payload), "{\"window\":\"0x%lx\"}", (unsigned long)active_win);
+        } else {
+            snprintf(payload, sizeof(payload), "{\"window\":null}");
+        }
+        ipc_broadcast_event(st, IPC_EV_FOCUS, "focus", payload);
+    }
 }
 
 void wm_set_focused_client(WmState *st, Client *c) {
@@ -288,6 +299,12 @@ void wm_switch_to_workspace(WmState *st, int target_ws) {
         wm_set_focused_client(st, next_focus);
         if (next_focus) wm_raise_client_with_transients(st, next_focus);
         wm_reflow_all(st);
+        {
+            char payload[64];
+            snprintf(payload, sizeof(payload), "{\"current\":%d,\"number\":%d}",
+                     st->cfg.current_workspace, st->cfg.current_workspace + 1);
+            ipc_broadcast_event(st, IPC_EV_WORKSPACE, "workspace", payload);
+        }
     }
 }
 

@@ -92,11 +92,14 @@ typedef struct WmState {
     int sig_fd;
     unsigned int pending_settings_reload : 1;
     unsigned int should_quit : 1;
+    unsigned int should_restart : 1;
     unsigned int showing_desktop : 1;
     unsigned int replace_wm : 1;
     unsigned int debug_enabled : 1;
     unsigned int ping_next_serial;
     unsigned long long focus_seq_counter;
+    Window last_broadcast_focus;
+    char restart_state_path[256];
 } WmState;
 
 #endif

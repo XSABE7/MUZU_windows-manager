@@ -473,11 +473,33 @@ def _msg_usage():
     return (
         "Usage: muzu msg [--socket PATH] [--json] <command...>\n\n"
         "Commands:\n"
-        "  version | state | workspaces | monitors | clients | reload\n"
+        "  version | state | workspaces | monitors | clients | get_tree | reload | restart\n"
+        "  subscribe <events>   (comma-separated: focus,workspace,window,title,monitor,shutdown,all)\n"
         "  focus <window_id>\n"
         "  ping <window_id>\n"
         "  cmd <action>\n"
     )
+
+
+def _stream_subscribe(socket_path, command):
+    payload = _validate_ipc_command(command)
+    with socket.socket(socket.AF_UNIX, socket.SOCK_STREAM) as sock:
+        sock.settimeout(None)
+        sock.connect(socket_path)
+        sock.sendall(payload)
+        buf = b""
+        while True:
+            chunk = sock.recv(4096)
+            if not chunk:
+                break
+            buf += chunk
+            while b"\n" in buf:
+                line, buf = buf.split(b"\n", 1)
+                text = line.decode("utf-8", errors="replace").rstrip("\r")
+                if text:
+                    print(text, flush=True)
+                    if '"ok":false' in text:
+                        sys.exit(1)
 
 
 def cmd_msg(args):
@@ -537,6 +559,16 @@ def cmd_msg(args):
         except ValueError as exc:
             print(f"Error: {exc}", file=sys.stderr)
             sys.exit(1)
+
+    if command == "subscribe" or command.startswith("subscribe "):
+        try:
+            _stream_subscribe(socket_path, command)
+        except KeyboardInterrupt:
+            return
+        except (OSError, ValueError) as exc:
+            print(f"Error: IPC subscribe failed ({socket_path}): {exc}", file=sys.stderr)
+            sys.exit(1)
+        return
 
     try:
         raw_line, data = send_ipc_command(socket_path, command)

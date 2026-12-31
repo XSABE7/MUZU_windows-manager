@@ -343,6 +343,23 @@ int ipc_parse_request(const char *line, IpcRequest *out) {
         out->kind = IPC_REQ_RELOAD;
         return 1;
     }
+    if (strcmp(verb, "get_tree") == 0) {
+        if (arg[0] != '\0') return 0;
+        out->kind = IPC_REQ_GET_TREE;
+        return 1;
+    }
+    if (strcmp(verb, "restart") == 0) {
+        if (arg[0] != '\0') return 0;
+        out->kind = IPC_REQ_RESTART;
+        return 1;
+    }
+    if (strcmp(verb, "subscribe") == 0) {
+        unsigned int mask = 0;
+        if (!ipc_parse_event_mask(arg, &mask)) return 0;
+        out->kind = IPC_REQ_SUBSCRIBE;
+        out->event_mask = mask;
+        return 1;
+    }
     if (strcmp(verb, "focus") == 0) {
         unsigned long wid = 0;
         if (!parse_window_id(arg, &wid)) return 0;
@@ -365,6 +382,45 @@ int ipc_parse_request(const char *line, IpcRequest *out) {
         return 1;
     }
     return 0;
+}
+
+int ipc_parse_event_mask(const char *csv, unsigned int *out_mask) {
+    if (!csv || !out_mask || csv[0] == '\0') return 0;
+    unsigned int mask = 0;
+    const char *p = csv;
+    while (*p != '\0') {
+        while (*p == ' ' || *p == '\t') p++;
+        const char *start = p;
+        while (*p != '\0' && *p != ',') p++;
+        const char *end = p;
+        while (end > start && (end[-1] == ' ' || end[-1] == '\t')) end--;
+        size_t len = (size_t)(end - start);
+        if (len == 0) return 0;
+        if (len == 3 && strncmp(start, "all", 3) == 0) {
+            mask |= IPC_EV_ALL;
+        } else if (len == 5 && strncmp(start, "focus", 5) == 0) {
+            mask |= IPC_EV_FOCUS;
+        } else if (len == 9 && strncmp(start, "workspace", 9) == 0) {
+            mask |= IPC_EV_WORKSPACE;
+        } else if (len == 6 && strncmp(start, "window", 6) == 0) {
+            mask |= IPC_EV_WINDOW;
+        } else if (len == 5 && strncmp(start, "title", 5) == 0) {
+            mask |= IPC_EV_TITLE;
+        } else if (len == 7 && strncmp(start, "monitor", 7) == 0) {
+            mask |= IPC_EV_MONITOR;
+        } else if (len == 8 && strncmp(start, "shutdown", 8) == 0) {
+            mask |= IPC_EV_SHUTDOWN;
+        } else {
+            return 0;
+        }
+        if (*p == ',') {
+            p++;
+            if (*p == '\0') return 0;
+        }
+    }
+    if (mask == 0) return 0;
+    *out_mask = mask;
+    return 1;
 }
 
 int ipc_is_action_allowed(ShortcutActionType type) {
@@ -501,6 +557,13 @@ void ipc_server_init(IpcServer *srv) {
     srv->fd = -1;
     srv->path[0] = '\0';
     srv->owns_path = 0;
+    srv->current_cfd = -1;
+    srv->keep_current_fd = 0;
+    srv->current_sub_slot = -1;
+    for (int i = 0; i < IPC_MAX_SUBSCRIBERS; i++) {
+        srv->subscribers[i].fd = -1;
+        srv->subscribers[i].mask = 0;
+    }
 }
 
 int ipc_server_open(IpcServer *srv, const char *path) {
@@ -601,6 +664,13 @@ int ipc_server_open(IpcServer *srv, const char *path) {
 
 void ipc_server_close(IpcServer *srv) {
     if (!srv) return;
+    for (int i = 0; i < IPC_MAX_SUBSCRIBERS; i++) {
+        if (srv->subscribers[i].fd >= 0) {
+            close(srv->subscribers[i].fd);
+            srv->subscribers[i].fd = -1;
+            srv->subscribers[i].mask = 0;
+        }
+    }
     if (srv->fd >= 0) {
         close(srv->fd);
         srv->fd = -1;
@@ -610,6 +680,58 @@ void ipc_server_close(IpcServer *srv) {
     }
     srv->path[0] = '\0';
     srv->owns_path = 0;
+}
+
+int ipc_subscribe_fd(IpcServer *srv, int fd, unsigned int mask) {
+    if (!srv || fd < 0 || mask == 0) return 0;
+    for (int i = 0; i < IPC_MAX_SUBSCRIBERS; i++) {
+        if (srv->subscribers[i].fd < 0) {
+            srv->subscribers[i].fd = fd;
+            srv->subscribers[i].mask = mask;
+            srv->current_sub_slot = i;
+            return 1;
+        }
+    }
+    return 0;
+}
+
+void ipc_server_drop_subscriber(IpcServer *srv, int slot) {
+    if (!srv || slot < 0 || slot >= IPC_MAX_SUBSCRIBERS) return;
+    if (srv->subscribers[slot].fd >= 0) {
+        close(srv->subscribers[slot].fd);
+    }
+    srv->subscribers[slot].fd = -1;
+    srv->subscribers[slot].mask = 0;
+}
+
+void ipc_server_broadcast(IpcServer *srv, unsigned int mask,
+                          const char *event_name, const char *json_payload) {
+    if (!srv || mask == 0 || !event_name || !json_payload) return;
+    int any = 0;
+    for (int i = 0; i < IPC_MAX_SUBSCRIBERS; i++) {
+        if (srv->subscribers[i].fd >= 0 && (srv->subscribers[i].mask & mask) != 0) {
+            any = 1;
+            break;
+        }
+    }
+    if (!any) return;
+
+    IpcBuf msg;
+    if (!ipc_buf_init(&msg, 256)) return;
+    char esc_ev[64];
+    ipc_json_escape(event_name, esc_ev, sizeof(esc_ev));
+    ipc_buf_appendf(&msg, "{\"event\":\"%s\",\"data\":%s}\n", esc_ev, json_payload);
+    if (!msg.overflow && msg.data && msg.len > 0) {
+        for (int i = 0; i < IPC_MAX_SUBSCRIBERS; i++) {
+            int sfd = srv->subscribers[i].fd;
+            if (sfd < 0 || (srv->subscribers[i].mask & mask) == 0) continue;
+            ssize_t n = send(sfd, msg.data, msg.len, MSG_NOSIGNAL | MSG_DONTWAIT);
+            if (n < 0 || (size_t)n != msg.len) {
+                ipc_server_drop_subscriber(srv, i);
+            }
+        }
+    }
+    ipc_buf_free(&msg);
 }
 
 static int ipc_write_all(int fd, const char *data, size_t len, unsigned long long deadline_ms) {
@@ -741,8 +863,12 @@ int ipc_accept_and_serve(IpcServer *srv, IpcRequestHandler handler, void *userda
             continue;
         }
 
+        srv->current_cfd = cfd;
+        srv->keep_current_fd = 0;
+        srv->current_sub_slot = -1;
         handler(userdata, req_line, &resp);
 
+        int write_ok = 0;
         unsigned long long write_deadline = ipc_monotonic_ms() + IPC_CLIENT_TIMEOUT_MS;
         if (resp.overflow || !resp.data) {
             static const char err_big[] = "{\"ok\":false,\"error\":\"response_too_large\"}\n";
@@ -753,15 +879,31 @@ int ipc_accept_and_serve(IpcServer *srv, IpcRequestHandler handler, void *userda
                     static const char err_big[] = "{\"ok\":false,\"error\":\"response_too_large\"}\n";
                     ipc_write_all(cfd, err_big, sizeof(err_big) - 1, write_deadline);
                     ipc_buf_free(&resp);
-                    close(cfd);
+                    if (srv->keep_current_fd && srv->current_sub_slot >= 0) {
+                        ipc_server_drop_subscriber(srv, srv->current_sub_slot);
+                    } else {
+                        close(cfd);
+                    }
+                    srv->current_cfd = -1;
+                    srv->keep_current_fd = 0;
+                    srv->current_sub_slot = -1;
                     continue;
                 }
             }
-            ipc_write_all(cfd, resp.data, resp.len, write_deadline);
+            write_ok = (ipc_write_all(cfd, resp.data, resp.len, write_deadline) == 0);
         }
 
         ipc_buf_free(&resp);
-        close(cfd);
+        if (srv->keep_current_fd) {
+            if (!write_ok && srv->current_sub_slot >= 0) {
+                ipc_server_drop_subscriber(srv, srv->current_sub_slot);
+            }
+        } else {
+            close(cfd);
+        }
+        srv->current_cfd = -1;
+        srv->keep_current_fd = 0;
+        srv->current_sub_slot = -1;
     }
     return handled;
 }
@@ -905,4 +1047,141 @@ void ipc_format_clients_json(const WmState *st, IpcBuf *out) {
         if (out->overflow) break;
     }
     ipc_buf_append(out, "]}\n");
+}
+
+static void ipc_format_bsp_node_json(const BspNode *node, BspRect rect,
+                                     const Client *clients, IpcBuf *out) {
+    if (!node || !out || out->overflow) return;
+    if (!node->first_child && !node->second_child) {
+        const Client *c = NULL;
+        if (node->win != None) {
+            for (const Client *cur = clients; cur; cur = cur->next) {
+                if (cur->win == node->win) {
+                    c = cur;
+                    break;
+                }
+            }
+        }
+        char esc_title[sizeof(c->title) * 6 + 1];
+        ipc_json_escape(c ? c->title : "", esc_title, sizeof(esc_title));
+        ipc_buf_appendf(out,
+                        "{\"type\":\"leaf\",\"window\":\"0x%lx\",\"title\":\"%s\","
+                        "\"rect\":{\"x\":%d,\"y\":%d,\"width\":%d,\"height\":%d}}",
+                        (unsigned long)node->win, esc_title,
+                        rect.x, rect.y, rect.width, rect.height);
+        return;
+    }
+
+    BspRect r1 = rect, r2 = rect;
+    const char *split_name = (node->split_type == BSP_SPLIT_VERTICAL) ? "vertical" : "horizontal";
+    if (node->split_type == BSP_SPLIT_VERTICAL) {
+        int split = (int)(rect.width * node->split_ratio + 0.5);
+        if (split < 0) split = 0;
+        if (split > rect.width) split = rect.width;
+        r1.width = split;
+        r2.x = rect.x + split;
+        r2.width = rect.width - split;
+    } else {
+        int split = (int)(rect.height * node->split_ratio + 0.5);
+        if (split < 0) split = 0;
+        if (split > rect.height) split = rect.height;
+        r1.height = split;
+        r2.y = rect.y + split;
+        r2.height = rect.height - split;
+    }
+
+    ipc_buf_appendf(out,
+                    "{\"type\":\"split\",\"split\":\"%s\",\"ratio\":%.3f,"
+                    "\"rect\":{\"x\":%d,\"y\":%d,\"width\":%d,\"height\":%d},\"first\":",
+                    split_name, node->split_ratio,
+                    rect.x, rect.y, rect.width, rect.height);
+    if (node->first_child) {
+        ipc_format_bsp_node_json(node->first_child, r1, clients, out);
+    } else {
+        ipc_buf_append(out, "null");
+    }
+    ipc_buf_append(out, ",\"second\":");
+    if (node->second_child) {
+        ipc_format_bsp_node_json(node->second_child, r2, clients, out);
+    } else {
+        ipc_buf_append(out, "null");
+    }
+    ipc_buf_append(out, "}");
+}
+
+void ipc_format_tree_json(const WmState *st, IpcBuf *out) {
+    if (!st || !out) return;
+    int mcount = (st->monitor_count > 0) ? st->monitor_count : 1;
+    if (mcount > MAX_MONITORS) mcount = MAX_MONITORS;
+    int ws_count = (st->num_workspaces > 0) ? st->num_workspaces : 1;
+    if (ws_count > MAX_WORKSPACE_COUNT) ws_count = MAX_WORKSPACE_COUNT;
+
+    ipc_buf_append(out, "{\"ok\":true,\"monitors\":[");
+    for (int m = 0; m < mcount; m++) {
+        BspRect bounds;
+        int mx = 0, my = 0, mw = st->total_screen_w, mh = st->total_screen_h, primary = 1;
+        if (st->monitor_count > 0) {
+            const Monitor *mon = &st->monitors[m];
+            mx = mon->x;
+            my = mon->y;
+            mw = mon->width;
+            mh = mon->height;
+            primary = mon->primary ? 1 : 0;
+            bounds.x = mon->x + mon->left_inset;
+            bounds.y = mon->y + mon->top_inset;
+            bounds.width = mon->width - mon->left_inset - mon->right_inset;
+            bounds.height = mon->height - mon->top_inset - mon->bottom_inset;
+        } else {
+            bounds.x = st->cfg.mon_x + st->cfg.left_inset;
+            bounds.y = st->cfg.mon_y + st->cfg.top_inset;
+            bounds.width = st->cfg.screen_width - st->cfg.left_inset - st->cfg.right_inset;
+            bounds.height = st->cfg.screen_height - st->cfg.top_inset - st->cfg.bottom_inset;
+        }
+        if (bounds.width < 0) bounds.width = 0;
+        if (bounds.height < 0) bounds.height = 0;
+
+        ipc_buf_appendf(out,
+                        "%s{\"index\":%d,\"x\":%d,\"y\":%d,\"width\":%d,\"height\":%d,"
+                        "\"primary\":%s,\"workspaces\":[",
+                        (m > 0) ? "," : "", m, mx, my, mw, mh,
+                        primary ? "true" : "false");
+        for (int ws = 0; ws < ws_count; ws++) {
+            ipc_buf_appendf(out, "%s{\"index\":%d,\"active\":%s,\"bsp\":",
+                            (ws > 0) ? "," : "", ws,
+                            (ws == st->cfg.current_workspace) ? "true" : "false");
+            if (st->bsp_trees[m][ws].root) {
+                ipc_format_bsp_node_json(st->bsp_trees[m][ws].root, bounds, st->clients, out);
+            } else {
+                ipc_buf_append(out, "null");
+            }
+            ipc_buf_append(out, ",\"floating\":[");
+            int first_fl = 1;
+            for (const Client *c = st->clients; c; c = c->next) {
+                if (c->mode == CLIENT_TILED && !c->is_maximized) continue;
+                if (!c->is_sticky && c->workspace != ws) continue;
+                if (ipc_rect_client_monitor_idx(st, c) != m) continue;
+                char esc_title[sizeof(c->title) * 6 + 1];
+                ipc_json_escape(c->title, esc_title, sizeof(esc_title));
+                ipc_buf_appendf(out,
+                                "%s{\"window\":\"0x%lx\",\"title\":\"%s\","
+                                "\"rect\":{\"x\":%d,\"y\":%d,\"width\":%d,\"height\":%d}}",
+                                first_fl ? "" : ",",
+                                (unsigned long)c->win, esc_title,
+                                c->x, c->y, c->width, c->height);
+                first_fl = 0;
+                if (out->overflow) break;
+            }
+            ipc_buf_append(out, "]}");
+            if (out->overflow) break;
+        }
+        ipc_buf_append(out, "]}");
+        if (out->overflow) break;
+    }
+    ipc_buf_append(out, "]}\n");
+}
+
+void ipc_broadcast_event(WmState *st, unsigned int mask,
+                         const char *event_name, const char *json_payload) {
+    if (!st) return;
+    ipc_server_broadcast(&st->ipc, mask, event_name, json_payload);
 }

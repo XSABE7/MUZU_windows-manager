@@ -2,6 +2,7 @@
 // MODIFINE AND PR ARE OPEN WITH APPOVE BY peachyX86SABE7 ONLY
 
 #define _POSIX_C_SOURCE 200809L
+#include <stdio.h>
 #include <time.h>
 #include <X11/Xlib.h>
 #include <X11/extensions/Xrandr.h>
@@ -326,6 +327,11 @@ static void handle_randr_event(WmState *st, XEvent *ev) {
     }
     wm_reflow_all(st);
     wm_restack_layers(st);
+    {
+        char payload[64];
+        snprintf(payload, sizeof(payload), "{\"count\":%d}", st->monitor_count);
+        ipc_broadcast_event(st, IPC_EV_MONITOR, "monitor", payload);
+    }
 }
 
 void wm_handle_event(WmState *st, XEvent *ev) {

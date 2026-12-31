@@ -1,6 +1,7 @@
 // this for MUZU made in 2026-11-29 by peachyx86SABE7, Fix and verify by Gemini 4 Hydorgen, Gemini 4 Helium and peachyX86SABE7
 // MODIFINE AND PR ARE OPEN WITH APPOVE BY peachyX86SABE7 ONLY
 
+#include <stdio.h>
 #include <X11/Xlib.h>
 #include <X11/Xatom.h>
 #include "events_internal.h"
@@ -178,6 +179,12 @@ void ev_handle_property_notify(WmState *st, XEvent *ev) {
             if (atom == XA_WM_NAME || atom == st->atoms.net_wm_name) {
                 client_get_title(st->dpy, c->win, c->title, sizeof(c->title));
                 wm_client_render_titlebar(st, c);
+                char esc_title[sizeof(c->title) * 6 + 1];
+                ipc_json_escape(c->title, esc_title, sizeof(esc_title));
+                char payload[sizeof(esc_title) + 64];
+                snprintf(payload, sizeof(payload), "{\"window\":\"0x%lx\",\"title\":\"%s\"}",
+                         (unsigned long)c->win, esc_title);
+                ipc_broadcast_event(st, IPC_EV_TITLE, "title", payload);
             } else if (w == c->win && atom == st->atoms.net_wm_icon) {
                 if (c->icon_surface) {
                     cairo_surface_finish(c->icon_surface);

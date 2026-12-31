@@ -586,6 +586,12 @@ void wm_client_manage(WmState *st, Window w) {
     }
     wm_restack_layers(st);
     sn_complete_client_window(st, w);
+    {
+        char payload[96];
+        snprintf(payload, sizeof(payload), "{\"action\":\"map\",\"window\":\"0x%lx\"}",
+                 (unsigned long)w);
+        ipc_broadcast_event(st, IPC_EV_WINDOW, "window", payload);
+    }
 }
 
 void wm_client_teardown_ex(WmState *st, Window w, int remap_client) {
@@ -618,6 +624,12 @@ void wm_client_teardown_ex(WmState *st, Window w, int remap_client) {
     }
     client_remove(&st->clients, win);
     wm_update_ewmh_client_list(st);
+    {
+        char payload[96];
+        snprintf(payload, sizeof(payload), "{\"action\":\"close\",\"window\":\"0x%lx\"}",
+                 (unsigned long)win);
+        ipc_broadcast_event(st, IPC_EV_WINDOW, "window", payload);
+    }
 
     if (was_focused && !remap_client) {
         Client *next_focus = NULL;
