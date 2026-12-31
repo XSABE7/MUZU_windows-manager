@@ -318,6 +318,16 @@ int main(void) {
     assert(alim.has_aspect == 1 && alim.min_aspect_num == 4 && alim.min_aspect_den == 3 &&
            alim.max_aspect_num == 0 && alim.max_aspect_den == 0);
 
+    // Test 15: _MOTIF_WM_HINTS functions parsing (MWM_HINTS_FUNCTIONS = 1)
+    assert(client_parse_motif_functions(NULL, 0) == MWM_ALLOW_ALL);
+    unsigned long mwm_no_funcs[5] = { 2, 0, 0, 0, 0 }; // only DECORATIONS flag set
+    assert(client_parse_motif_functions(mwm_no_funcs, 5) == MWM_ALLOW_ALL);
+    unsigned long mwm_only_close_move[5] = { 1, (1UL << 2) | (1UL << 5), 0, 0, 0 }; // MOVE | CLOSE
+    assert(client_parse_motif_functions(mwm_only_close_move, 5) == (MWM_ALLOW_MOVE | MWM_ALLOW_CLOSE));
+    unsigned long mwm_all_except_max[5] = { 1, (1UL << 0) | (1UL << 4), 0, 0, 0 }; // ALL except MAXIMIZE
+    assert(client_parse_motif_functions(mwm_all_except_max, 5) == (MWM_ALLOW_ALL & ~MWM_ALLOW_MAX));
+    assert(client_get_motif_functions(NULL, None) == MWM_ALLOW_ALL);
+
     printf("test_client_props passed!\n");
     return 0;
 }

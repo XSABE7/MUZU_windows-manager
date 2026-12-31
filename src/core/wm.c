@@ -38,6 +38,7 @@ void client_add(Client **head, Window win, ClientMode mode) {
     c->saved_fs_maximized = 0;
     c->title[0] = '\0';
     c->icon_surface = NULL;
+    c->mwm_funcs = 0x1FU;
     c->is_focused = 0;
     c->can_fullscreen = 1;
     c->can_resize = 1;

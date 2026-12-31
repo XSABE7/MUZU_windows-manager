@@ -809,6 +809,7 @@ static int parse_rule_line(char *line, WindowRule *out_rule) {
     if (strcasecmp(mtype, "class") == 0) out_rule->match_type = RULE_MATCH_CLASS;
     else if (strcasecmp(mtype, "instance") == 0) out_rule->match_type = RULE_MATCH_INSTANCE;
     else if (strcasecmp(mtype, "title") == 0) out_rule->match_type = RULE_MATCH_TITLE;
+    else if (strcasecmp(mtype, "role") == 0) out_rule->match_type = RULE_MATCH_ROLE;
     else return 0;
 
     if (strlen(mval) >= sizeof(out_rule->match_value)) return 0;
@@ -833,7 +834,8 @@ static int parse_rule_line(char *line, WindowRule *out_rule) {
 }
 
 static int rule_matches_client(const WindowRule *r, const char *res_class,
-                               const char *res_name, const char *title) {
+                               const char *res_name, const char *title,
+                               const char *role) {
     const char *target = NULL;
     switch (r->match_type) {
     case RULE_MATCH_CLASS:
@@ -844,6 +846,9 @@ static int rule_matches_client(const WindowRule *r, const char *res_class,
         break;
     case RULE_MATCH_TITLE:
         target = title;
+        break;
+    case RULE_MATCH_ROLE:
+        target = role;
         break;
     }
     return (target && target[0] != '\0' && strcasecmp(r->match_value, target) == 0);
@@ -921,9 +926,9 @@ void config_rules_load_window_rules(WindowRuleList *out) {
     }
 }
 
-int config_rules_match_client(const WindowRuleList *list, const char *res_class,
-                              const char *res_name, const char *title,
-                              WindowRule *out_merged) {
+int config_rules_match_client_ex(const WindowRuleList *list, const char *res_class,
+                                 const char *res_name, const char *title,
+                                 const char *role, WindowRule *out_merged) {
     if (out_merged) {
         memset(out_merged, 0, sizeof(*out_merged));
     }
@@ -935,10 +940,16 @@ int config_rules_match_client(const WindowRuleList *list, const char *res_class,
     int matched = 0;
     for (int i = 0; i < limit; i++) {
         const WindowRule *r = &list->rules[i];
-        if (rule_matches_client(r, res_class, res_name, title)) {
+        if (rule_matches_client(r, res_class, res_name, title, role)) {
             merge_window_rule(out_merged, r);
             matched++;
         }
     }
     return matched;
+}
+
+int config_rules_match_client(const WindowRuleList *list, const char *res_class,
+                              const char *res_name, const char *title,
+                              WindowRule *out_merged) {
+    return config_rules_match_client_ex(list, res_class, res_name, title, NULL, out_merged);
 }

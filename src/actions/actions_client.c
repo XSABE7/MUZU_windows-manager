@@ -154,6 +154,7 @@ void wm_close_client(WmState *st, Client *c) {
 
 void wm_minimize_client(WmState *st, Client *c) {
     if (!st || !st->dpy || !c || c->is_minimized) return;
+    if (!(c->mwm_funcs & MWM_ALLOW_MIN)) return;
     if (wm_drag_should_cancel(&st->drag, c)) {
         wm_cancel_active_drag(st);
     }
@@ -192,6 +193,7 @@ void wm_client_call_back_slot(WmState *st, int slot) {
 
 void wm_toggle_maximize_client(WmState *st, Client *c) {
     if (!st || !st->dpy || !c || !c->can_fullscreen || c->is_fullscreen) return;
+    if (!(c->mwm_funcs & MWM_ALLOW_MAX)) return;
     if (c->is_shaded) {
         c->is_shaded = 0;
         wm_client_sync_geometry(st, c);
@@ -379,6 +381,10 @@ void wm_client_manage(WmState *st, Window w) {
     wm_update_client_focus_button_grabs(d, c);
 
     ewmh_set_frame_extents(d, w, 0, 0, 0, 0);
+    c->pid = client_get_pid(d, w, st->atoms.net_wm_pid);
+    client_get_string_prop(d, w, st->atoms.wm_client_machine, c->machine, sizeof(c->machine));
+    client_get_string_prop(d, w, st->atoms.wm_window_role, c->role, sizeof(c->role));
+    c->mwm_funcs = client_get_motif_functions(d, w);
     ewmh_set_allowed_actions(d, w, can_fs);
     ewmh_set_wm_state(d, w, NormalState);
     if (st->has_xsync) {
@@ -418,7 +424,7 @@ void wm_client_manage(WmState *st, Window w) {
             res_class = ch.res_class;
             res_name = ch.res_name;
         }
-        rule_matched = config_rules_match_client(&st->rules, res_class, res_name, c->title, &rule);
+        rule_matched = config_rules_match_client_ex(&st->rules, res_class, res_name, c->title, c->role, &rule);
         if (has_ch) {
             if (ch.res_name) XFree(ch.res_name);
             if (ch.res_class) XFree(ch.res_class);

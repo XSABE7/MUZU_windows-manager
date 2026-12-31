@@ -76,8 +76,27 @@ void client_center_over_parent(int parent_x, int parent_y, int parent_w, int par
                                int win_w, int win_h,
                                int *out_x, int *out_y, int *out_w, int *out_h);
 
+#define MWM_ALLOW_RESIZE (1U << 0)
+#define MWM_ALLOW_MOVE   (1U << 1)
+#define MWM_ALLOW_MIN    (1U << 2)
+#define MWM_ALLOW_MAX    (1U << 3)
+#define MWM_ALLOW_CLOSE  (1U << 4)
+#define MWM_ALLOW_ALL    (MWM_ALLOW_RESIZE | MWM_ALLOW_MOVE | MWM_ALLOW_MIN | MWM_ALLOW_MAX | MWM_ALLOW_CLOSE)
+
 // Parse Motif WM hints decorations flag (returns 0 if decorations explicitly disabled, 1 otherwise)
 int client_parse_motif_decorations(const unsigned long *hints, unsigned long nitems);
+
+// Parse Motif WM hints functions bitmask into MWM_ALLOW_* flags
+unsigned int client_parse_motif_functions(const unsigned long *hints, unsigned long nitems);
+
+// Query _MOTIF_WM_HINTS functions bitmask on win
+unsigned int client_get_motif_functions(Display *dpy, Window win);
+
+// Read _NET_WM_PID (CARDINAL 32) from win; returns 0 if absent
+unsigned long client_get_pid(Display *dpy, Window win, Atom pid_atom);
+
+// Read an XA_STRING / UTF8_STRING property into out (empty string if absent)
+int client_get_string_prop(Display *dpy, Window win, Atom prop, char *out, size_t maxlen);
 
 // Determine if window uses Client-Side Decorations (CSD / Motif decorations = 0 / _GTK_FRAME_EXTENTS)
 int client_is_csd(Display *dpy, Window win);

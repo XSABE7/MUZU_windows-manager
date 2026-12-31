@@ -774,6 +774,21 @@ int main(void) {
     assert(config_resolve_muzu_dir(NULL, NULL, cfg_buf, sizeof(cfg_buf)) == 0);
     assert(config_resolve_muzu_dir("/tmp/myxdg", "/home/u", cfg_buf, 5) == 0);
 
+    /* Test role: window rule matching */
+    char role_path[512];
+    snprintf(role_path, sizeof(role_path), "%s/role_rules.conf", tmp_dir);
+    FILE *rf = fopen(role_path, "w");
+    assert(rf != NULL);
+    fputs("role:Preferences = mode=float, center=1\n", rf);
+    fclose(rf);
+    WindowRuleList rlist;
+    config_rules_load_window_rules_file(&rlist, role_path);
+    WindowRule role_matched;
+    assert(config_rules_match_client_ex(&rlist, "Firefox", "firefox", "Settings", "Preferences", &role_matched) == 1);
+    assert(role_matched.has_mode && role_matched.mode == CLIENT_FLOATING && role_matched.has_center && role_matched.center == 1);
+    assert(config_rules_match_client_ex(&rlist, "Firefox", "firefox", "Settings", "browser", &role_matched) == 0);
+    assert(config_rules_match_client(&rlist, "Firefox", "firefox", "Settings", &role_matched) == 0);
+
     if (orig_home) setenv("HOME", orig_home, 1);
     if (orig_xdg) setenv("XDG_CONFIG_HOME", orig_xdg, 1);
     char rm_cmd[600];

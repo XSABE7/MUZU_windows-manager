@@ -33,6 +33,9 @@ typedef struct {
     Atom net_action_close;
     Atom net_action_desk;
     Atom net_action_shade;
+    Atom net_action_above;
+    Atom net_action_below;
+    Atom net_action_stick;
     Atom net_wm_bypass_compositor;
     Atom net_wm_fullscreen_monitors;
     Atom wm_state;
@@ -72,6 +75,9 @@ static const EwmhAtoms *ewmh_atoms(Display *dpy) {
         g_ewmh_atoms.net_action_close = XInternAtom(dpy, "_NET_WM_ACTION_CLOSE", False);
         g_ewmh_atoms.net_action_desk = XInternAtom(dpy, "_NET_WM_ACTION_CHANGE_DESKTOP", False);
         g_ewmh_atoms.net_action_shade = XInternAtom(dpy, "_NET_WM_ACTION_SHADE", False);
+        g_ewmh_atoms.net_action_above = XInternAtom(dpy, "_NET_WM_ACTION_ABOVE", False);
+        g_ewmh_atoms.net_action_below = XInternAtom(dpy, "_NET_WM_ACTION_BELOW", False);
+        g_ewmh_atoms.net_action_stick = XInternAtom(dpy, "_NET_WM_ACTION_STICK", False);
         g_ewmh_atoms.net_wm_bypass_compositor = XInternAtom(dpy, "_NET_WM_BYPASS_COMPOSITOR", False);
         g_ewmh_atoms.net_wm_fullscreen_monitors = XInternAtom(dpy, "_NET_WM_FULLSCREEN_MONITORS", False);
         g_ewmh_atoms.wm_state = XInternAtom(dpy, "WM_STATE", False);
@@ -626,12 +632,15 @@ void ewmh_set_frame_extents(Display *dpy, Window win, int left, int right, int t
 void ewmh_set_allowed_actions_ex(Display *dpy, Window win, int can_fullscreen, int can_shade) {
     if (!dpy || win == None) return;
     const EwmhAtoms *at = ewmh_atoms(dpy);
-    Atom atoms[9];
+    Atom atoms[12];
     int count = 0;
     atoms[count++] = at->net_action_move;
     atoms[count++] = at->net_action_min;
     atoms[count++] = at->net_action_close;
     atoms[count++] = at->net_action_desk;
+    atoms[count++] = at->net_action_above;
+    atoms[count++] = at->net_action_below;
+    atoms[count++] = at->net_action_stick;
     if (can_fullscreen) {
         atoms[count++] = at->net_action_resize;
         atoms[count++] = at->net_action_max_h;

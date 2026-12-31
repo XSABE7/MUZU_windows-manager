@@ -80,7 +80,8 @@ typedef struct {
 typedef enum {
     RULE_MATCH_CLASS = 0,
     RULE_MATCH_INSTANCE,
-    RULE_MATCH_TITLE
+    RULE_MATCH_TITLE,
+    RULE_MATCH_ROLE
 } RuleMatchType;
 
 typedef struct {
@@ -160,5 +161,8 @@ void config_rules_load_window_rules(WindowRuleList *out);
 int config_rules_match_client(const WindowRuleList *list, const char *res_class,
                               const char *res_name, const char *title,
                               WindowRule *out_merged);
+int config_rules_match_client_ex(const WindowRuleList *list, const char *res_class,
+                                 const char *res_name, const char *title,
+                                 const char *role, WindowRule *out_merged);
 
 #endif /* MUZU_CONFIG_RULES_H */

@@ -112,6 +112,10 @@ typedef struct Client {
     unsigned int sync_val_hi, sync_val_lo;
     int sync_pending;
     unsigned long long sync_deadline_ms;
+    unsigned long pid;
+    unsigned int mwm_funcs;
+    char role[128];
+    char machine[128];
     char title[128];
 } Client;
 

@@ -878,16 +878,20 @@ void ipc_format_clients_json(const WmState *st, IpcBuf *out) {
     for (const Client *c = st->clients; c; c = c->next) {
         char esc_title[sizeof(c->title) * 6 + 1];
         ipc_json_escape(c->title, esc_title, sizeof(esc_title));
+        char esc_role[sizeof(c->role) * 6 + 1];
+        ipc_json_escape(c->role, esc_role, sizeof(esc_role));
         int mon_idx = ipc_rect_client_monitor_idx(st, c);
         const char *mode_str = (c->mode == CLIENT_TILED) ? "tiled" : "floating";
         ipc_buf_appendf(out,
                         "%s{\"window\":\"0x%lx\",\"frame\":\"0x%lx\",\"title\":\"%s\","
+                        "\"pid\":%lu,\"role\":\"%s\","
                         "\"workspace\":%d,\"monitor\":%d,"
                         "\"x\":%d,\"y\":%d,\"width\":%d,\"height\":%d,"
                         "\"mode\":\"%s\",\"focused\":%s,\"minimized\":%s,"
                         "\"maximized\":%s,\"fullscreen\":%s,\"sticky\":%s,\"hung\":%s}",
                         first ? "" : ",",
                         (unsigned long)c->win, (unsigned long)c->frame, esc_title,
+                        c->pid, esc_role,
                         c->workspace, mon_idx,
                         c->x, c->y, c->width, c->height,
                         mode_str,

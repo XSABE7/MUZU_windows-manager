@@ -394,6 +394,86 @@ int client_parse_motif_decorations(const unsigned long *hints, unsigned long nit
     return 1;
 }
 
+unsigned int client_parse_motif_functions(const unsigned long *hints, unsigned long nitems) {
+    if (!hints || nitems < 2) return MWM_ALLOW_ALL;
+    unsigned long flags = hints[0];
+    if (!(flags & (1UL << 0))) return MWM_ALLOW_ALL; /* MWM_HINTS_FUNCTIONS */
+    unsigned long fn = hints[1];
+    unsigned int out = 0U;
+    if (fn & (1UL << 1)) out |= MWM_ALLOW_RESIZE;
+    if (fn & (1UL << 2)) out |= MWM_ALLOW_MOVE;
+    if (fn & (1UL << 3)) out |= MWM_ALLOW_MIN;
+    if (fn & (1UL << 4)) out |= MWM_ALLOW_MAX;
+    if (fn & (1UL << 5)) out |= MWM_ALLOW_CLOSE;
+    if (fn & (1UL << 0)) { /* MWM_FUNC_ALL means exclude specified bits */
+        return MWM_ALLOW_ALL & ~out;
+    }
+    return out;
+}
+
+unsigned int client_get_motif_functions(Display *dpy, Window win) {
+    if (!dpy || win == None) return MWM_ALLOW_ALL;
+    const ClientPropsAtoms *at = cp_atoms(dpy);
+    Atom actual_type = None;
+    int actual_format = 0;
+    unsigned long nitems = 0, bytes_after = 0;
+    unsigned char *prop = NULL;
+    unsigned int allowed = MWM_ALLOW_ALL;
+    if (XGetWindowProperty(dpy, win, at->motif_hints, 0, 5L, False,
+                           AnyPropertyType, &actual_type, &actual_format,
+                           &nitems, &bytes_after, &prop) == Success && prop) {
+        if (nitems >= 2 && actual_format == 32) {
+            allowed = client_parse_motif_functions((const unsigned long *)prop, nitems);
+        }
+        XFree(prop);
+    }
+    return allowed;
+}
+
+unsigned long client_get_pid(Display *dpy, Window win, Atom pid_atom) {
+    if (!dpy || win == None || pid_atom == None) return 0UL;
+    Atom actual_type = None;
+    int actual_format = 0;
+    unsigned long nitems = 0, bytes_after = 0;
+    unsigned char *prop = NULL;
+    unsigned long pid = 0UL;
+    if (XGetWindowProperty(dpy, win, pid_atom, 0, 1L, False, XA_CARDINAL,
+                           &actual_type, &actual_format, &nitems, &bytes_after,
+                           &prop) == Success && prop) {
+        if (actual_type == XA_CARDINAL && actual_format == 32 && nitems >= 1) {
+            pid = ((const unsigned long *)prop)[0] & 0xFFFFFFFFUL;
+        }
+        XFree(prop);
+    }
+    return pid;
+}
+
+int client_get_string_prop(Display *dpy, Window win, Atom prop, char *out, size_t maxlen) {
+    if (!out || maxlen == 0) return 0;
+    out[0] = '\0';
+    if (!dpy || win == None || prop == None) return 0;
+    Atom actual_type = None;
+    int actual_format = 0;
+    unsigned long nitems = 0, bytes_after = 0;
+    unsigned char *data = NULL;
+    int ok = 0;
+    if (XGetWindowProperty(dpy, win, prop, 0, (long)maxlen, False, AnyPropertyType,
+                           &actual_type, &actual_format, &nitems, &bytes_after,
+                           &data) == Success && data) {
+        if (actual_format == 8 && nitems > 0) {
+            size_t copy_n = (nitems < maxlen - 1) ? (size_t)nitems : (maxlen - 1);
+            memcpy(out, data, copy_n);
+            out[copy_n] = '\0';
+            for (size_t i = 0; i < copy_n; i++) {
+                if ((unsigned char)out[i] < 0x20 || (unsigned char)out[i] == 0x7f) out[i] = ' ';
+            }
+            ok = 1;
+        }
+        XFree(data);
+    }
+    return ok;
+}
+
 int client_is_csd(Display *dpy, Window win) {
     if (!dpy || win == None) return 0;
 
