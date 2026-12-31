@@ -803,6 +803,7 @@ EOF
 gcc -Wall -Wextra -pedantic -std=c11 -O1 "$TMP_DIR/x11_driver.c" -o "$TMP_DIR/x11_driver" -lX11 -lXext
 
 export HOME="$TMP_DIR/home"
+unset XDG_CONFIG_HOME
 mkdir -p "$HOME/.config/muzuwm"
 cat > "$HOME/.config/muzuwm/rules.conf" << 'RULES_EOF'
 class:RuleStartupApp = mode=float, size=512x384
@@ -2726,6 +2727,192 @@ if ! kill -0 "$WM2_PID" 2>/dev/null; then echo "=== WM2 DIED EARLY ==="; cat "$T
 WM1_PID="$WM2_PID"
 WM1_SOCK="$TMP_DIR/wm2.sock"
 WM2_PID=""
+
+# Check 16: Polish & Fluid LDE IPC pack (PID/role/MWM_FUNC, window_gap, titlebar/Pango, get_tree, subscribe, restart)
+cat >> "$HOME/.config/muzuwm/rules.conf" << 'RULES16_EOF'
+role:PolishRole = mode=float, center=1, size=420x300
+RULES16_EOF
+cat > "$HOME/.config/muzuwm/settings.conf" << 'SET16_EOF'
+workspace_count = 4
+new_window_behavior = tile
+window_gap = 12
+enable_alttab = 1
+enable_desktop_menu = 1
+focus_follows_mouse = 1
+theme_mode = light
+theme_backend = cairo
+SET16_EOF
+cat > "$HOME/.config/muzuwm/b4u.conf" << 'B4U16_EOF'
+enabled_border = 1
+width = 2
+resize_border = 4
+windowdeco = 1
+B4U16_EOF
+python3 "$REPO_ROOT/bin/muzu" msg --socket "$WM1_SOCK" reload >/dev/null
+sleep 0.25
+
+cat > "$TMP_DIR/polish_pack_test.c" << 'EOF'
+#define _DEFAULT_SOURCE
+#include <stdio.h>
+#include <stdlib.h>
+#include <string.h>
+#include <unistd.h>
+#include <X11/Xlib.h>
+#include <X11/Xatom.h>
+#include <X11/Xutil.h>
+
+static int has_atom(Display *dpy, Window w, Atom prop, Atom target) {
+    Atom type = None; int fmt = 0; unsigned long n = 0, after = 0; unsigned char *data = NULL;
+    if (XGetWindowProperty(dpy, w, prop, 0, 64, False, XA_ATOM, &type, &fmt, &n, &after, &data) != Success || !data)
+        return 0;
+    int found = 0;
+    if (type == XA_ATOM && fmt == 32) {
+        const Atom *atoms = (const Atom *)data;
+        for (unsigned long i = 0; i < n; i++) if (atoms[i] == target) { found = 1; break; }
+    }
+    XFree(data);
+    return found;
+}
+
+int main(void) {
+    Display *dpy = XOpenDisplay(NULL);
+    if (!dpy) return 2;
+    Window root = DefaultRootWindow(dpy);
+    Atom a_pid = XInternAtom(dpy, "_NET_WM_PID", False);
+    Atom a_role = XInternAtom(dpy, "WM_WINDOW_ROLE", False);
+    Atom a_machine = XInternAtom(dpy, "WM_CLIENT_MACHINE", False);
+    Atom a_name = XInternAtom(dpy, "_NET_WM_NAME", False);
+    Atom a_utf8 = XInternAtom(dpy, "UTF8_STRING", False);
+    Atom a_icon = XInternAtom(dpy, "_NET_WM_ICON", False);
+    Atom a_mwm = XInternAtom(dpy, "_MOTIF_WM_HINTS", False);
+    Atom a_actions = XInternAtom(dpy, "_NET_WM_ALLOWED_ACTIONS", False);
+    Atom a_above = XInternAtom(dpy, "_NET_WM_ACTION_ABOVE", False);
+    Atom a_below = XInternAtom(dpy, "_NET_WM_ACTION_BELOW", False);
+    Atom a_stick = XInternAtom(dpy, "_NET_WM_ACTION_STICK", False);
+
+    Window w = XCreateSimpleWindow(dpy, root, 20, 20, 300, 200, 0, 0, 0xffffff);
+    unsigned long pid = (unsigned long)getpid();
+    XChangeProperty(dpy, w, a_pid, XA_CARDINAL, 32, PropModeReplace, (unsigned char *)&pid, 1);
+    XChangeProperty(dpy, w, a_role, XA_STRING, 8, PropModeReplace, (const unsigned char *)"PolishRole", 10);
+    XChangeProperty(dpy, w, a_machine, XA_STRING, 8, PropModeReplace, (const unsigned char *)"testhost", 8);
+    const char *thai = "ทดสอบ MUZUwm";
+    XChangeProperty(dpy, w, a_name, a_utf8, 8, PropModeReplace, (const unsigned char *)thai, (int)strlen(thai));
+    unsigned long icon_data[2 + 4 * 4];
+    icon_data[0] = 4; icon_data[1] = 4;
+    for (int i = 0; i < 16; i++) icon_data[2 + i] = 0xFF3366CCUL;
+    XChangeProperty(dpy, w, a_icon, XA_CARDINAL, 32, PropModeReplace, (unsigned char *)icon_data, 18);
+    /* MWM hints: flags=MWM_HINTS_FUNCTIONS(1), functions=MOVE|CLOSE (0x04|0x20), disallow MIN/MAX */
+    long mwm[5] = { 1, 0x24, 0, 0, 0 };
+    XChangeProperty(dpy, w, a_mwm, a_mwm, 32, PropModeReplace, (unsigned char *)mwm, 5);
+
+    XMapWindow(dpy, w);
+    XSync(dpy, False);
+    usleep(250000);
+
+    if (!has_atom(dpy, w, a_actions, a_above) ||
+        !has_atom(dpy, w, a_actions, a_below) ||
+        !has_atom(dpy, w, a_actions, a_stick)) {
+        fprintf(stderr, "FAIL: missing ABOVE/BELOW/STICK in _NET_WM_ALLOWED_ACTIONS\n");
+        return 1;
+    }
+    XWindowAttributes wa;
+    if (!XGetWindowAttributes(dpy, w, &wa)) return 1;
+    /* Print window id and pid for shell verification */
+    printf("0x%lx %lu\n", (unsigned long)w, pid);
+    fflush(stdout);
+    sleep(4);
+    XDestroyWindow(dpy, w);
+    XSync(dpy, False);
+    XCloseDisplay(dpy);
+    return 0;
+}
+EOF
+gcc -Wall -Wextra -pedantic -std=c11 -O1 "$TMP_DIR/polish_pack_test.c" -o "$TMP_DIR/polish_pack_test" -lX11
+"$TMP_DIR/polish_pack_test" > "$TMP_DIR/polish_win.txt" 2> "$TMP_DIR/polish_win.err" &
+POLISH_PID=$!
+for _ in $(seq 1 30); do
+    if [ -s "$TMP_DIR/polish_win.txt" ]; then break; fi
+    sleep 0.05
+done
+[ -s "$TMP_DIR/polish_win.txt" ] || { echo "FAIL: Check 16a polish_pack_test failed"; cat "$TMP_DIR/polish_win.err"; exit 1; }
+read -r POLISH_WIN POLISH_EXP_PID < "$TMP_DIR/polish_win.txt"
+
+CLIENTS16="$(python3 "$REPO_ROOT/bin/muzu" msg --socket "$WM1_SOCK" --json clients)"
+python3 - "$CLIENTS16" "$POLISH_WIN" "$POLISH_EXP_PID" << 'PYEOF'
+import json, sys
+d = json.loads(sys.argv[1])
+win = sys.argv[2].lower()
+exp_pid = int(sys.argv[3])
+hits = [c for c in d["clients"] if c["window"].lower() == win]
+assert hits, f"client {win} not found in {d}"
+c = hits[0]
+assert c["pid"] == exp_pid, f"expected pid={exp_pid}, got {c['pid']}"
+assert c["role"] == "PolishRole", f"expected role=PolishRole, got {c['role']}"
+assert c["mode"] == "floating", f"expected role rule mode=floating, got {c['mode']}"
+assert c["width"] == 428 and c["height"] == 328, f"expected framed 428x328 (420+8 x 300+28), got {c['width']}x{c['height']}"
+print("PASS: Check 16a _NET_WM_PID, WM_WINDOW_ROLE + role: rule, MWM_FUNC, actions")
+PYEOF
+
+# Check 16b: get_tree returns valid monitor/workspace tree JSON
+TREE16="$(python3 "$REPO_ROOT/bin/muzu" msg --socket "$WM1_SOCK" --json get_tree)"
+python3 -c '
+import json, sys
+d = json.loads(sys.argv[1])
+assert d.get("ok") is True and len(d.get("monitors", [])) >= 1
+ws = d["monitors"][0]["workspaces"]
+assert len(ws) >= 1 and "bsp" in ws[0] and "floating" in ws[0]
+print("PASS: Check 16b IPC get_tree JSON structure")
+' "$TREE16"
+
+# Check 16c: IPC subscribe receives workspace event on switch
+python3 -c '
+import json, socket, sys, subprocess
+sock_path = sys.argv[1]
+s = socket.socket(socket.AF_UNIX, socket.SOCK_STREAM)
+s.settimeout(3.0)
+s.connect(sock_path)
+s.sendall(b"subscribe focus,workspace\n")
+ack = json.loads(s.recv(4096).decode().split("\n")[0])
+assert ack.get("ok") is True and ack.get("subscribed") is True, ack
+subprocess.check_call([sys.executable, sys.argv[2], "msg", "--socket", sock_path, "cmd", "workspace_2"], stdout=subprocess.DEVNULL)
+buf = ""
+found = False
+for _ in range(10):
+    chunk = s.recv(4096).decode()
+    if not chunk:
+        break
+    buf += chunk
+    while "\n" in buf:
+        line, buf = buf.split("\n", 1)
+        if not line:
+            continue
+        ev = json.loads(line)
+        if ev.get("event") == "workspace" and ev.get("data", {}).get("current") == 1:
+            found = True
+            break
+    if found:
+        break
+s.close()
+assert found, f"did not receive workspace event; buf={buf!r}"
+print("PASS: Check 16c IPC subscribe received live workspace event")
+' "$WM1_SOCK" "$REPO_ROOT/bin/muzu"
+
+# Check 16d: IPC restart preserves workspace and managed client
+python3 "$REPO_ROOT/bin/muzu" msg --socket "$WM1_SOCK" --json restart | grep -q '"restarting":true'
+RESTART_OK=0
+for _ in $(seq 1 40); do
+    if STATE_AFTER="$(python3 "$REPO_ROOT/bin/muzu" msg --socket "$WM1_SOCK" --json state 2>/dev/null)"; then
+        if echo "$STATE_AFTER" | grep -q '"workspace":1'; then
+            RESTART_OK=1
+            break
+        fi
+    fi
+    sleep 0.05
+done
+[ "$RESTART_OK" -eq 1 ] || { echo "FAIL: Check 16d IPC restart did not restore workspace 1"; cat "$TMP_DIR/wm2.err"; exit 1; }
+echo "PASS: Check 16d IPC in-place restart restored workspace 1"
+kill "$POLISH_PID" 2>/dev/null || true
+wait "$POLISH_PID" 2>/dev/null || true
 
 # 5. Idle SIGTERM must terminate WM cleanly within 1.5s
 kill -TERM "$WM1_PID"

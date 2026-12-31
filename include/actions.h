@@ -44,6 +44,8 @@ void wm_apply_new_window_behavior_change(WmState *st, ClientMode next_mode);
 void wm_migrate_disconnected_monitors(WmState *st);
 
 void wm_set_focused_client(WmState *st, Client *c);
+void wm_set_focused_client_at(WmState *st, Client *c, Time focus_time);
+void wm_update_x_time(WmState *st, Time t);
 void wm_sync_focus_state(WmState *st, Client *c);
 void wm_raise_client_with_transients(WmState *st, Client *target_c);
 void wm_restack_layers(WmState *st);
@@ -52,6 +54,7 @@ void wm_update_ewmh_client_list(WmState *st);
 
 void wm_sync_bypass_compositor(WmState *st, Client *c);
 void wm_set_client_shaded(WmState *st, Client *c, int want);
+void wm_set_client_sticky(WmState *st, Client *c, int want, int *out_reflow, int *out_restack);
 void wm_apply_fullscreen_monitors(WmState *st, Client *c, const int indices[4]);
 void wm_set_showing_desktop(WmState *st, int want);
 
@@ -78,5 +81,6 @@ void wm_bsp_equalize(WmState *st, Client *focused);
 void wm_client_manage(WmState *st, Window w);
 void wm_client_teardown(WmState *st, Window w);
 void wm_client_teardown_ex(WmState *st, Window w, int remap_client);
+void wm_client_teardown_foreign(WmState *st, Window w);
 
 #endif

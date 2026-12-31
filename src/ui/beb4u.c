@@ -516,19 +516,25 @@ void beb4u_render_titlebar(Display *dpy, const Beb4uConfig *cfg, const GtkTheme 
         ? (frame_w - btns[0].x + 10) : 10;
     int avail_w = frame_w - left_pad - right_pad;
 
-    if (c->icon_surface && cairo_surface_status(c->icon_surface) == CAIRO_STATUS_SUCCESS &&
+    if (c->icon_surface &&
+        cairo_surface_status(c->icon_surface) == CAIRO_STATUS_SUCCESS &&
+        cairo_surface_get_type(c->icon_surface) == CAIRO_SURFACE_TYPE_IMAGE &&
         avail_w > 32) {
         int iw = cairo_image_surface_get_width(c->icon_surface);
         int ih = cairo_image_surface_get_height(c->icon_surface);
         if (iw > 0 && ih > 0) {
             const double target = 16.0;
-            double sx = target / (double)iw;
-            double sy = target / (double)ih;
-            double iy = ((double)th - target) * 0.5;
+            double max_dim = (iw > ih) ? (double)iw : (double)ih;
+            double scale = target / max_dim;
+            double dw = (double)iw * scale;
+            double dh = (double)ih * scale;
+            double ix = (double)left_pad + (target - dw) * 0.5;
+            double iy = ((double)th - dh) * 0.5;
             cairo_save(cr);
-            cairo_translate(cr, (double)left_pad, iy);
-            cairo_scale(cr, sx, sy);
+            cairo_translate(cr, ix, iy);
+            cairo_scale(cr, scale, scale);
             cairo_set_source_surface(cr, c->icon_surface, 0.0, 0.0);
+            cairo_pattern_set_filter(cairo_get_source(cr), CAIRO_FILTER_GOOD);
             cairo_paint_with_alpha(cr, c->is_focused ? 1.0 : 0.65);
             cairo_restore(cr);
             left_pad += 22;

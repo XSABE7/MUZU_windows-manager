@@ -58,7 +58,14 @@ void wm_sync_focus_state(WmState *st, Client *c) {
     }
 }
 
-void wm_set_focused_client(WmState *st, Client *c) {
+void wm_update_x_time(WmState *st, Time t) {
+    if (!st || t == CurrentTime) return;
+    if (st->last_x_time == CurrentTime || (int)(t - st->last_x_time) > 0) {
+        st->last_x_time = t;
+    }
+}
+
+void wm_set_focused_client_at(WmState *st, Client *c, Time focus_time) {
     if (!st || !st->dpy) return;
     Display *d = st->dpy;
     if (c) {
@@ -67,7 +74,6 @@ void wm_set_focused_client(WmState *st, Client *c) {
     }
     wm_sync_focus_state(st, c);
     Window active_win = ewmh_resolve_active_window(c);
-    Time focus_time = st->last_x_time;
     if (c && active_win != None) {
         int set_input = 1, send_take_focus = 0;
         client_get_focus_model(d, c->win, &set_input, &send_take_focus);
@@ -80,6 +86,11 @@ void wm_set_focused_client(WmState *st, Client *c) {
     } else {
         XSetInputFocus(d, st->root, RevertToPointerRoot, focus_time);
     }
+}
+
+void wm_set_focused_client(WmState *st, Client *c) {
+    if (!st) return;
+    wm_set_focused_client_at(st, c, st->last_x_time);
 }
 
 static int client_layer_rank(const Client *c) {
@@ -246,13 +257,20 @@ void wm_activate_client(WmState *st, Client *target_c) {
     if (!target_c->is_sticky && target_c->workspace != st->cfg.current_workspace) {
         switched = workspace_switch(st->dpy, st->root, st->clients, &st->cfg,
                                     target_c->workspace, st->num_workspaces, NULL);
+        if (switched) {
+            char payload[64];
+            snprintf(payload, sizeof(payload), "{\"current\":%d,\"number\":%d}",
+                     st->cfg.current_workspace, st->cfg.current_workspace + 1);
+            ipc_broadcast_event(st, IPC_EV_WORKSPACE, "workspace", payload);
+        }
     }
 
     if (target_c->is_minimized) {
         target_c->is_minimized = 0;
         wm_bsp_insert_if_eligible(st, target_c);
         ewmh_set_wm_state(st->dpy, target_c->win, NormalState);
-        ewmh_set_allowed_actions_ex(st->dpy, target_c->win, (int)target_c->can_fullscreen, ewmh_client_can_shade(target_c));
+        ewmh_set_allowed_actions_mwm(st->dpy, target_c->win, (int)target_c->can_fullscreen,
+                                     ewmh_client_can_shade(target_c), target_c->mwm_funcs);
         ewmh_sync_client_state_all(st->dpy, target_c);
         if (target_c->frame != None && target_c->win != None) {
             XMapWindow(st->dpy, target_c->win);

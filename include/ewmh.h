@@ -123,6 +123,10 @@ void ewmh_set_allowed_actions(Display *dpy, Window win, int can_fullscreen);
 // Publish _NET_WM_ALLOWED_ACTIONS including _NET_WM_ACTION_SHADE when can_shade != 0
 void ewmh_set_allowed_actions_ex(Display *dpy, Window win, int can_fullscreen, int can_shade);
 
+// Publish _NET_WM_ALLOWED_ACTIONS respecting MWM_ALLOW_* flags
+void ewmh_set_allowed_actions_mwm(Display *dpy, Window win, int can_fullscreen, int can_shade,
+                                  unsigned int mwm_funcs);
+
 // Parse _NET_WM_BYPASS_COMPOSITOR value: 0=none, 1=bypass, 2=force composite (invalid -> 0)
 int ewmh_parse_bypass_compositor(long val);
 

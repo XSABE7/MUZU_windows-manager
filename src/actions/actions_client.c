@@ -59,7 +59,67 @@ void wm_sync_client_deco_frame(WmState *st, Client *c, int map_now) {
         }
         wm_client_destroy_deco_frame(st, c, map_now);
     }
-    ewmh_set_allowed_actions_ex(st->dpy, c->win, (int)c->can_fullscreen, ewmh_client_can_shade(c));
+    ewmh_set_allowed_actions_mwm(st->dpy, c->win, (int)c->can_fullscreen, ewmh_client_can_shade(c), c->mwm_funcs);
+}
+
+void wm_set_client_sticky(WmState *st, Client *c, int want, int *out_reflow, int *out_restack) {
+    if (!st || !st->dpy || !c) return;
+    int norm = want ? 1 : 0;
+    if (norm == (int)c->is_sticky) return;
+
+    c->is_sticky = (unsigned int)norm;
+    workspace_set_client_sticky(st->dpy, c->win, c->is_sticky, c->workspace);
+    workspace_set_slide_hint(st->dpy, client_outer_win(c), NULL);
+    if (c->is_sticky) {
+        int mon_idx = wm_client_monitor_idx(st, c);
+        int ws_limit = (st->num_workspaces < MAX_WORKSPACE_COUNT) ? st->num_workspaces : MAX_WORKSPACE_COUNT;
+        if (c->mode == CLIENT_TILED &&
+            !c->is_minimized && !c->is_fullscreen && !c->is_maximized) {
+            for (int ws = 0; ws < ws_limit; ws++) {
+                bsp_tree_remove(&st->bsp_trees[mon_idx][ws], c->win);
+                bsp_tree_insert(&st->bsp_trees[mon_idx][ws], c->win, None, BSP_PRESEL_NONE, 0.5);
+            }
+            if (out_reflow) *out_reflow = 1;
+            if (out_restack) *out_restack = 1;
+        }
+        if (c->ws_hidden) {
+            c->ws_hidden = 0;
+            if (!c->is_minimized) {
+                if (c->frame != None && c->win != None) {
+                    XMapWindow(st->dpy, c->win);
+                }
+                Window outer = client_outer_win(c);
+                if (outer != None) XMapWindow(st->dpy, outer);
+                if (out_restack) *out_restack = 1;
+            }
+        }
+    } else {
+        if (c->mode == CLIENT_TILED &&
+            !c->is_minimized && !c->is_fullscreen && !c->is_maximized) {
+            int mon_idx = wm_client_monitor_idx(st, c);
+            wm_bsp_remove_client(st, c);
+            if (c->workspace >= 0 && c->workspace < MAX_WORKSPACE_COUNT) {
+                bsp_tree_insert(&st->bsp_trees[mon_idx][c->workspace], c->win, None, BSP_PRESEL_NONE, 0.5);
+            }
+            if (out_reflow) *out_reflow = 1;
+            if (out_restack) *out_restack = 1;
+        }
+        if (c->workspace != st->cfg.current_workspace) {
+            c->ws_hidden = 1;
+            if (!c->is_minimized) {
+                Window outer = client_outer_win(c);
+                if (outer != None) {
+                    if (c->frame == None) c->ignore_unmap++;
+                    XUnmapWindow(st->dpy, outer);
+                }
+            }
+            if (c->is_focused) {
+                Client *next_focus = client_pick_mru_focus(st->clients, st->cfg.current_workspace, c);
+                wm_set_focused_client(st, next_focus);
+            }
+            if (out_restack) *out_restack = 1;
+        }
+    }
 }
 
 void wm_sync_bypass_compositor(WmState *st, Client *c) {
@@ -167,7 +227,7 @@ void wm_minimize_client(WmState *st, Client *c) {
     c->is_focused = 0;
     wm_bsp_remove_client(st, c);
     ewmh_set_wm_state(st->dpy, c->win, IconicState);
-    ewmh_set_allowed_actions_ex(st->dpy, c->win, (int)c->can_fullscreen, ewmh_client_can_shade(c));
+    ewmh_set_allowed_actions_mwm(st->dpy, c->win, (int)c->can_fullscreen, ewmh_client_can_shade(c), c->mwm_funcs);
     ewmh_sync_client_state_all(st->dpy, c);
     Window outer = client_outer_win(c);
     if (outer != None) {
@@ -248,7 +308,7 @@ void wm_apply_fullscreen_client(WmState *st, Client *c, int want) {
         wm_reflow_all(st);
     }
     ewmh_sync_client_state_all(st->dpy, c);
-    ewmh_set_allowed_actions_ex(st->dpy, c->win, (int)c->can_fullscreen, ewmh_client_can_shade(c));
+    ewmh_set_allowed_actions_mwm(st->dpy, c->win, (int)c->can_fullscreen, ewmh_client_can_shade(c), c->mwm_funcs);
     wm_restack_layers(st);
 }
 
@@ -372,7 +432,7 @@ void wm_client_manage(WmState *st, Window w) {
     c->can_fullscreen = can_fs;
     c->can_resize = can_rsz;
     client_get_title(d, w, c->title, sizeof(c->title));
-    c->icon_surface = alttab_load_icon(d, w, 16);
+    c->icon_surface = alttab_load_icon(d, w, ALTTAB_ICON_SIZE);
 
     XAddToSaveSet(d, w);
     XSelectInput(d, w, CLIENT_EVENT_MASK);
@@ -386,7 +446,6 @@ void wm_client_manage(WmState *st, Window w) {
     client_get_string_prop(d, w, st->atoms.wm_client_machine, c->machine, sizeof(c->machine));
     client_get_string_prop(d, w, st->atoms.wm_window_role, c->role, sizeof(c->role));
     c->mwm_funcs = client_get_motif_functions(d, w);
-    ewmh_set_allowed_actions(d, w, can_fs);
     ewmh_set_wm_state(d, w, NormalState);
     if (st->has_xsync) {
         wm_sync_client_attach(d, c, st->atoms.net_wm_sync_request_counter);
@@ -536,7 +595,7 @@ void wm_client_manage(WmState *st, Window w) {
             XFree(fm_prop);
         }
     }
-    ewmh_set_allowed_actions_ex(d, w, can_fs, ewmh_client_can_shade(c));
+    ewmh_set_allowed_actions_mwm(d, w, can_fs, ewmh_client_can_shade(c), c->mwm_funcs);
     c->supports_ping = wm_ping_client_supports(d, w, st->atoms.net_wm_ping) ? 1U : 0U;
     wm_colormap_read_client(st, c);
     wm_apply_client_border(st, c, 0);
@@ -631,7 +690,7 @@ void wm_client_teardown_ex(WmState *st, Window w, int remap_client) {
         ipc_broadcast_event(st, IPC_EV_WINDOW, "window", payload);
     }
 
-    if (was_focused && !remap_client) {
+    if (was_focused && remap_client <= 0) {
         Client *next_focus = NULL;
         if (parent_win != None) {
             Client *p = client_find(st->clients, parent_win);
@@ -645,11 +704,15 @@ void wm_client_teardown_ex(WmState *st, Window w, int remap_client) {
         }
         wm_set_focused_client(st, next_focus);
     }
-    if (!remap_client) {
+    if (remap_client <= 0) {
         wm_reflow_all(st);
     }
 }
 
 void wm_client_teardown(WmState *st, Window w) {
     wm_client_teardown_ex(st, w, 0);
+}
+
+void wm_client_teardown_foreign(WmState *st, Window w) {
+    wm_client_teardown_ex(st, w, -1);
 }

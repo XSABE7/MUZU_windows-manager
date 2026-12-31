@@ -483,22 +483,33 @@ def _msg_usage():
 
 def _stream_subscribe(socket_path, command):
     payload = _validate_ipc_command(command)
+    max_buf = IPC_MAX_RESP_LEN
     with socket.socket(socket.AF_UNIX, socket.SOCK_STREAM) as sock:
         sock.settimeout(None)
         sock.connect(socket_path)
         sock.sendall(payload)
         buf = b""
+        first_line = True
         while True:
             chunk = sock.recv(4096)
             if not chunk:
                 break
             buf += chunk
+            if len(buf) > max_buf and b"\n" not in buf:
+                raise ValueError("IPC subscribe line exceeded maximum buffer size.")
             while b"\n" in buf:
                 line, buf = buf.split(b"\n", 1)
                 text = line.decode("utf-8", errors="replace").rstrip("\r")
-                if text:
-                    print(text, flush=True)
-                    if '"ok":false' in text:
+                if not text:
+                    continue
+                print(text, flush=True)
+                if first_line:
+                    first_line = False
+                    try:
+                        ack = json.loads(text)
+                    except json.JSONDecodeError:
+                        sys.exit(1)
+                    if isinstance(ack, dict) and ack.get("ok") is False:
                         sys.exit(1)
 
 

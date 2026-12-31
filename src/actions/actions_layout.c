@@ -511,12 +511,20 @@ static void wm_reflow_bsp_monitor(WmState *st, int mon_idx, const LayoutConfig *
                 int top_pad = (rects[i].y <= bounds.y) ? g : g_lo;
                 int right_pad = (rects[i].x + rects[i].width >= bounds.x + bounds.width) ? g : g_hi;
                 int bottom_pad = (rects[i].y + rects[i].height >= bounds.y + bounds.height) ? g : g_hi;
+                int max_hx = (rects[i].width > 10) ? (rects[i].width - 10) : 0;
+                int max_hy = (rects[i].height > 10) ? (rects[i].height - 10) : 0;
+                if (left_pad + right_pad > max_hx) {
+                    left_pad = max_hx / 2;
+                    right_pad = max_hx - left_pad;
+                }
+                if (top_pad + bottom_pad > max_hy) {
+                    top_pad = max_hy / 2;
+                    bottom_pad = max_hy - top_pad;
+                }
                 rects[i].x += left_pad;
                 rects[i].y += top_pad;
                 rects[i].width -= (left_pad + right_pad);
                 rects[i].height -= (top_pad + bottom_pad);
-                if (rects[i].width < 10) rects[i].width = 10;
-                if (rects[i].height < 10) rects[i].height = 10;
             }
         }
     }

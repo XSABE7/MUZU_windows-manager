@@ -354,7 +354,8 @@ void wm_handle_event(WmState *st, XEvent *ev) {
         case ClientMessage:    ev_handle_client_message(st, ev); break;
         case MappingNotify:
             XRefreshKeyboardMapping(&ev->xmapping);
-            if (ev->xmapping.request == MappingKeyboard) {
+            if (ev->xmapping.request == MappingKeyboard ||
+                ev->xmapping.request == MappingModifier) {
                 XUngrabKey(st->dpy, AnyKey, AnyModifier, st->root);
                 shortcuts_grab_keys(st->dpy, st->root, &st->sc);
                 if (st->alttab_enabled) {
@@ -364,13 +365,23 @@ void wm_handle_event(WmState *st, XEvent *ev) {
             break;
         case FocusIn: {
             XFocusChangeEvent *fe = &ev->xfocus;
-            if (fe->mode == NotifyGrab || fe->mode == NotifyUngrab) break;
+            if (fe->mode == NotifyGrab || fe->mode == NotifyUngrab ||
+                fe->mode == NotifyWhileGrabbed) break;
             if (fe->detail == NotifyPointer || fe->detail == NotifyInferior) break;
             Client *c = client_find_by_any(st->clients, fe->window);
-            if (c && !c->is_focused && !client_is_hidden(c) &&
+            if (c && !client_is_hidden(c) &&
                 !st->alttab.is_visible && !st->desktop_menu.is_visible &&
                 !st->window_menu.is_visible) {
-                wm_sync_focus_state(st, c);
+                Client *modal = ewmh_find_active_modal_descendant(st->clients, c, st->cfg.current_workspace);
+                if (modal) c = modal;
+                if (!c->is_focused) {
+                    Window cur_focus = None;
+                    int revert_to = 0;
+                    XGetInputFocus(st->dpy, &cur_focus, &revert_to);
+                    if (cur_focus == c->win || (c->frame != None && cur_focus == c->frame)) {
+                        wm_sync_focus_state(st, c);
+                    }
+                }
             }
             break;
         }
@@ -378,9 +389,33 @@ void wm_handle_event(WmState *st, XEvent *ev) {
             break;
         case ReparentNotify: {
             XReparentEvent *re = &ev->xreparent;
+            if (re->send_event) break;
             Client *c = client_find(st->clients, re->window);
             if (c && re->parent != st->root && re->parent != c->frame) {
-                wm_client_teardown_ex(st, c->win, 0);
+                Window qroot = None, qparent = None, *qkids = NULL;
+                unsigned int nqkids = 0;
+                int still_foreign = 1;
+                if (XQueryTree(st->dpy, c->win, &qroot, &qparent, &qkids, &nqkids)) {
+                    if (qkids) XFree(qkids);
+                    if (qparent == st->root || qparent == c->frame) {
+                        still_foreign = 0;
+                    }
+                }
+                if (still_foreign) {
+                    wm_client_teardown_foreign(st, c->win);
+                    if (st->alttab.is_visible) {
+                        alttab_populate_workspace(st->dpy, &st->alttab, st->clients, st->cfg.current_workspace);
+                        if (st->alttab.app_count == 0) {
+                            XUngrabKeyboard(st->dpy, CurrentTime);
+                            alttab_hide(st->dpy, &st->alttab);
+                        } else {
+                            if (st->alttab.selected_idx >= st->alttab.app_count) {
+                                st->alttab.selected_idx = st->alttab.app_count - 1;
+                            }
+                            alttab_render(st->dpy, &st->alttab);
+                        }
+                    }
+                }
             }
             break;
         }

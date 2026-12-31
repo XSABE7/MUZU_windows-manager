@@ -67,13 +67,12 @@ static void show_window_menu_at(WmState *st, Window target_win, int x_root, int 
     }
     if (XGrabPointer(st->dpy, st->root, True, ButtonPressMask | PointerMotionMask,
                      GrabModeAsync, GrabModeAsync, None, None, CurrentTime) != GrabSuccess) {
-        menu_hide(st->dpy, &st->window_menu);
-        st->window_menu_target = None;
+        wm_dismiss_window_menu(st);
     }
 }
 
 void ev_handle_button_press(WmState *st, XEvent *ev) {
-    st->last_x_time = ev->xbutton.time;
+    wm_update_x_time(st, ev->xbutton.time);
     if (ev->xbutton.time != CurrentTime) {
         st->last_user_time = ev->xbutton.time;
     }
@@ -159,7 +158,7 @@ void ev_handle_button_press(WmState *st, XEvent *ev) {
                                         ev->xbutton.x, ev->xbutton.y)
                 : -1;
             if (rdir >= 0) {
-                if (ewmh_can_drag_client(c) && c->can_resize) {
+                if (ewmh_can_drag_client(c) && c->can_resize && (c->mwm_funcs & MWM_ALLOW_RESIZE)) {
                     wm_start_client_drag(st, c, 1, rdir,
                                          ev->xbutton.x_root, ev->xbutton.y_root);
                 }
@@ -169,8 +168,7 @@ void ev_handle_button_press(WmState *st, XEvent *ev) {
                 int dx = ev->xbutton.x_root - st->last_tb_click_x;
                 int dy = ev->xbutton.y_root - st->last_tb_click_y;
                 int is_dbl = (st->last_tb_click_win == c->win &&
-                              ev->xbutton.time >= st->last_tb_click_time &&
-                              (ev->xbutton.time - st->last_tb_click_time) <= 350 &&
+                              (Time)(ev->xbutton.time - st->last_tb_click_time) <= 350 &&
                               abs(dx) <= 6 && abs(dy) <= 6);
                 if (is_dbl) {
                     st->last_tb_click_win = None;
@@ -181,13 +179,15 @@ void ev_handle_button_press(WmState *st, XEvent *ev) {
                 st->last_tb_click_time = ev->xbutton.time;
                 st->last_tb_click_x = ev->xbutton.x_root;
                 st->last_tb_click_y = ev->xbutton.y_root;
-                if (ewmh_can_drag_client(c)) {
+                if (ewmh_can_drag_client(c) && (c->mwm_funcs & MWM_ALLOW_MOVE)) {
                     muzu_client_move(st, c, ev);
                 }
             }
         } else if (ev->xbutton.button == Button3) {
             int th = beb4u_effective_titlebar_height(&st->beb4u, c);
-            if (th > 0 && ev->xbutton.y >= 0 && ev->xbutton.y < th) {
+            if (th > 0 && ev->xbutton.y >= 0 && ev->xbutton.y < th &&
+                beb4u_hit_test_button(&st->beb4u, c->width,
+                                      ev->xbutton.x, ev->xbutton.y) == BEB4U_BTN_NONE) {
                 show_window_menu_at(st, c->win, ev->xbutton.x_root, ev->xbutton.y_root);
                 return;
             }
@@ -198,11 +198,11 @@ void ev_handle_button_press(WmState *st, XEvent *ev) {
 }
 
 void ev_handle_leave_notify(WmState *st, XEvent *ev) {
-    st->last_x_time = ev->xcrossing.time;
+    wm_update_x_time(st, ev->xcrossing.time);
 }
 
 void ev_handle_enter_notify(WmState *st, XEvent *ev) {
-    st->last_x_time = ev->xcrossing.time;
+    wm_update_x_time(st, ev->xcrossing.time);
     Client *c = client_find_by_any(st->clients, ev->xcrossing.window);
     if (wm_should_focus_on_enter(st->focus_follows_mouse_enabled,
                                  ev->xcrossing.mode,
@@ -295,7 +295,7 @@ static void show_bsp_drop_preview(WmState *st, BspRect r) {
 }
 
 void ev_handle_motion_notify(WmState *st, XEvent *ev) {
-    st->last_x_time = ev->xmotion.time;
+    wm_update_x_time(st, ev->xmotion.time);
     if (st->desktop_menu.is_visible) {
         if (ev->xmotion.window == st->desktop_menu.win) {
             menu_handle_motion(st->dpy, &st->desktop_menu, ev->xmotion.x, ev->xmotion.y);
@@ -537,7 +537,7 @@ void ev_handle_motion_notify(WmState *st, XEvent *ev) {
 }
 
 void ev_handle_button_release(WmState *st, XEvent *ev) {
-    st->last_x_time = ev->xbutton.time;
+    wm_update_x_time(st, ev->xbutton.time);
     if (st->desktop_menu.is_visible || st->window_menu.is_visible) return;
     if (!st->drag.client) return;
 

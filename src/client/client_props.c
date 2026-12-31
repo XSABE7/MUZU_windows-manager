@@ -457,17 +457,19 @@ int client_get_string_prop(Display *dpy, Window win, Atom prop, char *out, size_
     unsigned long nitems = 0, bytes_after = 0;
     unsigned char *data = NULL;
     int ok = 0;
-    if (XGetWindowProperty(dpy, win, prop, 0, (long)maxlen, False, AnyPropertyType,
+    if (XGetWindowProperty(dpy, win, prop, 0, (long)((maxlen + 3) / 4), False, AnyPropertyType,
                            &actual_type, &actual_format, &nitems, &bytes_after,
                            &data) == Success && data) {
         if (actual_format == 8 && nitems > 0) {
             size_t copy_n = (nitems < maxlen - 1) ? (size_t)nitems : (maxlen - 1);
-            memcpy(out, data, copy_n);
-            out[copy_n] = '\0';
+            size_t out_n = 0;
             for (size_t i = 0; i < copy_n; i++) {
-                if ((unsigned char)out[i] < 0x20 || (unsigned char)out[i] == 0x7f) out[i] = ' ';
+                unsigned char ch = data[i];
+                if (ch == '\0') break;
+                out[out_n++] = (ch < 0x20 || ch == 0x7f) ? ' ' : (char)ch;
             }
-            ok = 1;
+            out[out_n] = '\0';
+            ok = (out_n > 0);
         }
         XFree(data);
     }

@@ -146,7 +146,7 @@ void wm_flush_pending_reloads(WmState *st) {
 }
 
 void ev_handle_property_notify(WmState *st, XEvent *ev) {
-    st->last_x_time = ev->xproperty.time;
+    wm_update_x_time(st, ev->xproperty.time);
     Atom atom = ev->xproperty.atom;
     Window w = ev->xproperty.window;
 
@@ -187,12 +187,19 @@ void ev_handle_property_notify(WmState *st, XEvent *ev) {
                 ipc_broadcast_event(st, IPC_EV_TITLE, "title", payload);
             } else if (w == c->win && atom == st->atoms.net_wm_icon) {
                 if (c->icon_surface) {
-                    cairo_surface_finish(c->icon_surface);
                     cairo_surface_destroy(c->icon_surface);
                     c->icon_surface = NULL;
                 }
-                c->icon_surface = alttab_load_icon(st->dpy, c->win, 16);
+                c->icon_surface = alttab_load_icon(st->dpy, c->win, ALTTAB_ICON_SIZE);
                 wm_client_render_titlebar(st, c);
+            } else if (w == c->win && atom == st->atoms.net_wm_pid) {
+                c->pid = client_get_pid(st->dpy, c->win, st->atoms.net_wm_pid);
+            } else if (w == c->win && atom == st->atoms.wm_client_machine) {
+                client_get_string_prop(st->dpy, c->win, st->atoms.wm_client_machine,
+                                       c->machine, sizeof(c->machine));
+            } else if (w == c->win && atom == st->atoms.wm_window_role) {
+                client_get_string_prop(st->dpy, c->win, st->atoms.wm_window_role,
+                                       c->role, sizeof(c->role));
             } else if (atom == XA_WM_NORMAL_HINTS) {
                 c->can_fullscreen = client_supports_fullscreen(st->dpy, c->win);
                 c->can_resize = client_supports_resize(st->dpy, c->win);
@@ -244,8 +251,11 @@ void ev_handle_property_notify(WmState *st, XEvent *ev) {
             } else if (w == c->win &&
                        (atom == st->atoms.motif_wm_hints || atom == st->atoms.gtk_frame_extents)) {
                 c->is_csd = client_is_csd(st->dpy, c->win);
+                c->mwm_funcs = client_get_motif_functions(st->dpy, c->win);
                 wm_sync_client_deco_frame(st, c, 1);
                 wm_client_sync_geometry(st, c);
+                ewmh_set_allowed_actions_mwm(st->dpy, c->win, (int)c->can_fullscreen,
+                                             ewmh_client_can_shade(c), c->mwm_funcs);
             } else if (w == c->win && atom == st->atoms.net_wm_sync_request_counter &&
                        st->has_xsync) {
                 wm_sync_client_attach(st->dpy, c, st->atoms.net_wm_sync_request_counter);

@@ -83,59 +83,7 @@ void ev_handle_client_message(WmState *st, XEvent *ev) {
         if (ext.has_sticky) {
             int want = ewmh_resolve_state_action(action, c->is_sticky);
             if (want != (int)c->is_sticky) {
-                c->is_sticky = (unsigned int)want;
-                workspace_set_client_sticky(st->dpy, c->win, c->is_sticky, c->workspace);
-                workspace_set_slide_hint(st->dpy, client_outer_win(c), NULL);
-                if (c->is_sticky) {
-                    int mon_idx = wm_client_monitor_idx(st, c);
-                    int ws_limit = (st->num_workspaces < MAX_WORKSPACE_COUNT) ? st->num_workspaces : MAX_WORKSPACE_COUNT;
-                    if (c->mode == CLIENT_TILED &&
-                        !c->is_minimized && !c->is_fullscreen && !c->is_maximized) {
-                        for (int ws = 0; ws < ws_limit; ws++) {
-                            bsp_tree_remove(&st->bsp_trees[mon_idx][ws], c->win);
-                            bsp_tree_insert(&st->bsp_trees[mon_idx][ws], c->win, None, BSP_PRESEL_NONE, 0.5);
-                        }
-                        reflow_needed = 1;
-                        restack_needed = 1;
-                    }
-                    if (c->ws_hidden) {
-                        c->ws_hidden = 0;
-                        if (!c->is_minimized) {
-                            if (c->frame != None && c->win != None) {
-                                XMapWindow(st->dpy, c->win);
-                            }
-                            Window outer = client_outer_win(c);
-                            if (outer != None) XMapWindow(st->dpy, outer);
-                            restack_needed = 1;
-                        }
-                    }
-                } else {
-                    if (c->mode == CLIENT_TILED &&
-                        !c->is_minimized && !c->is_fullscreen && !c->is_maximized) {
-                        int mon_idx = wm_client_monitor_idx(st, c);
-                        wm_bsp_remove_client(st, c);
-                        if (c->workspace >= 0 && c->workspace < MAX_WORKSPACE_COUNT) {
-                            bsp_tree_insert(&st->bsp_trees[mon_idx][c->workspace], c->win, None, BSP_PRESEL_NONE, 0.5);
-                        }
-                        reflow_needed = 1;
-                        restack_needed = 1;
-                    }
-                    if (c->workspace != st->cfg.current_workspace) {
-                        c->ws_hidden = 1;
-                        if (!c->is_minimized) {
-                            Window outer = client_outer_win(c);
-                            if (outer != None) {
-                                if (c->frame == None) c->ignore_unmap++;
-                                XUnmapWindow(st->dpy, outer);
-                            }
-                        }
-                        if (c->is_focused) {
-                            Client *next_focus = client_pick_mru_focus(st->clients, st->cfg.current_workspace, c);
-                            wm_set_focused_client(st, next_focus);
-                        }
-                        restack_needed = 1;
-                    }
-                }
+                wm_set_client_sticky(st, c, want, &reflow_needed, &restack_needed);
                 state_changed = 1;
             }
         }

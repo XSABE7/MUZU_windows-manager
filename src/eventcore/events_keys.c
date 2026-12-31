@@ -158,7 +158,7 @@ void ev_dispatch_shortcut_action(WmState *st, ShortcutActionType type,
 }
 
 void ev_handle_key_press(WmState *st, XEvent *ev) {
-    st->last_x_time = ev->xkey.time;
+    wm_update_x_time(st, ev->xkey.time);
     if (ev->xkey.time != CurrentTime) {
         st->last_user_time = ev->xkey.time;
     }
@@ -239,7 +239,7 @@ void ev_handle_key_press(WmState *st, XEvent *ev) {
 }
 
 void ev_handle_key_release(WmState *st, XEvent *ev) {
-    st->last_x_time = ev->xkey.time;
+    wm_update_x_time(st, ev->xkey.time);
     KeySym rsym = XLookupKeysym(&ev->xkey, 0);
     if (st->alttab.is_visible && (rsym == XK_Alt_L || rsym == XK_Alt_R ||
                                   rsym == XK_Meta_L || rsym == XK_Meta_R)) {

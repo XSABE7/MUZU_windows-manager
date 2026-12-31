@@ -85,7 +85,6 @@ void client_remove(Client **head, Window win) {
             Client *to_free = *curr;
             *curr = (*curr)->next;
             if (to_free->icon_surface) {
-                cairo_surface_finish(to_free->icon_surface);
                 cairo_surface_destroy(to_free->icon_surface);
                 to_free->icon_surface = NULL;
             }

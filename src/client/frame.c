@@ -190,7 +190,7 @@ void wm_client_destroy_deco_frame(WmState *st, Client *c, int remap_client) {
     c->frame_th = 0;
     c->frame_bottom = 0;
     c->frame_cursor_dir = -1;
-    if (client_alive) {
+    if (client_alive && remap_client >= 0) {
         int dw = prev_l + prev_r;
         int dh = prev_t + prev_b;
         if (c->is_maximized && !c->is_fullscreen) {

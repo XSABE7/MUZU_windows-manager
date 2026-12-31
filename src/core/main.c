@@ -29,6 +29,7 @@
 #include "workspace.h"
 #include "wm_sync.h"
 #include "ewmh.h"
+#include "frame.h"
 #include "shape.h"
 #include "config_gen.h"
 #include "theme.h"
@@ -115,12 +116,34 @@ static void publish_wm_identity(WmState *st) {
     }
 }
 
-static void discover_existing_windows(WmState *st) {
+static int window_has_manageable_wm_state(Display *dpy, Window win, Atom wm_state_atom) {
+    if (!dpy || win == None || wm_state_atom == None) return 0;
+    Atom actual_type = None;
+    int actual_format = 0;
+    unsigned long nitems = 0, bytes_after = 0;
+    unsigned char *prop = NULL;
+    int ok = 0;
+    if (XGetWindowProperty(dpy, win, wm_state_atom, 0, 2, False, wm_state_atom,
+                           &actual_type, &actual_format, &nitems, &bytes_after,
+                           &prop) == Success && prop) {
+        if (actual_type == wm_state_atom && actual_format == 32 && nitems >= 1) {
+            long state_val = ((const long *)prop)[0];
+            if (state_val == NormalState || state_val == IconicState) {
+                ok = 1;
+            }
+        }
+        XFree(prop);
+    }
+    return ok;
+}
+
+static void discover_existing_windows(WmState *st, int adopt_unmapped) {
     Window root_ret, parent_ret, *children = NULL;
     unsigned int nchildren = 0;
     if (!XQueryTree(st->dpy, st->root, &root_ret, &parent_ret, &children, &nchildren) || !children) {
         return;
     }
+    Atom wm_state_atom = adopt_unmapped ? XInternAtom(st->dpy, "WM_STATE", False) : None;
     for (unsigned int i = 0; i < nchildren; i++) {
         if (children[i] == st->wm_check_win || children[i] == st->desktop_menu.win ||
             children[i] == st->window_menu.win ||
@@ -134,8 +157,9 @@ static void discover_existing_windows(WmState *st) {
             XSelectInput(st->dpy, children[i], PropertyChangeMask | StructureNotifyMask);
         } else {
             XWindowAttributes wa;
-            if (XGetWindowAttributes(st->dpy, children[i], &wa) &&
-                wa.map_state == IsViewable && !wa.override_redirect) {
+            if (XGetWindowAttributes(st->dpy, children[i], &wa) && !wa.override_redirect &&
+                (wa.map_state == IsViewable ||
+                 (adopt_unmapped && window_has_manageable_wm_state(st->dpy, children[i], wm_state_atom)))) {
                 wm_client_manage(st, children[i]);
             }
         }
@@ -214,7 +238,9 @@ static void shutdown_wm(WmState *st) {
     session_shutdown(&st->session);
     XSync(st->dpy, True);
     XCloseDisplay(st->dpy);
+#ifndef HAVE_PANGO
     cairo_debug_reset_static_data();
+#endif
 }
 
 static void write_restart_state_err(const char *msg, const char *path) {
@@ -232,7 +258,7 @@ static int save_restart_state(const WmState *st, char *out_path, size_t out_size
     int n = snprintf(out_path, out_size, "%.*s/muzuwm-restart-XXXXXX", (int)blen, base);
     if (n <= 0 || (size_t)n >= out_size) return 0;
 
-    int fd = mkstemp(out_path);
+    int fd = mkostemp(out_path, O_CLOEXEC);
     if (fd < 0) return 0;
     if (fchmod(fd, 0600) != 0) {
         close(fd);
@@ -245,10 +271,10 @@ static int save_restart_state(const WmState *st, char *out_path, size_t out_size
         unlink(out_path);
         return 0;
     }
-    fprintf(f, "MUZUWM_RESTART_V1\n");
+    fprintf(f, "MUZUWM_RESTART_V2\n");
     fprintf(f, "WS %d\n", st->cfg.current_workspace);
     for (const Client *c = st->clients; c; c = c->next) {
-        fprintf(f, "C 0x%lx %d %d %u %u %u %u %u %u %u %d %d %d %d %d %d %d %d %llu\n",
+        fprintf(f, "C 0x%lx %d %d %u %u %u %u %u %u %u %d %d %d %d %d %d %d %d %d %d %d %d %llu\n",
                 (unsigned long)c->win,
                 c->workspace,
                 (c->mode == CLIENT_TILED) ? 1 : 0,
@@ -261,6 +287,7 @@ static int save_restart_state(const WmState *st, char *out_path, size_t out_size
                 c->is_fullscreen ? 1U : 0U,
                 c->x, c->y, c->width, c->height,
                 c->saved_x, c->saved_y, c->saved_width, c->saved_height,
+                c->saved_fs_x, c->saved_fs_y, c->saved_fs_w, c->saved_fs_h,
                 c->focus_seq);
     }
     if (ferror(f) || fclose(f) != 0) {
@@ -270,25 +297,35 @@ static int save_restart_state(const WmState *st, char *out_path, size_t out_size
     return 1;
 }
 
+static int clamp_restart_int(int v, int lo, int hi) {
+    if (v < lo) return lo;
+    if (v > hi) return hi;
+    return v;
+}
+
 static void load_and_apply_restart_state(WmState *st, const char *path) {
     if (!st || !path || path[0] != '/') return;
+    int fd = open(path, O_RDONLY | O_NOFOLLOW | O_NONBLOCK | O_CLOEXEC);
+    if (fd < 0) return;
     struct stat sb;
-    if (lstat(path, &sb) != 0 || !S_ISREG(sb.st_mode) ||
+    if (fstat(fd, &sb) != 0 || !S_ISREG(sb.st_mode) ||
         sb.st_uid != geteuid() || (sb.st_mode & 0077) != 0) {
+        close(fd);
         write_restart_state_err("invalid file permissions or type", path);
         return;
     }
-    int fd = open(path, O_RDONLY | O_NOFOLLOW | O_CLOEXEC);
-    if (fd < 0) return;
+    struct stat lsb;
+    if (lstat(path, &lsb) == 0 && lsb.st_dev == sb.st_dev && lsb.st_ino == sb.st_ino) {
+        unlink(path);
+    }
     FILE *f = fdopen(fd, "r");
-    unlink(path);
     if (!f) {
         close(fd);
         return;
     }
 
     char line[512];
-    if (!fgets(line, sizeof(line), f) || strncmp(line, "MUZUWM_RESTART_V1", 17) != 0) {
+    if (!fgets(line, sizeof(line), f) || strncmp(line, "MUZUWM_RESTART_V2", 17) != 0) {
         fclose(f);
         return;
     }
@@ -306,58 +343,101 @@ static void load_and_apply_restart_state(WmState *st, const char *path) {
             unsigned int sticky = 0, above = 0, below = 0, shaded = 0;
             unsigned int minimized = 0, maximized = 0, fullscreen = 0;
             int x = 0, y = 0, w = 0, h = 0, sx = 0, sy = 0, sw = 0, sh = 0;
+            int fsx = 0, fsy = 0, fsw = 0, fsh = 0;
             unsigned long long fseq = 0;
             if (sscanf(line + 2,
-                       "0x%lx %d %d %u %u %u %u %u %u %u %d %d %d %d %d %d %d %d %llu",
+                       "0x%lx %d %d %u %u %u %u %u %u %u %d %d %d %d %d %d %d %d %d %d %d %d %llu",
                        &wid, &ws, &tiled, &sticky, &above, &below, &shaded,
                        &minimized, &maximized, &fullscreen,
-                       &x, &y, &w, &h, &sx, &sy, &sw, &sh, &fseq) != 19) {
+                       &x, &y, &w, &h, &sx, &sy, &sw, &sh,
+                       &fsx, &fsy, &fsw, &fsh, &fseq) != 23) {
                 continue;
             }
             Client *c = client_find(st->clients, (Window)wid);
             if (!c) continue;
-            if (ws < 0) ws = 0;
-            if (ws >= st->num_workspaces) ws = st->num_workspaces - 1;
+            ws = clamp_restart_int(ws, 0, st->num_workspaces - 1);
             c->workspace = ws;
             c->is_sticky = sticky ? 1U : 0U;
             c->mode = tiled ? CLIENT_TILED : CLIENT_FLOATING;
             ewmh_apply_layer_state(c, above != 0, below != 0);
             if (fseq > st->focus_seq_counter) st->focus_seq_counter = fseq;
             c->focus_seq = fseq;
-            if (w >= 10 && h >= 10 && !fullscreen && !maximized) {
-                c->x = x;
-                c->y = y;
-                c->width = w;
-                c->height = h;
-            }
-            c->saved_x = sx;
-            c->saved_y = sy;
-            c->saved_width = sw;
-            c->saved_height = sh;
+            c->x = clamp_restart_int(x, -32768, 32768);
+            c->y = clamp_restart_int(y, -32768, 32768);
+            c->width = clamp_restart_int(w, 10, 16384);
+            c->height = clamp_restart_int(h, 10, 16384);
+            c->saved_x = clamp_restart_int(sx, -32768, 32768);
+            c->saved_y = clamp_restart_int(sy, -32768, 32768);
+            c->saved_width = clamp_restart_int(sw, 0, 16384);
+            c->saved_height = clamp_restart_int(sh, 0, 16384);
+            c->saved_fs_x = clamp_restart_int(fsx, -32768, 32768);
+            c->saved_fs_y = clamp_restart_int(fsy, -32768, 32768);
+            c->saved_fs_w = clamp_restart_int(fsw, 0, 16384);
+            c->saved_fs_h = clamp_restart_int(fsh, 0, 16384);
+            c->is_fullscreen = fullscreen ? 1U : 0U;
+            c->is_maximized = (!fullscreen && maximized) ? 1U : 0U;
+            c->is_shaded = (!fullscreen && !maximized && shaded) ? 1U : 0U;
+            c->is_minimized = minimized ? 1U : 0U;
             workspace_set_client_sticky(st->dpy, c->win, c->is_sticky, c->workspace);
-            if (fullscreen) {
-                wm_apply_fullscreen_client(st, c, 1);
-            } else if (maximized && !c->is_maximized) {
-                wm_toggle_maximize_client(st, c);
-            }
-            if (shaded && !c->is_shaded) {
-                wm_set_client_shaded(st, c, 1);
-            }
-            if (minimized && !c->is_minimized) {
-                wm_minimize_client(st, c);
-            }
+            ewmh_set_wm_state(st->dpy, c->win, c->is_minimized ? IconicState : NormalState);
             ewmh_sync_client_state_all(st->dpy, c);
         }
     }
     fclose(f);
 
-    if (saved_ws >= 0 && saved_ws != st->cfg.current_workspace) {
-        wm_switch_to_workspace(st, saved_ws);
+    if (saved_ws >= 0) {
+        st->cfg.current_workspace = saved_ws;
+        workspace_publish_ewmh(st->dpy, st->root, st->num_workspaces, st->cfg.current_workspace);
     }
+
+    /* Rebuild BSP trees and visibility cleanly from restored state */
+    for (int m = 0; m < MAX_MONITORS; m++) {
+        for (int ws = 0; ws < MAX_WORKSPACE_COUNT; ws++) {
+            bsp_tree_free(&st->bsp_trees[m][ws]);
+            bsp_tree_init(&st->bsp_trees[m][ws], BSP_SCHEME_LONGEST_SIDE);
+        }
+    }
+    for (Client *c = st->clients; c; c = c->next) {
+        int should_hide_ws = (!c->is_sticky && c->workspace != st->cfg.current_workspace);
+        c->ws_hidden = should_hide_ws ? 1U : 0U;
+        if (c->is_fullscreen) {
+            if (c->frame != None) {
+                wm_client_destroy_deco_frame(st, c, 0);
+            }
+            LayoutConfig mon_cfg;
+            wm_monitor_layout_for_client(st, c, &mon_cfg);
+            XMoveResizeWindow(st->dpy, client_outer_win(c),
+                              c->x, c->y, (unsigned int)c->width, (unsigned int)c->height);
+        } else {
+            wm_sync_client_deco_frame(st, c, 0);
+        }
+        if (c->mode == CLIENT_TILED && !c->is_minimized && !c->is_fullscreen && !c->is_maximized) {
+            int mon_idx = wm_client_monitor_idx(st, c);
+            if (c->is_sticky) {
+                int ws_limit = (st->num_workspaces < MAX_WORKSPACE_COUNT) ? st->num_workspaces : MAX_WORKSPACE_COUNT;
+                for (int ws = 0; ws < ws_limit; ws++) {
+                    bsp_tree_insert(&st->bsp_trees[mon_idx][ws], c->win, None, BSP_PRESEL_NONE, 0.5);
+                }
+            } else {
+                bsp_tree_insert(&st->bsp_trees[mon_idx][c->workspace], c->win, None, BSP_PRESEL_NONE, 0.5);
+            }
+        }
+        Window outer = client_outer_win(c);
+        if (c->is_minimized || c->ws_hidden) {
+            if (outer != None) {
+                if (c->frame == None) c->ignore_unmap++;
+                XUnmapWindow(st->dpy, outer);
+            }
+        } else if (outer != None) {
+            if (c->frame != None) XMapWindow(st->dpy, c->win);
+            XMapWindow(st->dpy, outer);
+        }
+        wm_client_sync_geometry(st, c);
+        ewmh_sync_client_state_all(st->dpy, c);
+    }
+
     Client *mru = client_pick_mru_focus(st->clients, st->cfg.current_workspace, NULL);
-    if (mru) {
-        wm_set_focused_client(st, mru);
-    }
+    wm_set_focused_client_at(st, mru, CurrentTime);
     wm_reflow_all(st);
     wm_restack_layers(st);
 }
@@ -403,6 +483,10 @@ static void ipc_dispatch_request(void *userdata, const char *line, IpcBuf *resp)
                             req.event_mask);
             break;
         case IPC_REQ_RESTART:
+            if (st->should_restart) {
+                ipc_buf_append(resp, "{\"ok\":false,\"error\":\"already_restarting\"}\n");
+                return;
+            }
             if (!save_restart_state(st, st->restart_state_path, sizeof(st->restart_state_path))) {
                 ipc_buf_append(resp, "{\"ok\":false,\"error\":\"restart_state_failed\"}\n");
                 return;
@@ -772,7 +856,7 @@ int main(int argc, char **argv) {
     wm_grab_alttab_keys(st, st->alttab_enabled);
 
     wm_refresh_struts_and_workarea(st);
-    discover_existing_windows(st);
+    discover_existing_windows(st, restart_state_in != NULL);
     if (restart_state_in) {
         load_and_apply_restart_state(st, restart_state_in);
     }
@@ -899,7 +983,7 @@ int main(int argc, char **argv) {
                     char peek[16];
                     int sfd = st->ipc.subscribers[sub_slots[i]].fd;
                     ssize_t r = (sfd >= 0) ? recv(sfd, peek, sizeof(peek), MSG_DONTWAIT) : 0;
-                    if (r == 0 || (r < 0 && errno != EAGAIN && errno != EWOULDBLOCK && errno != EINTR)) {
+                    if (r >= 0 || (errno != EAGAIN && errno != EWOULDBLOCK && errno != EINTR)) {
                         ipc_server_drop_subscriber(&st->ipc, sub_slots[i]);
                     }
                 }
@@ -919,13 +1003,15 @@ int main(int argc, char **argv) {
         }
     }
 
-    int do_restart = (int)st->should_restart;
+    int do_restart = (int)(st->should_restart && running);
     char restart_path[sizeof(st->restart_state_path)];
     memcpy(restart_path, st->restart_state_path, sizeof(restart_path));
     char saved_sm_id[SESSION_MAX_CLIENT_ID];
     memcpy(saved_sm_id, st->session.client_id, sizeof(saved_sm_id));
     ipc_broadcast_event(st, IPC_EV_SHUTDOWN, "shutdown",
                         do_restart ? "{\"reason\":\"restart\"}" : "{\"reason\":\"exit\"}");
+    /* Close IPC before shutdown_wm() so subscribers never receive spurious close/focus:null events. */
+    ipc_server_close(&st->ipc);
 
     shutdown_wm(st);
     free(st);
@@ -933,9 +1019,16 @@ int main(int argc, char **argv) {
     if (sig_pipe[1] >= 0) close(sig_pipe[1]);
 
     if (do_restart && restart_path[0] == '/') {
+        char self_exe[1024];
+        ssize_t slen = readlink("/proc/self/exe", self_exe, sizeof(self_exe) - 1);
+        char *exe_path = (argc > 0 && argv[0]) ? argv[0] : (char *)"muzuwm";
+        if (slen > 0) {
+            self_exe[slen] = '\0';
+            exe_path = self_exe;
+        }
         char *exec_argv[8];
         int ei = 0;
-        exec_argv[ei++] = (argc > 0 && argv[0]) ? argv[0] : (char *)"muzuwm";
+        exec_argv[ei++] = exe_path;
         if (g_debug_enabled) {
             exec_argv[ei++] = (char *)"--debug";
         }
@@ -950,6 +1043,9 @@ int main(int argc, char **argv) {
         fprintf(stderr, "muzuwm: restart execvp failed: %s\n", strerror(errno));
         unlink(restart_path);
         return 1;
+    }
+    if (!do_restart && restart_path[0] == '/') {
+        unlink(restart_path);
     }
     return 0;
 }

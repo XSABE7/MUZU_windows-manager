@@ -5,6 +5,7 @@
 #include <X11/Xatom.h>
 #include <X11/Xutil.h>
 #include "ewmh.h"
+#include "client_props.h"
 
 typedef struct {
     Display *dpy;
@@ -629,22 +630,25 @@ void ewmh_set_frame_extents(Display *dpy, Window win, int left, int right, int t
                     (unsigned char *)extents, 4);
 }
 
-void ewmh_set_allowed_actions_ex(Display *dpy, Window win, int can_fullscreen, int can_shade) {
+void ewmh_set_allowed_actions_mwm(Display *dpy, Window win, int can_fullscreen, int can_shade,
+                                  unsigned int mwm_funcs) {
     if (!dpy || win == None) return;
     const EwmhAtoms *at = ewmh_atoms(dpy);
     Atom atoms[12];
     int count = 0;
-    atoms[count++] = at->net_action_move;
-    atoms[count++] = at->net_action_min;
-    atoms[count++] = at->net_action_close;
+    if (mwm_funcs & MWM_ALLOW_MOVE) atoms[count++] = at->net_action_move;
+    if (mwm_funcs & MWM_ALLOW_MIN) atoms[count++] = at->net_action_min;
+    if (mwm_funcs & MWM_ALLOW_CLOSE) atoms[count++] = at->net_action_close;
     atoms[count++] = at->net_action_desk;
     atoms[count++] = at->net_action_above;
     atoms[count++] = at->net_action_below;
     atoms[count++] = at->net_action_stick;
     if (can_fullscreen) {
-        atoms[count++] = at->net_action_resize;
-        atoms[count++] = at->net_action_max_h;
-        atoms[count++] = at->net_action_max_v;
+        if (mwm_funcs & MWM_ALLOW_RESIZE) atoms[count++] = at->net_action_resize;
+        if (mwm_funcs & MWM_ALLOW_MAX) {
+            atoms[count++] = at->net_action_max_h;
+            atoms[count++] = at->net_action_max_v;
+        }
         atoms[count++] = at->net_action_fs;
     }
     if (can_shade) {
@@ -652,6 +656,10 @@ void ewmh_set_allowed_actions_ex(Display *dpy, Window win, int can_fullscreen, i
     }
     XChangeProperty(dpy, win, at->net_allowed_actions, XA_ATOM, 32, PropModeReplace,
                     (unsigned char *)atoms, count);
+}
+
+void ewmh_set_allowed_actions_ex(Display *dpy, Window win, int can_fullscreen, int can_shade) {
+    ewmh_set_allowed_actions_mwm(dpy, win, can_fullscreen, can_shade, MWM_ALLOW_ALL);
 }
 
 void ewmh_set_allowed_actions(Display *dpy, Window win, int can_fullscreen) {

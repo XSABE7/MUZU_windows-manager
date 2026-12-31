@@ -203,34 +203,11 @@ void wm_window_menu_callback(int action_id, void *userdata) {
             wm_restack_layers(st);
             break;
         case WIN_ACTION_STICKY: {
-            c->is_sticky = c->is_sticky ? 0U : 1U;
-            workspace_set_client_sticky(st->dpy, c->win, c->is_sticky, c->workspace);
-            workspace_set_slide_hint(st->dpy, client_outer_win(c), NULL);
-            if (c->is_sticky) {
-                if (c->mode == CLIENT_TILED &&
-                    !c->is_minimized && !c->is_fullscreen && !c->is_maximized) {
-                    int mon_idx = wm_client_monitor_idx(st, c);
-                    int ws_limit = (st->num_workspaces < MAX_WORKSPACE_COUNT)
-                        ? st->num_workspaces : MAX_WORKSPACE_COUNT;
-                    for (int ws = 0; ws < ws_limit; ws++) {
-                        bsp_tree_remove(&st->bsp_trees[mon_idx][ws], c->win);
-                        bsp_tree_insert(&st->bsp_trees[mon_idx][ws], c->win, None, BSP_PRESEL_NONE, 0.5);
-                    }
-                    wm_reflow_all(st);
-                }
-            } else {
-                if (c->mode == CLIENT_TILED &&
-                    !c->is_minimized && !c->is_fullscreen && !c->is_maximized) {
-                    int mon_idx = wm_client_monitor_idx(st, c);
-                    wm_bsp_remove_client(st, c);
-                    if (c->workspace >= 0 && c->workspace < MAX_WORKSPACE_COUNT) {
-                        bsp_tree_insert(&st->bsp_trees[mon_idx][c->workspace], c->win, None, BSP_PRESEL_NONE, 0.5);
-                    }
-                    wm_reflow_all(st);
-                }
-            }
+            int reflow = 0, restack = 0;
+            wm_set_client_sticky(st, c, !c->is_sticky, &reflow, &restack);
             ewmh_sync_client_state_all(st->dpy, c);
-            wm_restack_layers(st);
+            if (reflow) wm_reflow_all(st);
+            if (restack) wm_restack_layers(st);
             break;
         }
         case WIN_ACTION_CLOSE:
