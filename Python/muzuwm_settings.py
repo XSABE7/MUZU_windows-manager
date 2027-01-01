@@ -6,11 +6,10 @@
 MUZUwm GUI Settings Manager (GTK3, REAPER-style preferences layout)
 Compatible with Fluid LDE setting-manager (--category <page>).
 Manages Session, Keyboard, Workspaces, Window Manager Behavior, Window Rules,
-Theme, Borders (beb4u), Wallpaper, Shortcuts, and Backup/Restore.
+Theme, Wallpaper, Shortcuts, and Backup/Restore.
 """
 
 import argparse
-import ctypes
 import os
 import re
 import shutil
@@ -26,52 +25,43 @@ _ALLOWED_BACKUP_FILES = frozenset({
     "settings.conf",
     "shortcuts.conf",
     "rules.conf",
-    "b4u.conf",
     "wallpaper.png",
 })
 _MAX_WALLPAPER_BYTES = 64 * 1024 * 1024
 _MAX_BACKUP_MEMBER_BYTES = 64 * 1024 * 1024
 _MAX_BACKUP_TOTAL_BYTES = 128 * 1024 * 1024
 
-CONFIG_DIR = os.path.expanduser("~/.config/muzuwm")
+_xdg_cfg = os.environ.get("XDG_CONFIG_HOME", "")
+CONFIG_DIR = os.path.join(_xdg_cfg, "muzuwm") if _xdg_cfg.startswith("/") else os.path.expanduser("~/.config/muzuwm")
 SETTINGS_FILE = os.path.join(CONFIG_DIR, "settings.conf")
 SHORTCUTS_FILE = os.path.join(CONFIG_DIR, "shortcuts.conf")
 RULES_FILE = os.path.join(CONFIG_DIR, "rules.conf")
-B4U_FILE = os.path.join(CONFIG_DIR, "b4u.conf")
 WALLPAPER_FILE = os.path.join(CONFIG_DIR, "wallpaper.png")
 BACKUP_DIR = os.path.join(CONFIG_DIR, "backups")
 
-DEFAULT_SETTINGS = {
-    "enable_compositor": "1",
-    "enable_polkit": "1",
-    "desktop_shell": "auto",
-    "enable_xdg_autostart": "0",
-    "keyboard_layouts": "us,th",
-    "layout_switch_option": "none",
-    "workspace_count": "4",
-    "enable_alttab": "1",
-    "enable_desktop_menu": "1",
-    "new_window_behavior": "float",
-    "focus_follows_mouse": "1",
-    "min_window_width": "100",
-    "min_window_height": "100",
-    "theme_mode": "light",
-    "theme_backend": "gtk3",
-}
+def _load_conf_defaults(filename):
+    repo_root = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+    for path in (os.path.join(repo_root, "config", filename), os.path.join("/etc/muzuwm", filename)):
+        if not os.path.isfile(path):
+            continue
+        data = {}
+        with open(path, "r", encoding="utf-8") as fh:
+            for raw in fh:
+                line = raw.strip()
+                if not line or line.startswith("#") or "=" not in line:
+                    continue
+                k, v = line.split("=", 1)
+                data[k.strip()] = v.strip()
+        return data
+    return {}
 
-DEFAULT_B4U = {
-    "enabled_border": "0",
-    "width": "1",
-    "focus_color": "#4a4a4a",
-    "unfocus_color": "#b8b8b8",
-    "windowdeco": "0",
-}
+
+DEFAULT_SETTINGS = _load_conf_defaults("muzuwm.conf")
 
 _GEN_CONFIG_TARGET_FILES = {
     "settings": "settings.conf",
     "shortcuts": "shortcuts.conf",
     "rules": "rules.conf",
-    "b4u": "b4u.conf",
 }
 
 
@@ -96,7 +86,6 @@ class ConfigManager:
         mapping = {
             "settings": "muzuwm.conf",
             "shortcuts": "shortcuts.conf",
-            "b4u": "b4u.conf",
         }
         fname = mapping.get(target)
         if fname:
@@ -106,8 +95,6 @@ class ConfigManager:
                     return fh.read()
         if target == "settings":
             return "\n".join(f"{k} = {v}" for k, v in DEFAULT_SETTINGS.items()) + "\n"
-        if target == "b4u":
-            return "\n".join(f"{k} = {v}" for k, v in DEFAULT_B4U.items()) + "\n"
         if target == "rules":
             return "# MUZUwm Window Rules:  match_type:match_value = key1=val1, key2=val2, ...\n"
         return ""
@@ -167,7 +154,6 @@ class ConfigManager:
                 ("settings", SETTINGS_FILE),
                 ("shortcuts", SHORTCUTS_FILE),
                 ("rules", RULES_FILE),
-                ("b4u", B4U_FILE),
             )
             if not os.path.exists(path)
         ]
@@ -247,62 +233,6 @@ class ConfigManager:
                 data[clean_key] = clean_val
         lines = [
             "# MUZUwm Settings (managed by muzuwm-settings)",
-        ]
-        for key, val in data.items():
-            lines.append(f"{key} = {val}")
-        ConfigManager._atomic_write_text(target, "\n".join(lines) + "\n")
-
-    @staticmethod
-    def _strip_b4u_inline_comment(val):
-        """Strip trailing `# ...` comments while preserving a leading `#RRGGBB` value."""
-        s = val.strip()
-        if not s:
-            return s
-        if s[0] in ('"', "'"):
-            quote = s[0]
-            end = s.find(quote, 1)
-            if end != -1:
-                return s[1:end].strip()
-        hash_idx = s.find("#", 1)
-        if hash_idx != -1:
-            s = s[:hash_idx]
-        return s.strip()
-
-    @staticmethod
-    def load_b4u(path=None):
-        target = path or B4U_FILE
-        b4u = dict(DEFAULT_B4U)
-        if not os.path.exists(target):
-            return b4u
-        try:
-            with open(target, "r", encoding="utf-8") as fh:
-                for raw in fh:
-                    line = raw.strip()
-                    if not line or line.startswith("#") or line.startswith(";") or "=" not in line:
-                        continue
-                    key, val = line.split("=", 1)
-                    key = key.strip().lower()
-                    val = ConfigManager._strip_b4u_inline_comment(val)
-                    if key and val:
-                        b4u[key] = val
-        except OSError:
-            pass
-        return b4u
-
-    @staticmethod
-    def save_b4u(updates, path=None):
-        target = path or B4U_FILE
-        data = ConfigManager.load_b4u(target)
-        for key, val in updates.items():
-            clean_key = ConfigManager._sanitize_single_line(key).lower()
-            clean_val = ConfigManager._sanitize_single_line(val)
-            if not clean_key:
-                continue
-            if clean_key in ("focus_color", "unfocus_color"):
-                clean_val = ConfigManager.validate_hex_color(clean_val)
-            data[clean_key] = clean_val
-        lines = [
-            "# MUZUwm Border & Decoration Theme Configuration (~/.config/muzuwm/b4u.conf)",
         ]
         for key, val in data.items():
             lines.append(f"{key} = {val}")
@@ -445,7 +375,7 @@ class ConfigManager:
 
     @staticmethod
     def inspect_backup_commands(archive_path):
-        """Return executable entries (shortcuts exec / custom desktop_shell) found in a backup."""
+        """Return executable entries (shortcuts exec) found in a backup."""
         if not archive_path or not os.path.isfile(archive_path):
             return []
         findings = []
@@ -454,7 +384,7 @@ class ConfigManager:
                 name = os.path.basename(member.name)
                 if (
                     member.name != name
-                    or name not in ("shortcuts.conf", "settings.conf")
+                    or name != "shortcuts.conf"
                     or not member.isreg()
                     or member.size < 0
                     or member.size > 1024 * 1024
@@ -469,10 +399,8 @@ class ConfigManager:
                     if not stripped or stripped.startswith("#") or "=" not in stripped:
                         continue
                     k, v = [p.strip() for p in stripped.split("=", 1)]
-                    if name == "shortcuts.conf" and v.lower().startswith("exec "):
+                    if v.lower().startswith("exec "):
                         findings.append(f"shortcuts.conf: {k} = {v}")
-                    elif name == "settings.conf" and k == "desktop_shell" and v not in ("auto", "none", "fluid-session", "fluid-bar", ""):
-                        findings.append(f"settings.conf: desktop_shell = {v}")
         return findings
 
     @staticmethod
@@ -528,55 +456,37 @@ class ConfigManager:
     def trigger_wm_reload():
         if not os.environ.get("DISPLAY"):
             return False
-        try:
-            x11 = ctypes.CDLL("libX11.so.6")
-        except OSError:
+        repo_cli = os.path.join(
+            os.path.dirname(os.path.dirname(os.path.abspath(__file__))),
+            "bin",
+            "muzu",
+        )
+        cli = repo_cli if os.path.isfile(repo_cli) else shutil.which("muzu")
+        if not cli:
             return False
-
-        x11.XOpenDisplay.argtypes = [ctypes.c_char_p]
-        x11.XOpenDisplay.restype = ctypes.c_void_p
-        x11.XDefaultRootWindow.argtypes = [ctypes.c_void_p]
-        x11.XDefaultRootWindow.restype = ctypes.c_ulong
-        x11.XInternAtom.argtypes = [ctypes.c_void_p, ctypes.c_char_p, ctypes.c_int]
-        x11.XInternAtom.restype = ctypes.c_ulong
-        x11.XChangeProperty.argtypes = [
-            ctypes.c_void_p, ctypes.c_ulong, ctypes.c_ulong, ctypes.c_ulong,
-            ctypes.c_int, ctypes.c_int, ctypes.c_char_p, ctypes.c_int,
-        ]
-        x11.XFlush.argtypes = [ctypes.c_void_p]
-        x11.XCloseDisplay.argtypes = [ctypes.c_void_p]
-
-        dpy = x11.XOpenDisplay(None)
-        if not dpy:
-            return False
+        cmd = [sys.executable, cli, "msg", "reload"] if cli == repo_cli else [cli, "msg", "reload"]
         try:
-            root = x11.XDefaultRootWindow(dpy)
-            atom_reload = x11.XInternAtom(dpy, b"_MUZU_RELOAD_SETTINGS", 0)
-            atom_utf8 = x11.XInternAtom(dpy, b"UTF8_STRING", 0)
-            payload = str(int(time.time() * 1000)).encode("ascii")
-            x11.XChangeProperty(dpy, root, atom_reload, atom_utf8, 8, 0, payload, len(payload))
-            x11.XFlush(dpy)
-            return True
-        finally:
-            x11.XCloseDisplay(dpy)
+            res = subprocess.run(cmd, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, timeout=3, check=False)
+            return res.returncode == 0
+        except (OSError, subprocess.SubprocessError):
+            return False
 
 
 # Lean collapsible category tree matching the REAPER-style preferences layout.
 # Tuples: (page_id, label, search_keywords, parent_id_or_None)
 TREE_NODES = [
-    ("general_group", "General", "general session polkit shell autostart compositor keyboard workspace", None),
-    ("session", "Session", "session compositor picom polkit fluid desktop shell xdg autostart dex", "general_group"),
+    ("general_group", "General", "general session polkit clipboard copyq clipman autostart compositor keyboard workspace", None),
+    ("session", "Session", "session compositor picom polkit clipboard copyq clipman xdg autostart dex", "general_group"),
     ("keyboard", "Keyboard", "keyboard layout xkb us th switch super space", "general_group"),
     ("workspaces", "Workspaces", "workspace count alttab desktop menu right click", "general_group"),
     ("wm_group", "Window Manager", "window manager behavior tiling rules keybindings shortcuts bsp float", None),
     ("wm_behavior", "Behavior", "new window behavior float tile focus follows mouse minimum size bsp", "wm_group"),
     ("wm_rules", "Window Rules", "rules conf class instance title sticky above below border center", "wm_group"),
     ("shortcuts", "Keybindings", "shortcuts keybindings hotkeys bsp mleft mright focus swap rotate flip balance equalize super ctrl alt shift monitor", "wm_group"),
-    ("appearance_group", "Appearance", "appearance theme light dark auto backend cairo gtk3 border beb4u color width wallpaper background", None),
-    ("theme", "Theme", "theme mode light dark auto backend cairo gtk3 appearance", "appearance_group"),
-    ("borders", "Borders (beb4u)", "border beb4u b4u width focus unfocus hex color windowdeco decoration mac windows", "appearance_group"),
+    ("appearance_group", "Appearance", "appearance theme light dark auto gtk3 wallpaper background", None),
+    ("theme", "Theme", "theme mode light dark auto gtk3 appearance", "appearance_group"),
     ("wallpaper", "Wallpaper", "wallpaper background image feh xwallpaper png jpg", "appearance_group"),
-    ("backup", "Backup & Restore", "backup restore export import archive tar gz settings rules b4u wallpaper reset", None),
+    ("backup", "Backup & Restore", "backup restore export import archive tar gz settings rules wallpaper reset", None),
 ]
 
 CATEGORY_ALIASES = {
@@ -593,9 +503,6 @@ CATEGORY_ALIASES = {
     "window rules": "wm_rules",
     "appearance": "theme",
     "theme": "theme",
-    "borders": "borders",
-    "b4u": "borders",
-    "beb4u": "borders",
     "wallpaper": "wallpaper",
     "shortcuts": "shortcuts",
     "keybindings": "shortcuts",
@@ -665,12 +572,10 @@ def build_and_run_gui(initial_category=None):
 
             ConfigManager.ensure_dirs()
             self.settings = ConfigManager.load_settings()
-            self.b4u = ConfigManager.load_b4u()
             self.dirty = False
             self.pending_wallpaper_src = None
             self.pending_wallpaper_clear = False
             self.widgets = {}
-            self.b4u_widgets = {}
             self.iter_by_id = {}
             self.page_id_by_iter = {}
             self._apply_gtk_theme_mode(self.settings.get("theme_mode", "light"))
@@ -865,16 +770,9 @@ def build_and_run_gui(initial_category=None):
         def _build_pages(self):
             # 1. Session
             frame, vbox = self._make_page_frame("Session settings")
-            grid = self._make_grid()
-            self._add_combo(grid, 0, "desktop_shell", "Desktop shell:", [
-                ("auto", "Auto (fluid-session / fluid-bar)"),
-                ("fluid-session", "fluid-session"),
-                ("fluid-bar", "fluid-bar"),
-                ("none", "None (pure WM)"),
-            ])
-            vbox.pack_start(grid, False, False, 0)
             self._add_check(vbox, "enable_compositor", "Enable compositor (picom)")
             self._add_check(vbox, "enable_polkit", "Enable polkit authentication agent")
+            self._add_check(vbox, "enable_clipboard", "Enable clipboard history manager (copyq / xfce4-clipman)")
             self._add_check(vbox, "enable_xdg_autostart", "Enable XDG autostart (~/.config/autostart via dex)")
             note = Gtk.Label(
                 label="Tip: File Chooser portals use xdg-desktop-portal-gtk via D-Bus activation.\n"
@@ -915,7 +813,7 @@ def build_and_run_gui(initial_category=None):
             frame, vbox = self._make_page_frame("Window Manager behavior")
             grid = self._make_grid()
             self._add_combo(grid, 0, "new_window_behavior", "New window behavior:", [
-                ("float", "Float (BSP-guided, unlocked)"),
+                ("float", "Float (free floating)"),
                 ("tile", "Tile (BSP tree)"),
             ])
             self._add_spin(grid, 1, "min_window_width", "Default min width (px):", 32, 1024, 10)
@@ -962,11 +860,6 @@ def build_and_run_gui(initial_category=None):
                 ("auto", "Auto"),
             ])
             mode_combo.connect("changed", self._on_theme_mode_changed)
-            self._add_combo(grid, 1, "theme_backend", "Theme backend:", [
-                ("auto", "Auto"),
-                ("cairo", "Cairo"),
-                ("gtk3", "GTK3"),
-            ])
             vbox.pack_start(grid, False, False, 0)
             theme_note = Gtk.Label(
                 label="Theme mode adjusts GTK preference immediately and updates WM panels/menus on Apply."
@@ -977,39 +870,7 @@ def build_and_run_gui(initial_category=None):
             self._add_reset_footer(vbox, "settings")
             self.stack.add_named(frame, "theme")
 
-            # 7. Borders (beb4u -> b4u.conf)
-            frame, vbox = self._make_page_frame("Borders (beb4u / b4u.conf)")
-            self._add_check(
-                vbox, "enabled_border", "Enable window borders",
-                store=self.b4u_widgets, data=self.b4u,
-            )
-            grid = self._make_grid()
-            self._add_spin(
-                grid, 0, "width", "Border width (px):", 0, 16,
-                store=self.b4u_widgets, data=self.b4u,
-            )
-            self._add_entry(
-                grid, 1, "focus_color", "Focused border (#RRGGBB):", 12,
-                store=self.b4u_widgets, data=self.b4u,
-            )
-            self._add_entry(
-                grid, 2, "unfocus_color", "Unfocused border (#RRGGBB):", 12,
-                store=self.b4u_widgets, data=self.b4u,
-            )
-            self._add_combo(
-                grid, 3, "windowdeco", "Window decorations:",
-                [
-                    ("0", "None"),
-                    ("1", "Windows (Right)"),
-                    ("2", "macOS (Left)"),
-                ],
-                store=self.b4u_widgets, data=self.b4u,
-            )
-            vbox.pack_start(grid, False, False, 0)
-            self._add_reset_footer(vbox, "b4u")
-            self.stack.add_named(frame, "borders")
-
-            # 8. Wallpaper
+            # 7. Wallpaper
             frame, vbox = self._make_page_frame("Wallpaper settings")
             self.wp_preview = Gtk.Image()
             self.wp_preview.set_size_request(360, 210)
@@ -1100,7 +961,7 @@ def build_and_run_gui(initial_category=None):
             # 10. Backup & Restore
             frame, vbox = self._make_page_frame("Backup & Restore")
             info = Gtk.Label(
-                label="Backups archive settings.conf, shortcuts.conf, rules.conf, b4u.conf, and wallpaper.png\n"
+                label="Backups archive settings.conf, shortcuts.conf, rules.conf, and wallpaper.png\n"
                       f"into {BACKUP_DIR}"
             )
             info.set_halign(Gtk.Align.START)
@@ -1197,7 +1058,7 @@ def build_and_run_gui(initial_category=None):
                             text="Backup Contains Executable Commands",
                         )
                         warn.format_secondary_text(
-                            "This backup configures shell/session commands that will run on keypress or login:\n\n"
+                            "This backup configures shortcut commands that will run on keypress:\n\n"
                             f"{preview}\n\nRestore this backup?"
                         )
                         proceed = (warn.run() == Gtk.ResponseType.OK)
@@ -1229,10 +1090,6 @@ def build_and_run_gui(initial_category=None):
             if not self.pending_wallpaper_src:
                 self._refresh_wallpaper_preview(None if self.pending_wallpaper_clear else WALLPAPER_FILE)
 
-        def _reload_b4u_widgets(self):
-            self.b4u = ConfigManager.load_b4u()
-            self._apply_dict_to_widgets(self.b4u_widgets, self.b4u, DEFAULT_B4U)
-
         def _reload_rules_widget(self):
             text = ConfigManager.read_text_file(RULES_FILE, "")
             if not text:
@@ -1247,7 +1104,6 @@ def build_and_run_gui(initial_category=None):
 
         def _reload_widgets_from_disk(self):
             self._reload_settings_widgets()
-            self._reload_b4u_widgets()
             self._reload_rules_widget()
             self._reload_shortcuts_widget()
             self._refresh_wallpaper_preview(WALLPAPER_FILE)
@@ -1264,9 +1120,6 @@ def build_and_run_gui(initial_category=None):
                     self._reload_widgets_from_disk()
                 elif target == "settings":
                     self._reload_settings_widgets()
-                    self._set_dirty(was_dirty)
-                elif target == "b4u":
-                    self._reload_b4u_widgets()
                     self._set_dirty(was_dirty)
                 elif target == "rules":
                     self._reload_rules_widget()
@@ -1446,18 +1299,10 @@ def build_and_run_gui(initial_category=None):
             updates["keyboard_layouts"] = ConfigManager.validate_xkb_token(updates["keyboard_layouts"])
             return updates
 
-        def _collect_b4u(self):
-            updates = self._collect_widget_map(self.b4u_widgets)
-            updates["focus_color"] = ConfigManager.validate_hex_color(updates["focus_color"])
-            updates["unfocus_color"] = ConfigManager.validate_hex_color(updates["unfocus_color"])
-            return updates
-
         def _apply_changes(self):
             try:
                 updates = self._collect_settings()
-                b4u_updates = self._collect_b4u()
                 ConfigManager.save_settings(updates)
-                ConfigManager.save_b4u(b4u_updates)
                 rules_start, rules_end = self.rules_buf.get_bounds()
                 ConfigManager.write_text_file(RULES_FILE, self.rules_buf.get_text(rules_start, rules_end, True))
                 sc_start, sc_end = self.shortcuts_buf.get_bounds()
@@ -1473,7 +1318,6 @@ def build_and_run_gui(initial_category=None):
                 self._apply_gtk_theme_mode(updates.get("theme_mode", "light"))
                 reloaded = ConfigManager.trigger_wm_reload()
                 self.settings = ConfigManager.load_settings()
-                self.b4u = ConfigManager.load_b4u()
                 self._set_dirty(False)
                 self.status_label.set_text("Applied" + (" & reloaded WM" if reloaded else ""))
                 return True

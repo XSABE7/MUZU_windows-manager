@@ -34,8 +34,11 @@ static const char *const ATOM_NAMES[WM_ATOM_COUNT] = {
     "_NET_WM_STATE_DEMANDS_ATTENTION",
     "_NET_WM_STATE_SKIP_TASKBAR",
     "_NET_WM_STATE_SKIP_PAGER",
+    "_NET_WM_STATE_MODAL",
     "_NET_WM_MOVERESIZE",
+    "_NET_MOVERESIZE_WINDOW",
     "_NET_FRAME_EXTENTS",
+    "_NET_REQUEST_FRAME_EXTENTS",
     "_NET_WM_ALLOWED_ACTIONS",
     "_NET_WM_ACTION_MOVE",
     "_NET_WM_ACTION_RESIZE",
@@ -49,13 +52,41 @@ static const char *const ATOM_NAMES[WM_ATOM_COUNT] = {
     "_NET_NUMBER_OF_DESKTOPS",
     "_NET_CURRENT_DESKTOP",
     "_NET_WM_DESKTOP",
+    "_NET_DESKTOP_VIEWPORT",
+    "_NET_DESKTOP_NAMES",
+    "_NET_WM_USER_TIME",
+    "_NET_WM_USER_TIME_WINDOW",
     "_NET_WM_SYNC_REQUEST",
     "_NET_WM_SYNC_REQUEST_COUNTER",
     "WM_CHANGE_STATE",
     "_MOTIF_WM_HINTS",
     "_GTK_FRAME_EXTENTS",
     "UTF8_STRING",
-    "_MUZU_RELOAD_SETTINGS"
+    "_MUZU_RELOAD_SETTINGS",
+    "_NET_STARTUP_ID",
+    "_NET_STARTUP_INFO_BEGIN",
+    "_NET_STARTUP_INFO",
+    "_NET_WM_PING",
+    "_NET_SHOWING_DESKTOP",
+    "_NET_WM_STATE_SHADED",
+    "_NET_WM_ACTION_SHADE",
+    "_NET_RESTACK_WINDOW",
+    "_NET_WM_BYPASS_COMPOSITOR",
+    "_NET_WM_FULLSCREEN_MONITORS",
+    "WM_PROTOCOLS",
+    "WM_COLORMAP_WINDOWS",
+    "SM_CLIENT_ID",
+    "_NET_WM_WINDOW_OPACITY",
+    "_NET_WM_ICON",
+    "_NET_WM_WINDOW_TYPE_POPUP_MENU",
+    "WM_CLIENT_LEADER",
+    "MANAGER",
+    "_NET_WM_PID",
+    "WM_CLIENT_MACHINE",
+    "WM_WINDOW_ROLE",
+    "_NET_WM_ACTION_ABOVE",
+    "_NET_WM_ACTION_BELOW",
+    "_NET_WM_ACTION_STICK"
 };
 
 const char *const *wm_atoms_names(size_t *out_count) {
@@ -111,8 +142,11 @@ void wm_atoms_init(Display *dpy, WmAtoms *atoms) {
     atoms->net_wm_state_demands_attention = tmp[idx++];
     atoms->net_wm_state_skip_taskbar = tmp[idx++];
     atoms->net_wm_state_skip_pager = tmp[idx++];
+    atoms->net_wm_state_modal = tmp[idx++];
     atoms->net_wm_moveresize = tmp[idx++];
+    atoms->net_moveresize_window = tmp[idx++];
     atoms->net_frame_extents = tmp[idx++];
+    atoms->net_request_frame_extents = tmp[idx++];
     atoms->net_wm_allowed_actions = tmp[idx++];
     atoms->net_wm_action_move = tmp[idx++];
     atoms->net_wm_action_resize = tmp[idx++];
@@ -126,6 +160,10 @@ void wm_atoms_init(Display *dpy, WmAtoms *atoms) {
     atoms->net_num_desktops = tmp[idx++];
     atoms->net_cur_desktop = tmp[idx++];
     atoms->net_wm_desktop = tmp[idx++];
+    atoms->net_desktop_viewport = tmp[idx++];
+    atoms->net_desktop_names = tmp[idx++];
+    atoms->net_wm_user_time = tmp[idx++];
+    atoms->net_wm_user_time_window = tmp[idx++];
     atoms->net_wm_sync_request = tmp[idx++];
     atoms->net_wm_sync_request_counter = tmp[idx++];
     atoms->wm_change_state = tmp[idx++];
@@ -133,6 +171,30 @@ void wm_atoms_init(Display *dpy, WmAtoms *atoms) {
     atoms->gtk_frame_extents = tmp[idx++];
     atoms->utf8_string = tmp[idx++];
     atoms->muzu_reload_settings = tmp[idx++];
+    atoms->net_startup_id = tmp[idx++];
+    atoms->net_startup_info_begin = tmp[idx++];
+    atoms->net_startup_info = tmp[idx++];
+    atoms->net_wm_ping = tmp[idx++];
+    atoms->net_showing_desktop = tmp[idx++];
+    atoms->net_wm_state_shaded = tmp[idx++];
+    atoms->net_wm_action_shade = tmp[idx++];
+    atoms->net_restack_window = tmp[idx++];
+    atoms->net_wm_bypass_compositor = tmp[idx++];
+    atoms->net_wm_fullscreen_monitors = tmp[idx++];
+    atoms->wm_protocols = tmp[idx++];
+    atoms->wm_colormap_windows = tmp[idx++];
+    atoms->sm_client_id = tmp[idx++];
+    atoms->net_wm_window_opacity = tmp[idx++];
+    atoms->net_wm_icon = tmp[idx++];
+    atoms->net_wm_type_popup_menu = tmp[idx++];
+    atoms->wm_client_leader = tmp[idx++];
+    atoms->manager = tmp[idx++];
+    atoms->net_wm_pid = tmp[idx++];
+    atoms->wm_client_machine = tmp[idx++];
+    atoms->wm_window_role = tmp[idx++];
+    atoms->net_wm_action_above = tmp[idx++];
+    atoms->net_wm_action_below = tmp[idx++];
+    atoms->net_wm_action_stick = tmp[idx++];
 }
 
 int wm_atoms_get_supported_list(const WmAtoms *a, Atom *out, int max_count) {
@@ -167,8 +229,11 @@ int wm_atoms_get_supported_list(const WmAtoms *a, Atom *out, int max_count) {
         a->net_wm_state_demands_attention,
         a->net_wm_state_skip_taskbar,
         a->net_wm_state_skip_pager,
+        a->net_wm_state_modal,
         a->net_wm_moveresize,
+        a->net_moveresize_window,
         a->net_frame_extents,
+        a->net_request_frame_extents,
         a->net_wm_allowed_actions,
         a->net_wm_action_move,
         a->net_wm_action_resize,
@@ -182,8 +247,24 @@ int wm_atoms_get_supported_list(const WmAtoms *a, Atom *out, int max_count) {
         a->net_num_desktops,
         a->net_cur_desktop,
         a->net_wm_desktop,
+        a->net_desktop_viewport,
+        a->net_desktop_names,
+        a->net_wm_user_time,
+        a->net_wm_user_time_window,
         a->net_wm_sync_request,
-        a->net_wm_sync_request_counter
+        a->net_wm_sync_request_counter,
+        a->net_startup_id,
+        a->net_startup_info_begin,
+        a->net_startup_info,
+        a->net_wm_ping,
+        a->net_showing_desktop,
+        a->net_restack_window,
+        a->net_wm_bypass_compositor,
+        a->net_wm_fullscreen_monitors,
+        a->net_wm_pid,
+        a->net_wm_action_above,
+        a->net_wm_action_below,
+        a->net_wm_action_stick
     };
 
     int n = (max_count < WM_SUPPORTED_ATOM_COUNT) ? max_count : WM_SUPPORTED_ATOM_COUNT;

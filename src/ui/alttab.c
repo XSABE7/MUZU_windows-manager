@@ -10,6 +10,7 @@
 #include <X11/Xatom.h>
 #include <cairo/cairo-xlib.h>
 #include "alttab.h"
+#include "text_render.h"
 #include "theme.h"
 
 #ifndef M_PI
@@ -20,7 +21,7 @@ static const GtkTheme *alttab_effective_theme(const AltTab *at, GtkTheme *fallba
     if (at && at->theme) {
         return at->theme;
     }
-    theme_load(fallback_buf, "light", "cairo");
+    theme_load(fallback_buf, "light");
     return fallback_buf;
 }
 
@@ -107,7 +108,13 @@ static int alttab_ensure_capacity(AltTab *at, int needed) {
 
 static cairo_surface_t *alttab_load_net_wm_icon(Display *dpy, Window win, int target_size) {
     if (!dpy || win == None || target_size <= 0) return NULL;
-    Atom icon_atom = XInternAtom(dpy, "_NET_WM_ICON", False);
+    static Display *s_icon_dpy = NULL;
+    static Atom s_icon_atom = None;
+    if (s_icon_dpy != dpy) {
+        s_icon_dpy = dpy;
+        s_icon_atom = XInternAtom(dpy, "_NET_WM_ICON", False);
+    }
+    Atom icon_atom = s_icon_atom;
     if (icon_atom == None) return NULL;
 
     Atom actual_type = None;
@@ -176,6 +183,10 @@ static cairo_surface_t *alttab_load_net_wm_icon(Display *dpy, Window win, int ta
 
     XFree(prop);
     return surf;
+}
+
+cairo_surface_t *alttab_load_icon(Display *dpy, Window win, int target_size) {
+    return alttab_load_net_wm_icon(dpy, win, target_size);
 }
 
 static void alttab_ensure_app_icon(Display *dpy, AltTabApp *app, Client *c) {
@@ -417,8 +428,8 @@ void alttab_render(Display *dpy, AltTab *at) {
             }
             cairo_restore(cr);
         } else {
-            cairo_set_source_rgba(cr, theme->panel_bg.r, theme->panel_bg.g,
-                                  theme->panel_bg.b, is_selected ? 1.0 : 0.85);
+            cairo_set_source_rgba(cr, theme->bg_surface.r, theme->bg_surface.g,
+                                  theme->bg_surface.b, is_selected ? 1.0 : 0.85);
             draw_rounded_rect(cr, icon_x, icon_y, icon_size, icon_size, card_r);
             cairo_fill_preserve(cr);
             cairo_set_source_rgba(cr, theme->border_color.r, theme->border_color.g,
@@ -429,13 +440,9 @@ void alttab_render(Display *dpy, AltTab *at) {
             char initial[2] = {app->app_name[0] ? app->app_name[0] : 'A', '\0'};
             cairo_set_source_rgba(cr, theme->fg_color.r, theme->fg_color.g,
                                   theme->fg_color.b, is_selected ? 1.0 : 0.85);
-            cairo_select_font_face(cr, font_family, CAIRO_FONT_SLANT_NORMAL, CAIRO_FONT_WEIGHT_BOLD);
-            cairo_set_font_size(cr, 22.0);
-            cairo_text_extents_t te;
-            cairo_text_extents(cr, initial, &te);
-            cairo_move_to(cr, icon_x + (icon_size - te.width) / 2.0 - te.x_bearing,
-                          icon_y + (icon_size - te.height) / 2.0 - te.y_bearing);
-            cairo_show_text(cr, initial);
+            text_render_draw(cr, font_family, 22.0, 1,
+                             icon_x, icon_y, icon_size,
+                             TEXT_ALIGN_CENTER, icon_size, initial);
         }
 
         /* Compact window indicator dots under icon for grouped windows */
@@ -487,31 +494,12 @@ void alttab_render(Display *dpy, AltTab *at) {
             snprintf(full_label, sizeof(full_label), "%s", win_title);
         }
 
-        cairo_select_font_face(cr, font_family, CAIRO_FONT_SLANT_NORMAL, CAIRO_FONT_WEIGHT_BOLD);
-        cairo_set_font_size(cr, 13.0);
-        cairo_text_extents_t te;
         double max_label_w = (double)at->width - ALTTAB_PADDING_X * 2.0 - 8.0;
-
-        char shown[192];
-        snprintf(shown, sizeof(shown), "%s", full_label);
-        cairo_text_extents(cr, shown, &te);
-        while (te.width > max_label_w && strlen(shown) > 6) {
-            size_t len = strlen(shown);
-            size_t cut = len - 4;
-            while (cut > 0 && (((unsigned char)shown[cut] & 0xC0u) == 0x80u)) {
-                cut--;
-            }
-            if (cut == 0) break;
-            memcpy(shown + cut, "...", 4);
-            cairo_text_extents(cr, shown, &te);
-        }
-
         cairo_set_source_rgba(cr, theme->fg_color.r, theme->fg_color.g,
                               theme->fg_color.b, 1.0);
-        double tx = ((double)at->width - te.width) / 2.0 - te.x_bearing;
-        double ty = bar_y + 4.0 + (ALTTAB_LABEL_HEIGHT - 4.0 + te.height) / 2.0 - 2.0;
-        cairo_move_to(cr, tx, ty);
-        cairo_show_text(cr, shown);
+        text_render_draw(cr, font_family, 13.0, 1,
+                         (double)ALTTAB_PADDING_X + 4.0, bar_y + 4.0, max_label_w,
+                         TEXT_ALIGN_CENTER, (double)ALTTAB_LABEL_HEIGHT - 4.0, full_label);
     }
 
     cairo_destroy(cr);

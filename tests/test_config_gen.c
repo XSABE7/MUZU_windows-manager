@@ -50,13 +50,13 @@ static void test_config_gen_safe_and_force(void) {
 
     assert(config_gen_write_defaults(tmp_dir, CONFIG_GEN_ALL, 0) == 0);
 
-    const char *names[4] = { "settings.conf", "shortcuts.conf", "rules.conf", "b4u.conf" };
-    ConfigGenTarget targets[4] = {
-        CONFIG_GEN_SETTINGS, CONFIG_GEN_SHORTCUTS, CONFIG_GEN_RULES, CONFIG_GEN_B4U
+    const char *names[3] = { "settings.conf", "shortcuts.conf", "rules.conf" };
+    ConfigGenTarget targets[3] = {
+        CONFIG_GEN_SETTINGS, CONFIG_GEN_SHORTCUTS, CONFIG_GEN_RULES
     };
 
     char path[1024];
-    for (int i = 0; i < 4; i++) {
+    for (int i = 0; i < 3; i++) {
         snprintf(path, sizeof(path), "%s/%s", tmp_dir, names[i]);
         struct stat st;
         assert(stat(path, &st) == 0);
@@ -104,7 +104,7 @@ static void test_config_gen_targets(void) {
     assert(config_gen_parse_target("settings", &t) == 1 && t == CONFIG_GEN_SETTINGS);
     assert(config_gen_parse_target("shortcuts", &t) == 1 && t == CONFIG_GEN_SHORTCUTS);
     assert(config_gen_parse_target("rules", &t) == 1 && t == CONFIG_GEN_RULES);
-    assert(config_gen_parse_target("b4u", &t) == 1 && t == CONFIG_GEN_B4U);
+    assert(config_gen_parse_target("b4u", &t) == 0);
 
     assert(config_gen_parse_target("bogus", &t) == 0);
     assert(config_gen_parse_target("", &t) == 0);
@@ -116,8 +116,8 @@ static void test_config_gen_targets(void) {
 }
 
 static void test_config_gen_templates_clean(void) {
-    ConfigGenTarget targets[4] = {
-        CONFIG_GEN_SETTINGS, CONFIG_GEN_SHORTCUTS, CONFIG_GEN_RULES, CONFIG_GEN_B4U
+    ConfigGenTarget targets[3] = {
+        CONFIG_GEN_SETTINGS, CONFIG_GEN_SHORTCUTS, CONFIG_GEN_RULES
     };
     const char *forbidden[] = {
         "#89b4fa", "#45475a", "#16161a", "#1e1e2e",
@@ -126,7 +126,7 @@ static void test_config_gen_templates_clean(void) {
     };
     size_t n_forbidden = sizeof(forbidden) / sizeof(forbidden[0]);
 
-    for (int i = 0; i < 4; i++) {
+    for (int i = 0; i < 3; i++) {
         const char *tmpl = config_gen_template(targets[i]);
         assert(tmpl != NULL && tmpl[0] != '\0');
         for (size_t j = 0; j < n_forbidden; j++) {
@@ -137,7 +137,8 @@ static void test_config_gen_templates_clean(void) {
     const char *settings = config_gen_template(CONFIG_GEN_SETTINGS);
     assert(strstr(settings, "enable_compositor") != NULL);
     assert(strstr(settings, "enable_polkit") != NULL);
-    assert(strstr(settings, "desktop_shell") != NULL);
+    assert(strstr(settings, "desktop_shell") == NULL);
+    assert(strstr(settings, "enable_clipboard = 1") != NULL);
     assert(strstr(settings, "enable_xdg_autostart") != NULL);
     assert(strstr(settings, "keyboard_layouts") != NULL);
     assert(strstr(settings, "layout_switch_option") != NULL);
@@ -149,7 +150,7 @@ static void test_config_gen_templates_clean(void) {
     assert(strstr(settings, "min_window_width = 100") != NULL);
     assert(strstr(settings, "min_window_height = 100") != NULL);
     assert(strstr(settings, "theme_mode = light") != NULL);
-    assert(strstr(settings, "theme_backend = gtk3") != NULL);
+    assert(strstr(settings, "theme_backend") == NULL);
     assert(strstr(settings, "border_width") == NULL);
     assert(strstr(settings, "focus_border_color") == NULL);
     assert(strstr(settings, "unfocus_border_color") == NULL);
@@ -173,25 +174,40 @@ static void test_config_gen_templates_clean(void) {
     assert(strstr(shortcuts, "balance") != NULL);
     assert(strstr(shortcuts, "equalize") != NULL);
 
-    const char *b4u = config_gen_template(CONFIG_GEN_B4U);
-    assert(strstr(b4u, "enabled_border = 0") != NULL);
-    assert(strstr(b4u, "width = 1") != NULL);
-    assert(strstr(b4u, "focus_color = #4a4a4a") != NULL);
-    assert(strstr(b4u, "unfocus_color = #b8b8b8") != NULL);
-    assert(strstr(b4u, "windowdeco = 0\n# 0 is no 1 windows like on right side 2 is mac left") != NULL);
+    const char *sec_apps = strstr(shortcuts, "# --- Essential Apps ---");
+    const char *sec_media = strstr(shortcuts, "# --- Screenshot & Audio ---");
+    assert(sec_apps != NULL && sec_media != NULL && sec_apps < sec_media);
+    const char *s_term = strstr(shortcuts, "Super+Return = exec wezterm start --always-new-process || alacritty || xterm");
+    const char *s_browser = strstr(shortcuts, "Super+b = exec x-www-browser || firefox || google-chrome");
+    assert(s_term != NULL && s_term > sec_apps && s_term < sec_media);
+    assert(s_browser != NULL && s_browser > sec_apps && s_browser < sec_media);
+    assert(strstr(shortcuts, "Super+e = exec thunar || pcmanfm || nautilus || xdg-open \"$HOME\"") != NULL);
+    assert(strstr(shortcuts, "Super+d = launcher") != NULL);
+    assert(strstr(shortcuts, "Super+v = exec if command -v copyq >/dev/null 2>&1; then exec copyq toggle; elif command -v xfce4-popup-clipman >/dev/null 2>&1; then exec xfce4-popup-clipman; fi") != NULL);
+    assert(strstr(shortcuts, "Print = exec if command -v xfce4-screenshooter >/dev/null 2>&1; then exec xfce4-screenshooter -r -c; elif command -v flameshot >/dev/null 2>&1; then exec flameshot gui; fi") != NULL);
+    assert(strstr(shortcuts, "Shift+Print = exec if command -v xfce4-screenshooter >/dev/null 2>&1; then exec xfce4-screenshooter -f -c; elif command -v flameshot >/dev/null 2>&1; then exec flameshot full -c; fi") != NULL);
+    assert(strstr(shortcuts, "Alt+Print = exec if command -v xfce4-screenshooter >/dev/null 2>&1; then exec xfce4-screenshooter -w -c; fi") != NULL);
+    assert(strstr(shortcuts, "Super+Print = exec if command -v xfce4-screenshooter >/dev/null 2>&1; then exec xfce4-screenshooter -r; elif command -v flameshot >/dev/null 2>&1; then exec flameshot gui; fi") != NULL);
+    assert(strstr(shortcuts, "XF86AudioRaiseVolume =") != NULL);
+    assert(strstr(shortcuts, "XF86AudioLowerVolume =") != NULL);
+    assert(strstr(shortcuts, "XF86AudioMute =") != NULL);
+
+    const char *rules = config_gen_template(CONFIG_GEN_RULES);
+    assert(strstr(rules, "# class:Xfce4-appfinder =") != NULL);
+    assert(strstr(rules, "# class:Xfce4-screenshooter =") != NULL);
+    assert(strstr(rules, "# class:copyq =") != NULL);
 }
 
 static void test_repo_configs_match_generator(void) {
     struct {
         const char *path;
         ConfigGenTarget target;
-    } pairs[3] = {
+    } pairs[2] = {
         { "config/muzuwm.conf", CONFIG_GEN_SETTINGS },
-        { "config/shortcuts.conf", CONFIG_GEN_SHORTCUTS },
-        { "config/b4u.conf", CONFIG_GEN_B4U }
+        { "config/shortcuts.conf", CONFIG_GEN_SHORTCUTS }
     };
 
-    for (int i = 0; i < 3; i++) {
+    for (int i = 0; i < 2; i++) {
         size_t len = 0;
         char *content = read_file_all(pairs[i].path, &len);
         const char *tmpl = config_gen_template(pairs[i].target);

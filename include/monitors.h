@@ -14,12 +14,20 @@ typedef struct {
     int x, y, width, height;
     int left_inset, right_inset, top_inset, bottom_inset;
     int primary;
+    unsigned long crtc_id;
 } Monitor;
+
+typedef struct {
+    int x, y, width, height;
+} MonitorRect;
 
 // Remove invalid (<= 0) entries and collapse mirrored/identical rectangles (preserving primary)
 int monitors_deduplicate(Monitor *mons, int count);
 
-// Query active XRandR CRTCs; falls back to DisplayWidth/DisplayHeight if XRandR unavailable
+// Convert raw monitor rectangles into deduplicated Monitor entries (capped at max_monitors)
+int monitors_from_raw_rects(const MonitorRect *rects, int n, Monitor *out, int max_monitors);
+
+// Query active XRandR CRTCs; falls back to Xinerama (if enabled) or DisplayWidth/DisplayHeight
 int monitors_query_xrandr(Display *dpy, Window root, Monitor *out, int max_monitors);
 
 // Return index of monitor containing (px, py), or primary/0 fallback
@@ -40,7 +48,7 @@ void monitor_map_rect_relative(const Monitor *src, const Monitor *dst,
 void monitor_apply_struts(Monitor *mons, int count, const StrutList *struts, int total_w, int total_h);
 
 // Populate a LayoutConfig scoped to a single monitor
-void monitor_to_layout_config(const Monitor *mon, int master_count, int current_workspace, LayoutConfig *out_cfg);
+void monitor_to_layout_config(const Monitor *mon, int current_workspace, LayoutConfig *out_cfg);
 
 // Compute global desktop _NET_WORKAREA rect spanning all active monitors minus global struts
 void monitor_calculate_global_workarea(const Monitor *mons, int count, const StrutList *struts,

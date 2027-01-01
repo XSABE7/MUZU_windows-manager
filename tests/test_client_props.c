@@ -277,8 +277,56 @@ int main(void) {
     assert(lim.inc_w == 10 && lim.inc_h == 20);
 
     // NULL display safe fallback
-    client_get_size_limits(NULL, None, 1024, 600, 0, &lim);
+    client_get_size_limits_ex(NULL, None, 1024, 600, 0, 100, 100, &lim);
     assert(lim.min_w == 100 && lim.min_h == 100 && lim.max_w == 1024 && lim.max_h == 600);
+
+    // Test 13: Popup window type suppression & resize capability vs fullscreen capability
+    assert(client_should_manage_as_normal(WIN_TYPE_POPUP) == 0);
+    assert(client_size_hints_allow_resize(0, 0, 0, 0, 0) == 1);
+    assert(client_size_hints_allow_resize(PMinSize | PMaxSize, 300, 200, 300, 200) == 0);
+    assert(client_size_hints_allow_resize(PMinSize | PMaxSize, 300, 200, 500, 200) == 1);
+    assert(client_size_hints_allow_resize(PMaxSize, 0, 0, 400, 300) == 1);
+    assert(client_supports_resize(NULL, None) == 1);
+
+    // Test 14: PAspect parsing and bounds guards
+    SizeLimits alim;
+    memset(&alim, 0, sizeof(alim));
+    client_resolve_aspect_hints(PAspect, 16, 9, 16, 9, &alim);
+    assert(alim.has_aspect == 1);
+    assert(alim.min_aspect_num == 16 && alim.min_aspect_den == 9);
+    assert(alim.max_aspect_num == 16 && alim.max_aspect_den == 9);
+
+    // Inverted min > max swaps safely using 64-bit cross product
+    client_resolve_aspect_hints(PAspect, 21, 9, 4, 3, &alim);
+    assert(alim.has_aspect == 1);
+    assert(alim.min_aspect_num == 4 && alim.min_aspect_den == 3);
+    assert(alim.max_aspect_num == 21 && alim.max_aspect_den == 9);
+
+    // Zero, negative, or huge (> 16384) entries rejected individually
+    client_resolve_aspect_hints(PAspect, 16, 0, 16, 9, &alim);
+    assert(alim.has_aspect == 1 && alim.min_aspect_num == 0 && alim.max_aspect_num == 16 && alim.max_aspect_den == 9);
+    client_resolve_aspect_hints(PAspect, -4, 3, 16, 9, &alim);
+    assert(alim.has_aspect == 1 && alim.min_aspect_num == 0 && alim.max_aspect_num == 16 && alim.max_aspect_den == 9);
+    client_resolve_aspect_hints(PAspect, 100000, 50000, 16, 9, &alim);
+    assert(alim.has_aspect == 1 && alim.min_aspect_num == 0 && alim.max_aspect_num == 16 && alim.max_aspect_den == 9);
+    client_resolve_aspect_hints(PAspect, 16, 0, -4, 3, &alim);
+    assert(alim.has_aspect == 0);
+    client_resolve_aspect_hints(0, 16, 9, 16, 9, &alim);
+    assert(alim.has_aspect == 0);
+    // Single valid bound clamped cleanly
+    client_resolve_aspect_hints(PAspect, 4, 3, 0, 0, &alim);
+    assert(alim.has_aspect == 1 && alim.min_aspect_num == 4 && alim.min_aspect_den == 3 &&
+           alim.max_aspect_num == 0 && alim.max_aspect_den == 0);
+
+    // Test 15: _MOTIF_WM_HINTS functions parsing (MWM_HINTS_FUNCTIONS = 1)
+    assert(client_parse_motif_functions(NULL, 0) == MWM_ALLOW_ALL);
+    unsigned long mwm_no_funcs[5] = { 2, 0, 0, 0, 0 }; // only DECORATIONS flag set
+    assert(client_parse_motif_functions(mwm_no_funcs, 5) == MWM_ALLOW_ALL);
+    unsigned long mwm_only_close_move[5] = { 1, (1UL << 2) | (1UL << 5), 0, 0, 0 }; // MOVE | CLOSE
+    assert(client_parse_motif_functions(mwm_only_close_move, 5) == (MWM_ALLOW_MOVE | MWM_ALLOW_CLOSE));
+    unsigned long mwm_all_except_max[5] = { 1, (1UL << 0) | (1UL << 4), 0, 0, 0 }; // ALL except MAXIMIZE
+    assert(client_parse_motif_functions(mwm_all_except_max, 5) == (MWM_ALLOW_ALL & ~MWM_ALLOW_MAX));
+    assert(client_get_motif_functions(NULL, None) == MWM_ALLOW_ALL);
 
     printf("test_client_props passed!\n");
     return 0;

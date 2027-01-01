@@ -21,6 +21,8 @@ class TestMuzuwmSettings(unittest.TestCase):
         for legacy in (
             "auto_allowlist",
             "mzshell",
+            "desktop_shell",
+            "fluid-session",
             "FREE_MOVE_MOD_OPTIONS",
             "free_move_combo",
             'self._add_combo(grid, 1, "layout_switch_option"',
@@ -38,8 +40,10 @@ class TestMuzuwmSettings(unittest.TestCase):
 
     def test_default_settings_schema(self):
         self.assertEqual(mod.DEFAULT_SETTINGS["theme_mode"], "light")
-        self.assertEqual(mod.DEFAULT_SETTINGS["theme_backend"], "gtk3")
+        self.assertNotIn("theme_backend", mod.DEFAULT_SETTINGS)
         self.assertEqual(mod.DEFAULT_SETTINGS["new_window_behavior"], "float")
+        self.assertNotIn("desktop_shell", mod.DEFAULT_SETTINGS)
+        self.assertEqual(mod.DEFAULT_SETTINGS["enable_clipboard"], "1")
         self.assertNotIn("focus_border_color", mod.DEFAULT_SETTINGS)
         self.assertNotIn("unfocus_border_color", mod.DEFAULT_SETTINGS)
         self.assertNotIn("border_width", mod.DEFAULT_SETTINGS)
@@ -52,13 +56,18 @@ class TestMuzuwmSettings(unittest.TestCase):
         self.assertEqual(mod.resolve_initial_page("unknown"), "wm_behavior")
         self.assertEqual(mod.resolve_initial_page("tiling"), "shortcuts")
         self.assertEqual(mod.resolve_initial_page("keybindings"), "shortcuts")
-        self.assertEqual(mod.resolve_initial_page("borders"), "borders")
-        self.assertEqual(mod.resolve_initial_page("b4u"), "borders")
         node_ids = {n[0] for n in mod.TREE_NODES}
         self.assertNotIn("wm_tiling", node_ids)
         self.assertNotIn("shortcuts_group", node_ids)
         self.assertNotIn("backup_group", node_ids)
-        self.assertIn("b4u.conf", mod._ALLOWED_BACKUP_FILES)
+        self.assertNotIn("borders", node_ids)
+        self.assertNotIn("b4u", mod._GEN_CONFIG_TARGET_FILES)
+        self.assertNotIn("b4u.conf", mod._ALLOWED_BACKUP_FILES)
+        nodes_by_id = {n[0]: n[2] for n in mod.TREE_NODES}
+        for kw in ("clipboard", "copyq", "clipman"):
+            self.assertIn(kw, nodes_by_id["session"])
+        self.assertNotIn("fluid desktop shell", nodes_by_id["session"])
+        self.assertNotIn("shell", nodes_by_id["general_group"])
 
     def test_shortcuts_table_roundtrip(self):
         sample = (
@@ -82,54 +91,11 @@ class TestMuzuwmSettings(unittest.TestCase):
         self.assertIn("Super+v = exec copyq toggle", out)
         self.assertNotIn("Super+Space = layout_next", out)
 
-    def test_b4u_inline_comment_parsing_and_save(self):
-        with tempfile.TemporaryDirectory() as tmp:
-            b4u_path = os.path.join(tmp, "b4u.conf")
-            with open(b4u_path, "w", encoding="utf-8") as fh:
-                fh.write(
-                    "# comment\n"
-                    "enabled_border = 1 # enable borders\n"
-                    "width = 3 # width in px\n"
-                    "focus_color = #112233 # focused color\n"
-                    'unfocus_color = "#aabbcc" # quoted hex\n'
-                    "windowdeco = 0 # 0 is no 1 windows like on right side 2 is mac left\n"
-                )
-            loaded = mod.ConfigManager.load_b4u(b4u_path)
-            self.assertEqual(loaded["enabled_border"], "1")
-            self.assertEqual(loaded["width"], "3")
-            self.assertEqual(loaded["focus_color"], "#112233")
-            self.assertEqual(loaded["unfocus_color"], "#aabbcc")
-            self.assertEqual(loaded["windowdeco"], "0")
-
-            mod.ConfigManager.save_b4u({
-                "enabled_border": "1",
-                "width": "4",
-                "focus_color": "#224466",
-                "unfocus_color": "#778899",
-                "windowdeco": "2",
-            }, path=b4u_path)
-            reloaded = mod.ConfigManager.load_b4u(b4u_path)
-            self.assertEqual(reloaded["width"], "4")
-            self.assertEqual(reloaded["focus_color"], "#224466")
-            self.assertEqual(reloaded["unfocus_color"], "#778899")
-            self.assertEqual(reloaded["windowdeco"], "2")
-
     def test_run_gen_config_real_binary(self):
         with tempfile.TemporaryDirectory() as tmp:
-            ok = mod.ConfigManager.run_gen_config("b4u", force=True, out_dir=tmp)
-            self.assertTrue(ok)
-            b4u_path = os.path.join(tmp, "b4u.conf")
-            self.assertTrue(os.path.isfile(b4u_path))
-            parsed = mod.ConfigManager.load_b4u(b4u_path)
-            self.assertEqual(parsed["enabled_border"], "0")
-            self.assertEqual(parsed["width"], "1")
-            self.assertEqual(parsed["focus_color"], "#4a4a4a")
-            self.assertEqual(parsed["unfocus_color"], "#b8b8b8")
-            self.assertEqual(parsed["windowdeco"], "0")
-
             ok_all = mod.ConfigManager.run_gen_config("all", force=True, out_dir=tmp)
             self.assertTrue(ok_all)
-            for fname in ("settings.conf", "shortcuts.conf", "rules.conf", "b4u.conf"):
+            for fname in ("settings.conf", "shortcuts.conf", "rules.conf"):
                 self.assertTrue(os.path.isfile(os.path.join(tmp, fname)))
 
     def test_run_gen_config_fallback_without_binary_no_recursion(self):
@@ -138,26 +104,22 @@ class TestMuzuwmSettings(unittest.TestCase):
             orig_settings = mod.SETTINGS_FILE
             orig_shortcuts = mod.SHORTCUTS_FILE
             orig_rules = mod.RULES_FILE
-            orig_b4u = mod.B4U_FILE
             orig_backup = mod.BACKUP_DIR
             try:
                 mod.CONFIG_DIR = tmp
                 mod.SETTINGS_FILE = os.path.join(tmp, "settings.conf")
                 mod.SHORTCUTS_FILE = os.path.join(tmp, "shortcuts.conf")
                 mod.RULES_FILE = os.path.join(tmp, "rules.conf")
-                mod.B4U_FILE = os.path.join(tmp, "b4u.conf")
                 mod.BACKUP_DIR = os.path.join(tmp, "backups")
                 with mock.patch.object(mod.ConfigManager, "_find_muzuwm_binary", return_value=None):
-                    ok = mod.ConfigManager.run_gen_config("b4u", force=True, out_dir=tmp)
+                    ok = mod.ConfigManager.run_gen_config("settings", force=True, out_dir=tmp)
                     self.assertTrue(ok)
-                    self.assertTrue(os.path.isfile(mod.B4U_FILE))
-                    self.assertEqual(mod.ConfigManager.load_b4u(mod.B4U_FILE)["windowdeco"], "0")
+                    self.assertTrue(os.path.isfile(mod.SETTINGS_FILE))
             finally:
                 mod.CONFIG_DIR = orig_dir
                 mod.SETTINGS_FILE = orig_settings
                 mod.SHORTCUTS_FILE = orig_shortcuts
                 mod.RULES_FILE = orig_rules
-                mod.B4U_FILE = orig_b4u
                 mod.BACKUP_DIR = orig_backup
 
     def test_wallpaper_fallback_theme_aware(self):
@@ -171,7 +133,6 @@ class TestMuzuwmSettings(unittest.TestCase):
             orig_settings = mod.SETTINGS_FILE
             orig_shortcuts = mod.SHORTCUTS_FILE
             orig_rules = mod.RULES_FILE
-            orig_b4u = mod.B4U_FILE
             orig_wallpaper = mod.WALLPAPER_FILE
             orig_backup = mod.BACKUP_DIR
             try:
@@ -179,26 +140,22 @@ class TestMuzuwmSettings(unittest.TestCase):
                 mod.SETTINGS_FILE = os.path.join(tmp, "settings.conf")
                 mod.SHORTCUTS_FILE = os.path.join(tmp, "shortcuts.conf")
                 mod.RULES_FILE = os.path.join(tmp, "rules.conf")
-                mod.B4U_FILE = os.path.join(tmp, "b4u.conf")
                 mod.WALLPAPER_FILE = os.path.join(tmp, "wallpaper.png")
                 mod.BACKUP_DIR = os.path.join(tmp, "backups")
                 mod.ConfigManager.ensure_dirs()
                 self.assertTrue(os.path.isfile(mod.SETTINGS_FILE))
                 self.assertTrue(os.path.isfile(mod.SHORTCUTS_FILE))
                 self.assertTrue(os.path.isfile(mod.RULES_FILE))
-                self.assertTrue(os.path.isfile(mod.B4U_FILE))
 
                 mod.ConfigManager.save_settings({
                     "new_window_behavior": "tile",
                     "enable_xdg_autostart": "1",
                     "theme_mode": "dark",
-                    "theme_backend": "cairo",
                 })
                 loaded = mod.ConfigManager.load_settings()
                 self.assertEqual(loaded["new_window_behavior"], "tile")
                 self.assertEqual(loaded["enable_xdg_autostart"], "1")
                 self.assertEqual(loaded["theme_mode"], "dark")
-                self.assertEqual(loaded["theme_backend"], "cairo")
                 self.assertEqual(loaded["enable_polkit"], "1")
 
                 self.assertEqual(mod.ConfigManager.validate_hex_color("#4A4A4A"), "#4a4a4a")
@@ -209,24 +166,25 @@ class TestMuzuwmSettings(unittest.TestCase):
                 with self.assertRaises(ValueError):
                     mod.ConfigManager.validate_xkb_token(";rm -rf /")
 
+                with open(mod.SETTINGS_FILE, "a", encoding="utf-8") as fh:
+                    fh.write("desktop_shell = custom-shell\n")
                 archive = mod.ConfigManager.create_backup()
                 self.assertTrue(os.path.isfile(archive))
                 self.assertEqual(os.stat(archive).st_mode & 0o777, 0o600)
                 cmds = mod.ConfigManager.inspect_backup_commands(archive)
                 self.assertTrue(any("shortcuts.conf:" in c for c in cmds))
+                self.assertFalse(any("desktop_shell" in c for c in cmds))
                 os.unlink(mod.SETTINGS_FILE)
-                os.unlink(mod.B4U_FILE)
                 restored = mod.ConfigManager.restore_backup(archive)
                 self.assertIn("settings.conf", restored)
-                self.assertIn("b4u.conf", restored)
-                self.assertEqual(mod.ConfigManager.load_settings()["theme_mode"], "dark")
-                self.assertEqual(mod.ConfigManager.load_b4u()["windowdeco"], "0")
+                loaded_after = mod.ConfigManager.load_settings()
+                self.assertEqual(loaded_after["theme_mode"], "dark")
+                self.assertEqual(loaded_after["enable_clipboard"], "1")
             finally:
                 mod.CONFIG_DIR = orig_dir
                 mod.SETTINGS_FILE = orig_settings
                 mod.SHORTCUTS_FILE = orig_shortcuts
                 mod.RULES_FILE = orig_rules
-                mod.B4U_FILE = orig_b4u
                 mod.WALLPAPER_FILE = orig_wallpaper
                 mod.BACKUP_DIR = orig_backup
 

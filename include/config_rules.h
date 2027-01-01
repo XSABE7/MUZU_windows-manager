@@ -11,6 +11,7 @@
 #define MAX_SHORTCUTS 96
 #define MAX_MOUSE_BINDINGS 16
 #define MAX_WINDOW_RULES 64
+#define MAX_EXEC_CMD 256
 
 typedef enum {
     SHORTCUT_ACT_NONE = 0,
@@ -58,7 +59,7 @@ typedef struct {
     unsigned int mod_mask;
     unsigned int button; /* Button1, Button2, Button3 */
     ShortcutActionType type;
-    char exec_cmd[128];
+    char exec_cmd[MAX_EXEC_CMD];
 } MouseBinding;
 
 typedef struct {
@@ -66,7 +67,7 @@ typedef struct {
     KeySym keysym;
     ShortcutActionType type;
     int target_ws;
-    char exec_cmd[128];
+    char exec_cmd[MAX_EXEC_CMD];
 } ShortcutBinding;
 
 typedef struct {
@@ -79,7 +80,8 @@ typedef struct {
 typedef enum {
     RULE_MATCH_CLASS = 0,
     RULE_MATCH_INSTANCE,
-    RULE_MATCH_TITLE
+    RULE_MATCH_TITLE,
+    RULE_MATCH_ROLE
 } RuleMatchType;
 
 typedef struct {
@@ -120,22 +122,23 @@ typedef struct {
     int count;
 } WindowRuleList;
 
-// Create ~/.config/muzuwm/{settings.conf,shortcuts.conf,rules.conf,b4u.conf} with defaults if missing
+// Create ~/.config/muzuwm/{settings.conf,shortcuts.conf,rules.conf} with defaults if missing
+int config_resolve_muzu_dir(const char *xdg_config_home, const char *home,
+                            char *out, size_t len);
 void config_rules_ensure_files(void);
 
 /* Values managed by the Settings app in ~/.config/muzuwm/settings.conf. */
 int config_get_setting(const char *key, char *out, size_t out_len);
-int config_get_master_count(void);
 int config_get_workspace_count(void);
 int config_is_alttab_enabled(void);
 int config_is_focus_follows_mouse_enabled(void);
 int config_is_desktop_menu_enabled(void);
 int config_get_min_window_width(void);
 int config_get_min_window_height(void);
+int config_get_window_gap(void);
 ClientMode config_get_new_window_behavior(void);
 int config_parse_hex_color(const char *hex, unsigned short *r16, unsigned short *g16, unsigned short *b16);
 void config_get_theme_mode(char *out, size_t out_len);
-void config_get_theme_backend(char *out, size_t out_len);
 void config_get_keyboard_layouts(char *out, size_t out_len);
 int config_normalize_layout_switch_option(const char *raw, char *out, size_t out_len);
 void config_get_layout_switch_option(char *out, size_t out_len);
@@ -149,11 +152,16 @@ void shortcuts_load(ShortcutConfig *sc);
 void shortcuts_grab_keys(Display *dpy, Window root, const ShortcutConfig *sc);
 const ShortcutBinding *shortcuts_match_event(const ShortcutConfig *sc, unsigned int state, KeySym sym);
 const MouseBinding *shortcuts_match_mouse(const ShortcutConfig *sc, unsigned int state, unsigned int button);
+int shortcuts_parse_action_name(const char *action, ShortcutActionType *type,
+                                int *target_ws, char *cmd, size_t cmd_len);
 
 void config_rules_load_window_rules_file(WindowRuleList *out, const char *path);
 void config_rules_load_window_rules(WindowRuleList *out);
 int config_rules_match_client(const WindowRuleList *list, const char *res_class,
                               const char *res_name, const char *title,
                               WindowRule *out_merged);
+int config_rules_match_client_ex(const WindowRuleList *list, const char *res_class,
+                                 const char *res_name, const char *title,
+                                 const char *role, WindowRule *out_merged);
 
 #endif /* MUZU_CONFIG_RULES_H */

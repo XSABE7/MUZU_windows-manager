@@ -1,6 +1,7 @@
 // this for MUZU made in 2026-11-15 by peachyx86SABE7, Fix and verify by Gemini 4 Hydorgen, Gemini 4 Helium and peachyX86SABE7
 // MODIFINE AND PR ARE OPEN WITH APPOVE BY peachyX86SABE7 ONLY
 
+#include <stdio.h>
 #include <string.h>
 #include <X11/Xatom.h>
 #include "workspace.h"
@@ -10,6 +11,9 @@ typedef struct {
     Atom net_num_desktops;
     Atom net_cur_desktop;
     Atom net_wm_desktop;
+    Atom net_desktop_viewport;
+    Atom net_desktop_names;
+    Atom utf8_string;
     Atom muzu_ws_slide;
 } WorkspaceAtoms;
 
@@ -21,6 +25,9 @@ static const WorkspaceAtoms *ws_atoms(Display *dpy) {
         g_ws_atoms.net_num_desktops = XInternAtom(dpy, "_NET_NUMBER_OF_DESKTOPS", False);
         g_ws_atoms.net_cur_desktop = XInternAtom(dpy, "_NET_CURRENT_DESKTOP", False);
         g_ws_atoms.net_wm_desktop = XInternAtom(dpy, "_NET_WM_DESKTOP", False);
+        g_ws_atoms.net_desktop_viewport = XInternAtom(dpy, "_NET_DESKTOP_VIEWPORT", False);
+        g_ws_atoms.net_desktop_names = XInternAtom(dpy, "_NET_DESKTOP_NAMES", False);
+        g_ws_atoms.utf8_string = XInternAtom(dpy, "UTF8_STRING", False);
         g_ws_atoms.muzu_ws_slide = XInternAtom(dpy, "_MUZU_WS_SLIDE", False);
     }
     return &g_ws_atoms;
@@ -31,25 +38,45 @@ int workspace_clamp_index(int ws, int num_ws) {
     return ws;
 }
 
+int workspace_format_desktop_names(int num_ws, char *out, int out_size) {
+    if (num_ws <= 0 || !out || out_size <= 0) return 0;
+    if (num_ws > MAX_WORKSPACE_COUNT) num_ws = MAX_WORKSPACE_COUNT;
+    int pos = 0;
+    for (int i = 0; i < num_ws; i++) {
+        char label[16];
+        int len = snprintf(label, sizeof(label), "%d", i + 1);
+        if (len <= 0 || pos + len + 1 > out_size) break;
+        memcpy(out + pos, label, (size_t)len);
+        pos += len;
+        out[pos++] = '\0';
+    }
+    return pos;
+}
+
 void workspace_publish_ewmh(Display *dpy, Window root, int num_ws, int current_ws) {
     if (!dpy || root == None || num_ws <= 0) return;
 
     const WorkspaceAtoms *at = ws_atoms(dpy);
-    unsigned long n = (unsigned long)num_ws;
-    unsigned long cur = (unsigned long)(current_ws >= 0 && current_ws < num_ws ? current_ws : 0);
+    int eff_ws = (num_ws <= MAX_WORKSPACE_COUNT) ? num_ws : MAX_WORKSPACE_COUNT;
+    unsigned long n = (unsigned long)eff_ws;
+    unsigned long cur = (unsigned long)(current_ws >= 0 && current_ws < eff_ws ? current_ws : 0);
 
     XChangeProperty(dpy, root, at->net_num_desktops, XA_CARDINAL, 32,
                     PropModeReplace, (unsigned char *)&n, 1);
     XChangeProperty(dpy, root, at->net_cur_desktop, XA_CARDINAL, 32,
                     PropModeReplace, (unsigned char *)&cur, 1);
-}
 
-void workspace_set_client_desktop(Display *dpy, Window win, int ws) {
-    if (!dpy || win == None) return;
-    const WorkspaceAtoms *at = ws_atoms(dpy);
-    unsigned long val = (unsigned long)(ws >= 0 ? ws : 0);
-    XChangeProperty(dpy, win, at->net_wm_desktop, XA_CARDINAL, 32,
-                    PropModeReplace, (unsigned char *)&val, 1);
+    unsigned long viewports[MAX_WORKSPACE_COUNT * 2];
+    memset(viewports, 0, sizeof(viewports));
+    XChangeProperty(dpy, root, at->net_desktop_viewport, XA_CARDINAL, 32,
+                    PropModeReplace, (unsigned char *)viewports, eff_ws * 2);
+
+    char names_buf[MAX_WORKSPACE_COUNT * 16];
+    int names_len = workspace_format_desktop_names(eff_ws, names_buf, (int)sizeof(names_buf));
+    if (names_len > 0) {
+        XChangeProperty(dpy, root, at->net_desktop_names, at->utf8_string, 8,
+                        PropModeReplace, (unsigned char *)names_buf, names_len);
+    }
 }
 
 void workspace_set_client_sticky(Display *dpy, Window win, int is_sticky, int fallback_ws) {
@@ -81,22 +108,14 @@ void workspace_set_slide_hint(Display *dpy, Window win, const char *hint) {
 }
 
 static void map_client_windows(Display *dpy, Client *c) {
-    if (!dpy || !c) return;
-    if (c->frame != None && c->win != None) {
-        XMapWindow(dpy, c->win);
-    }
-    Window target = client_outer_win(c);
-    if (target == None) return;
-    XMapWindow(dpy, target);
+    if (!dpy || !c || c->win == None) return;
+    XMapWindow(dpy, c->win);
 }
 
 static void unmap_client_windows(Display *dpy, Client *c) {
-    Window target = client_outer_win(c);
-    if (!dpy || target == None) return;
-    if (c->frame == None) {
-        c->ignore_unmap++;
-    }
-    XUnmapWindow(dpy, target);
+    if (!dpy || !c || c->win == None) return;
+    c->ignore_unmap++;
+    XUnmapWindow(dpy, c->win);
 }
 
 int workspace_switch(Display *dpy, Window root, Client *clients, LayoutConfig *cfg,
@@ -115,7 +134,7 @@ int workspace_switch(Display *dpy, Window root, Client *clients, LayoutConfig *c
     for (Client *c = clients; c; c = c->next) {
         if (c->workspace == target_ws || c->is_sticky) {
             c->ws_hidden = 0;
-            if (!c->is_minimized) {
+            if (!c->is_minimized && !c->hidden_by_show_desktop) {
                 if (!c->is_sticky) {
                     workspace_set_slide_hint(dpy, client_outer_win(c), in_hint);
                 }
@@ -128,7 +147,7 @@ int workspace_switch(Display *dpy, Window root, Client *clients, LayoutConfig *c
             }
         } else {
             c->ws_hidden = 1;
-            if (!c->is_minimized) {
+            if (!c->is_minimized && !c->hidden_by_show_desktop) {
                 workspace_set_slide_hint(dpy, client_outer_win(c), out_hint);
                 unmap_client_windows(dpy, c);
             }
@@ -156,19 +175,19 @@ int workspace_move_client(Display *dpy, Client *c, Client *clients, LayoutConfig
     Client *next_focus = NULL;
     if (c->is_sticky) {
         c->ws_hidden = 0;
-        if (!c->is_minimized) {
+        if (!c->is_minimized && !c->hidden_by_show_desktop) {
             workspace_set_slide_hint(dpy, client_outer_win(c), NULL);
             map_client_windows(dpy, c);
         }
         next_focus = c;
     } else if (target_ws != cfg->current_workspace) {
         c->ws_hidden = 1;
-        if (!c->is_minimized) {
+        if (!c->is_minimized && !c->hidden_by_show_desktop) {
             workspace_set_slide_hint(dpy, client_outer_win(c), NULL);
             unmap_client_windows(dpy, c);
         }
         for (Client *curr = clients; curr; curr = curr->next) {
-            if (curr != c && !curr->is_minimized &&
+            if (curr != c && !curr->is_minimized && !curr->hidden_by_show_desktop &&
                 (curr->workspace == cfg->current_workspace || curr->is_sticky)) {
                 next_focus = curr;
                 break;
@@ -176,7 +195,7 @@ int workspace_move_client(Display *dpy, Client *c, Client *clients, LayoutConfig
         }
     } else {
         c->ws_hidden = 0;
-        if (!c->is_minimized) {
+        if (!c->is_minimized && !c->hidden_by_show_desktop) {
             workspace_set_slide_hint(dpy, client_outer_win(c), NULL);
             map_client_windows(dpy, c);
         }

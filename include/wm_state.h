@@ -16,7 +16,10 @@
 #include "alttab.h"
 #include "bsp.h"
 #include "workspace.h"
-#include "beb4u.h"
+#include "startup_notify.h"
+#include "session.h"
+#include "xi2.h"
+#include "ipc.h"
 
 #define ROOT_EVENT_MASK (SubstructureRedirectMask | SubstructureNotifyMask | \
                          StructureNotifyMask | ButtonPressMask | KeyPressMask | PropertyChangeMask)
@@ -35,7 +38,10 @@ typedef struct WmState {
     int xsync_event_base;
     int xsync_error_base;
     WmAtoms atoms;
+    Atom wm_sn_atom;
+    Colormap active_colormap;
     Time last_x_time;
+    Time last_user_time;
 
     Monitor monitors[MAX_MONITORS];
     int monitor_count;
@@ -52,7 +58,6 @@ typedef struct WmState {
     Menu desktop_menu;
     AltTab alttab;
     GtkTheme theme;
-    Beb4uConfig beb4u;
     ShortcutConfig sc;
     WindowRuleList rules;
     int alttab_enabled;
@@ -61,16 +66,29 @@ typedef struct WmState {
     int desktop_menu_enabled;
     int min_window_w;
     int min_window_h;
+    int window_gap;
 
     char applied_xkb_layouts[128];
     char applied_xkb_option[128];
     int has_applied_xkb;
 
     unsigned long long last_settings_reload_ms;
+    SnState sn;
+    SessionState session;
+    Xi2State xi2;
+    IpcServer ipc;
     volatile sig_atomic_t *running_flag;
     int sig_fd;
     unsigned int pending_settings_reload : 1;
     unsigned int should_quit : 1;
+    unsigned int should_restart : 1;
+    unsigned int showing_desktop : 1;
+    unsigned int replace_wm : 1;
+    unsigned int debug_enabled : 1;
+    unsigned int ping_next_serial;
+    unsigned long long focus_seq_counter;
+    Window last_broadcast_focus;
+    char restart_state_path[256];
 } WmState;
 
 #endif

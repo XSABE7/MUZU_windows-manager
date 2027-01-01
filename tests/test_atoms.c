@@ -19,7 +19,7 @@ int main(void) {
     const char *const *names = wm_atoms_names(&count);
     assert(names != NULL);
     assert(count == WM_ATOM_COUNT);
-    assert(count == 50);
+    assert(count == 81);
 
     for (size_t i = 0; i < count; i++) {
         assert(names[i] != NULL);
@@ -30,7 +30,9 @@ int main(void) {
         }
     }
     assert(strcmp(names[0], "_NET_SUPPORTED") == 0);
-    assert(strcmp(names[count - 1], "_MUZU_RELOAD_SETTINGS") == 0);
+    assert(strcmp(names[count - 1], "_NET_WM_ACTION_STICK") == 0);
+    assert(strcmp(names[count - 6], "_NET_WM_PID") == 0);
+    assert(strcmp(names[count - 12], "SM_CLIENT_ID") == 0);
 
     // 2. NULL display zeroes all fields cleanly and NULL struct is safe
     WmAtoms atoms;
@@ -43,6 +45,19 @@ int main(void) {
     assert(atoms.gtk_frame_extents == None);
     assert(atoms.utf8_string == None);
     assert(atoms.muzu_reload_settings == None);
+    assert(atoms.net_startup_id == None);
+    assert(atoms.net_startup_info_begin == None);
+    assert(atoms.net_startup_info == None);
+    assert(atoms.net_wm_ping == None);
+    assert(atoms.net_showing_desktop == None);
+    assert(atoms.net_wm_state_shaded == None);
+    assert(atoms.net_wm_action_shade == None);
+    assert(atoms.net_restack_window == None);
+    assert(atoms.net_wm_bypass_compositor == None);
+    assert(atoms.net_wm_fullscreen_monitors == None);
+    assert(atoms.wm_protocols == None);
+    assert(atoms.wm_colormap_windows == None);
+    assert(atoms.sm_client_id == None);
     wm_atoms_init(NULL, NULL);
 
     // 3. Populate distinct synthetic IDs and check _NET_SUPPORTED list
@@ -75,8 +90,11 @@ int main(void) {
     atoms.net_wm_state_demands_attention = id++;
     atoms.net_wm_state_skip_taskbar = id++;
     atoms.net_wm_state_skip_pager = id++;
+    atoms.net_wm_state_modal = id++;
     atoms.net_wm_moveresize = id++;
+    atoms.net_moveresize_window = id++;
     atoms.net_frame_extents = id++;
+    atoms.net_request_frame_extents = id++;
     atoms.net_wm_allowed_actions = id++;
     atoms.net_wm_action_move = id++;
     atoms.net_wm_action_resize = id++;
@@ -90,6 +108,10 @@ int main(void) {
     atoms.net_num_desktops = id++;
     atoms.net_cur_desktop = id++;
     atoms.net_wm_desktop = id++;
+    atoms.net_desktop_viewport = id++;
+    atoms.net_desktop_names = id++;
+    atoms.net_wm_user_time = id++;
+    atoms.net_wm_user_time_window = id++;
     atoms.net_wm_sync_request = id++;
     atoms.net_wm_sync_request_counter = id++;
     atoms.wm_change_state = id++;
@@ -97,12 +119,36 @@ int main(void) {
     atoms.gtk_frame_extents = id++;
     atoms.utf8_string = id++;
     atoms.muzu_reload_settings = id++;
+    atoms.net_startup_id = id++;
+    atoms.net_startup_info_begin = id++;
+    atoms.net_startup_info = id++;
+    atoms.net_wm_ping = id++;
+    atoms.net_showing_desktop = id++;
+    atoms.net_wm_state_shaded = id++;
+    atoms.net_wm_action_shade = id++;
+    atoms.net_restack_window = id++;
+    atoms.net_wm_bypass_compositor = id++;
+    atoms.net_wm_fullscreen_monitors = id++;
+    atoms.wm_protocols = id++;
+    atoms.wm_colormap_windows = id++;
+    atoms.sm_client_id = id++;
+    atoms.net_wm_window_opacity = id++;
+    atoms.net_wm_icon = id++;
+    atoms.net_wm_type_popup_menu = id++;
+    atoms.wm_client_leader = id++;
+    atoms.manager = id++;
+    atoms.net_wm_pid = id++;
+    atoms.wm_client_machine = id++;
+    atoms.wm_window_role = id++;
+    atoms.net_wm_action_above = id++;
+    atoms.net_wm_action_below = id++;
+    atoms.net_wm_action_stick = id++;
     assert(id == 100 + WM_ATOM_COUNT);
 
-    Atom supported[64];
-    int nsup = wm_atoms_get_supported_list(&atoms, supported, 64);
+    Atom supported[80];
+    int nsup = wm_atoms_get_supported_list(&atoms, supported, 80);
     assert(nsup == WM_SUPPORTED_ATOM_COUNT);
-    assert(nsup == 45);
+    assert(nsup == 64);
     for (int i = 0; i < nsup; i++) {
         assert(supported[i] != None);
         for (int j = i + 1; j < nsup; j++) {
@@ -118,8 +164,27 @@ int main(void) {
     assert(contains_atom(supported, nsup, atoms.net_wm_state_demands_attention) == 1);
     assert(contains_atom(supported, nsup, atoms.net_wm_state_skip_taskbar) == 1);
     assert(contains_atom(supported, nsup, atoms.net_wm_state_skip_pager) == 1);
+    assert(contains_atom(supported, nsup, atoms.net_wm_state_modal) == 1);
+    assert(contains_atom(supported, nsup, atoms.net_moveresize_window) == 1);
+    assert(contains_atom(supported, nsup, atoms.net_request_frame_extents) == 1);
+    assert(contains_atom(supported, nsup, atoms.net_desktop_viewport) == 1);
+    assert(contains_atom(supported, nsup, atoms.net_desktop_names) == 1);
+    assert(contains_atom(supported, nsup, atoms.net_wm_user_time) == 1);
+    assert(contains_atom(supported, nsup, atoms.net_wm_user_time_window) == 1);
     assert(contains_atom(supported, nsup, atoms.net_wm_sync_request) == 1);
     assert(contains_atom(supported, nsup, atoms.net_wm_sync_request_counter) == 1);
+    assert(contains_atom(supported, nsup, atoms.net_startup_id) == 1);
+    assert(contains_atom(supported, nsup, atoms.net_startup_info_begin) == 1);
+    assert(contains_atom(supported, nsup, atoms.net_startup_info) == 1);
+    assert(contains_atom(supported, nsup, atoms.net_wm_ping) == 1);
+    assert(contains_atom(supported, nsup, atoms.net_showing_desktop) == 1);
+    assert(contains_atom(supported, nsup, atoms.net_restack_window) == 1);
+    assert(contains_atom(supported, nsup, atoms.net_wm_bypass_compositor) == 1);
+    assert(contains_atom(supported, nsup, atoms.net_wm_fullscreen_monitors) == 1);
+    assert(contains_atom(supported, nsup, atoms.net_wm_pid) == 1);
+    assert(contains_atom(supported, nsup, atoms.net_wm_action_above) == 1);
+    assert(contains_atom(supported, nsup, atoms.net_wm_action_below) == 1);
+    assert(contains_atom(supported, nsup, atoms.net_wm_action_stick) == 1);
 
     // Non-advertised internal/protocol atoms must stay excluded
     assert(contains_atom(supported, nsup, atoms.wm_change_state) == 0);
@@ -127,6 +192,16 @@ int main(void) {
     assert(contains_atom(supported, nsup, atoms.gtk_frame_extents) == 0);
     assert(contains_atom(supported, nsup, atoms.utf8_string) == 0);
     assert(contains_atom(supported, nsup, atoms.muzu_reload_settings) == 0);
+    assert(contains_atom(supported, nsup, atoms.wm_protocols) == 0);
+    assert(contains_atom(supported, nsup, atoms.wm_colormap_windows) == 0);
+    assert(contains_atom(supported, nsup, atoms.sm_client_id) == 0);
+    assert(contains_atom(supported, nsup, atoms.wm_client_machine) == 0);
+    assert(contains_atom(supported, nsup, atoms.wm_window_role) == 0);
+    assert(contains_atom(supported, nsup, atoms.net_wm_window_opacity) == 0);
+    assert(contains_atom(supported, nsup, atoms.net_wm_icon) == 0);
+    assert(contains_atom(supported, nsup, atoms.manager) == 0);
+    assert(contains_atom(supported, nsup, atoms.net_wm_state_shaded) == 0);
+    assert(contains_atom(supported, nsup, atoms.net_wm_action_shade) == 0);
 
     // 4. Truncation and NULL guards
     assert(wm_atoms_get_supported_list(&atoms, supported, 5) == 5);

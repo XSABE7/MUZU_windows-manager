@@ -15,21 +15,12 @@
 #include <X11/keysym.h>
 #include "config_gen.h"
 #include "config_rules.h"
+#include "str_util.h"
 
 #define RELEVANT_MODS (Mod1Mask | Mod4Mask | ControlMask | ShiftMask)
 
-static char *trim(char *s) {
-    while (*s && isspace((unsigned char)*s)) s++;
-    size_t n = strlen(s);
-    while (n > 0 && isspace((unsigned char)s[n - 1])) s[--n] = '\0';
-    return s;
-}
-
-static void discard_rest_of_line(FILE *f, const char *buf) {
-    if (!f || !buf || strchr(buf, '\n') != NULL || feof(f) || ferror(f)) return;
-    int ch;
-    while ((ch = fgetc(f)) != EOF && ch != '\n') {}
-}
+#define trim str_trim_inplace
+#define discard_rest_of_line file_discard_rest_of_line
 
 static const char *resolve_home_dir(void) {
     const char *home = getenv("HOME");
@@ -39,11 +30,23 @@ static const char *resolve_home_dir(void) {
     return NULL;
 }
 
+int config_resolve_muzu_dir(const char *xdg_config_home, const char *home,
+                            char *out, size_t len) {
+    if (!out || len == 0) return 0;
+    if (xdg_config_home && xdg_config_home[0] == '/') {
+        int n = snprintf(out, len, "%s/muzuwm", xdg_config_home);
+        if (n > 0 && (size_t)n < len) return 1;
+        return 0;
+    }
+    if (home && home[0] == '/') {
+        int n = snprintf(out, len, "%s/.config/muzuwm", home);
+        if (n > 0 && (size_t)n < len) return 1;
+    }
+    return 0;
+}
+
 static int config_dir(char *out, size_t len) {
-    const char *home = resolve_home_dir();
-    if (!home) return 0;
-    int n = snprintf(out, len, "%s/.config/muzuwm", home);
-    return (n > 0 && (size_t)n < len);
+    return config_resolve_muzu_dir(getenv("XDG_CONFIG_HOME"), resolve_home_dir(), out, len);
 }
 
 static int config_path(const char *name, char *out, size_t len) {
@@ -94,19 +97,12 @@ int config_get_setting(const char *key, char *out, size_t out_len) {
         read_setting_from_file(path, key, out, out_len)) {
         return 1;
     }
-    if (read_setting_from_file("/etc/muzuwm/muzuwm.conf", key, out, out_len)) {
+    const char *sys_conf = getenv("MUZUWM_SYSTEM_CONFIG");
+    if (!sys_conf) sys_conf = "/etc/muzuwm/muzuwm.conf";
+    if (sys_conf[0] != '\0' && read_setting_from_file(sys_conf, key, out, out_len)) {
         return 1;
     }
     return 0;
-}
-
-int config_get_master_count(void) {
-    char value[32];
-    if (!config_get_setting("master_count", value, sizeof(value))) return 1;
-    char *end = NULL;
-    long count = strtol(value, &end, 10);
-    if (!end || *end != '\0' || count < 1 || count > 8) return 1;
-    return (int)count;
 }
 
 int config_get_workspace_count(void) {
@@ -159,6 +155,17 @@ int config_get_min_window_width(void) {
 
 int config_get_min_window_height(void) {
     return config_get_min_window_dim("min_window_height", 100);
+}
+
+int config_get_window_gap(void) {
+    char value[32];
+    if (!config_get_setting("window_gap", value, sizeof(value))) return 0;
+    char *end = NULL;
+    long v = strtol(value, &end, 10);
+    if (!end || *end != '\0') return 0;
+    if (v < 0) return 0;
+    if (v > 64) return 64;
+    return (int)v;
 }
 
 ClientMode config_get_new_window_behavior(void) {
@@ -218,11 +225,6 @@ static void read_enum_setting(const char *key, const char * const *allowed,
 void config_get_theme_mode(char *out, size_t out_len) {
     static const char * const modes[] = { "light", "dark", "auto" };
     read_enum_setting("theme_mode", modes, 3, "light", out, out_len);
-}
-
-void config_get_theme_backend(char *out, size_t out_len) {
-    static const char * const backends[] = { "auto", "cairo", "gtk3" };
-    read_enum_setting("theme_backend", backends, 3, "gtk3", out, out_len);
 }
 
 static int is_safe_xkb_chars(const char *s, int allow_colon) {
@@ -455,6 +457,47 @@ static int parse_action(char *action, ShortcutActionType *type, int *target_ws, 
     return 1;
 }
 
+static int is_ascii_space(char ch) {
+    return ch == ' ' || ch == '\t' || ch == '\n' || ch == '\r' || ch == '\v' || ch == '\f';
+}
+
+int shortcuts_parse_action_name(const char *action, ShortcutActionType *type,
+                                int *target_ws, char *cmd, size_t cmd_len) {
+    if (!action || !type || !target_ws) return 0;
+
+    char scratch[MAX_EXEC_CMD];
+    char *out_cmd = (cmd && cmd_len > 0) ? cmd : scratch;
+    size_t out_len = (cmd && cmd_len > 0) ? cmd_len : sizeof(scratch);
+
+    char buf[513];
+    size_t max_len = sizeof(buf) - 1;
+    if (cmd && cmd_len > 0 && cmd_len <= max_len - 16) {
+        max_len = cmd_len + 16;
+    }
+
+    size_t raw_len = strnlen(action, max_len + 1);
+    if (raw_len > max_len) {
+        out_cmd[0] = '\0';
+        *target_ws = 0;
+        return 0;
+    }
+
+    memcpy(buf, action, raw_len);
+    buf[raw_len] = '\0';
+
+    char *trimmed = buf;
+    while (*trimmed && is_ascii_space(*trimmed)) trimmed++;
+    size_t tlen = strlen(trimmed);
+    while (tlen > 0 && is_ascii_space(trimmed[tlen - 1])) trimmed[--tlen] = '\0';
+    if (tlen == 0) {
+        out_cmd[0] = '\0';
+        *target_ws = 0;
+        return 0;
+    }
+
+    return parse_action(trimmed, type, target_ws, out_cmd, out_len);
+}
+
 static void shortcuts_set(ShortcutConfig *sc, unsigned int mods, KeySym sym,
                           ShortcutActionType type, int target_ws, const char *cmd) {
     KeySym lo = lower_keysym(sym);
@@ -572,7 +615,7 @@ void shortcuts_load_file(ShortcutConfig *sc, const char *path) {
         if (!parse_combo_target(combo, &mods, &is_mouse, &sym, &button)) continue;
         ShortcutActionType type;
         int target_ws = 0;
-        char cmd[sizeof(sc->bindings[0].exec_cmd)];
+        char cmd[MAX_EXEC_CMD];
         if (!parse_action(action, &type, &target_ws, cmd, sizeof(cmd))) continue;
         if (is_mouse) {
             shortcuts_set_mouse(sc, mods, button, type, cmd);
@@ -754,6 +797,7 @@ static int parse_rule_line(char *line, WindowRule *out_rule) {
     if (strcasecmp(mtype, "class") == 0) out_rule->match_type = RULE_MATCH_CLASS;
     else if (strcasecmp(mtype, "instance") == 0) out_rule->match_type = RULE_MATCH_INSTANCE;
     else if (strcasecmp(mtype, "title") == 0) out_rule->match_type = RULE_MATCH_TITLE;
+    else if (strcasecmp(mtype, "role") == 0) out_rule->match_type = RULE_MATCH_ROLE;
     else return 0;
 
     if (strlen(mval) >= sizeof(out_rule->match_value)) return 0;
@@ -778,7 +822,8 @@ static int parse_rule_line(char *line, WindowRule *out_rule) {
 }
 
 static int rule_matches_client(const WindowRule *r, const char *res_class,
-                               const char *res_name, const char *title) {
+                               const char *res_name, const char *title,
+                               const char *role) {
     const char *target = NULL;
     switch (r->match_type) {
     case RULE_MATCH_CLASS:
@@ -789,6 +834,9 @@ static int rule_matches_client(const WindowRule *r, const char *res_class,
         break;
     case RULE_MATCH_TITLE:
         target = title;
+        break;
+    case RULE_MATCH_ROLE:
+        target = role;
         break;
     }
     return (target && target[0] != '\0' && strcasecmp(r->match_value, target) == 0);
@@ -866,9 +914,9 @@ void config_rules_load_window_rules(WindowRuleList *out) {
     }
 }
 
-int config_rules_match_client(const WindowRuleList *list, const char *res_class,
-                              const char *res_name, const char *title,
-                              WindowRule *out_merged) {
+int config_rules_match_client_ex(const WindowRuleList *list, const char *res_class,
+                                 const char *res_name, const char *title,
+                                 const char *role, WindowRule *out_merged) {
     if (out_merged) {
         memset(out_merged, 0, sizeof(*out_merged));
     }
@@ -880,10 +928,16 @@ int config_rules_match_client(const WindowRuleList *list, const char *res_class,
     int matched = 0;
     for (int i = 0; i < limit; i++) {
         const WindowRule *r = &list->rules[i];
-        if (rule_matches_client(r, res_class, res_name, title)) {
+        if (rule_matches_client(r, res_class, res_name, title, role)) {
             merge_window_rule(out_merged, r);
             matched++;
         }
     }
     return matched;
+}
+
+int config_rules_match_client(const WindowRuleList *list, const char *res_class,
+                              const char *res_name, const char *title,
+                              WindowRule *out_merged) {
+    return config_rules_match_client_ex(list, res_class, res_name, title, NULL, out_merged);
 }

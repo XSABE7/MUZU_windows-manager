@@ -10,10 +10,12 @@
 #include <unistd.h>
 #include <X11/Xlib.h>
 #include <X11/XKBlib.h>
+#include <X11/cursorfont.h>
 #include "actions_internal.h"
 #include "ewmh.h"
 #include "moveresize.h"
 #include "theme.h"
+#include "workspace.h"
 
 void wm_launch_settings_app(void) {
     char exe_path[1024];
@@ -49,30 +51,15 @@ void wm_launch_settings_app(void) {
     signal(SIGPIPE, SIG_DFL);
 
     if (settings_cmd[0] == '\0') {
-        execlp("sh", "sh", "-c",
-               "if command -v muzuwm-settings >/dev/null 2>&1; then "
-               "  if command -v x-terminal-emulator >/dev/null 2>&1; then "
-               "    exec x-terminal-emulator -e muzuwm-settings; "
-               "  elif command -v xterm >/dev/null 2>&1; then "
-               "    exec xterm -bg black -fg white -T 'MUZUwm Settings' -e muzuwm-settings; "
-               "  elif command -v alacritty >/dev/null 2>&1; then "
-               "    exec alacritty -e muzuwm-settings; "
-               "  fi; "
-               "fi",
-               (char *)NULL);
+        execlp("muzuwm-settings", "muzuwm-settings", (char *)NULL);
         _exit(127);
     }
 
     int is_exec = (access(settings_cmd, X_OK) == 0);
     if (is_exec) {
-        execlp("x-terminal-emulator", "x-terminal-emulator", "-e", settings_cmd, (char *)NULL);
-        execlp("xterm", "xterm", "-bg", "black", "-fg", "white", "-T", "MUZUwm Settings", "-e", settings_cmd, (char *)NULL);
-        execlp("alacritty", "alacritty", "-e", settings_cmd, (char *)NULL);
-    } else {
-        execlp("x-terminal-emulator", "x-terminal-emulator", "-e", "python3", settings_cmd, (char *)NULL);
-        execlp("xterm", "xterm", "-bg", "black", "-fg", "white", "-T", "MUZUwm Settings", "-e", "python3", settings_cmd, (char *)NULL);
-        execlp("alacritty", "alacritty", "-e", "python3", settings_cmd, (char *)NULL);
+        execl(settings_cmd, settings_cmd, (char *)NULL);
     }
+    execlp("python3", "python3", settings_cmd, (char *)NULL);
     _exit(127);
 }
 
@@ -82,18 +69,19 @@ void wm_load_appearance_settings(WmState *st) {
     st->desktop_menu_enabled = config_is_desktop_menu_enabled();
     st->min_window_w = config_get_min_window_width();
     st->min_window_h = config_get_min_window_height();
+    st->window_gap = config_get_window_gap();
 
     char theme_mode[32];
-    char theme_backend[32];
     config_get_theme_mode(theme_mode, sizeof(theme_mode));
-    config_get_theme_backend(theme_backend, sizeof(theme_backend));
-    theme_load(&st->theme, theme_mode, theme_backend);
+    GtkTheme reloaded;
+    if (theme_load(&reloaded, theme_mode)) {
+        st->theme = reloaded;
+    } else if (st->debug_enabled) {
+        fprintf(stderr, "muzuwm: debug: GTK3 theme reload failed, keeping previous theme\n");
+    }
     menu_set_theme(&st->desktop_menu, &st->theme);
     alttab_set_theme(&st->alttab, &st->theme);
     snap_preview_apply_theme(st->dpy, &st->snap_preview, &st->theme);
-
-    beb4u_load(st->dpy, &st->beb4u);
-    st->cfg.border_width = beb4u_effective_border_width(&st->beb4u, NULL);
 }
 
 void wm_apply_global_keyboard_layout(WmState *st, int force) {
@@ -152,7 +140,7 @@ void wm_cycle_global_xkb_group(WmState *st) {
 }
 
 void wm_spawn_launcher(void) {
-    config_spawn_command("if command -v rofi >/dev/null 2>&1; then exec rofi -show drun; fi");
+    config_spawn_command(WM_LAUNCHER_CMD);
 }
 
 void wm_spawn_terminal(void) {
@@ -219,7 +207,7 @@ void wm_update_client_focus_button_grabs(Display *d, const Client *c) {
     if (!d || !c || c->win == None) return;
     const unsigned int mouse_locks[4] = { 0, LockMask, Mod2Mask, LockMask | Mod2Mask };
     for (int l = 0; l < 4; l++) {
-        if (c->is_focused) {
+        if (c->is_focused && c->is_stack_top) {
             XUngrabButton(d, Button1, mouse_locks[l], c->win);
             XUngrabButton(d, Button3, mouse_locks[l], c->win);
         } else {
@@ -247,6 +235,20 @@ static BspDir pick_resize_fence_dir(const BspTree *tree, Window win,
     return (BspDir)-1;
 }
 
+static unsigned int resize_dir_cursor_shape(int dir) {
+    switch (dir) {
+        case WM_MOVERESIZE_SIZE_TOPLEFT:     return XC_top_left_corner;
+        case WM_MOVERESIZE_SIZE_TOP:         return XC_top_side;
+        case WM_MOVERESIZE_SIZE_TOPRIGHT:    return XC_top_right_corner;
+        case WM_MOVERESIZE_SIZE_RIGHT:       return XC_right_side;
+        case WM_MOVERESIZE_SIZE_BOTTOMRIGHT: return XC_bottom_right_corner;
+        case WM_MOVERESIZE_SIZE_BOTTOM:      return XC_bottom_side;
+        case WM_MOVERESIZE_SIZE_BOTTOMLEFT:  return XC_bottom_left_corner;
+        case WM_MOVERESIZE_SIZE_LEFT:        return XC_left_side;
+        default:                             return XC_sizing;
+    }
+}
+
 void wm_start_client_drag(WmState *st, Client *c, int is_resize, int resize_dir,
                           int start_x, int start_y) {
     if (!st || !st->dpy || !c || !ewmh_can_drag_client(c)) return;
@@ -255,10 +257,14 @@ void wm_start_client_drag(WmState *st, Client *c, int is_resize, int resize_dir,
         return;
     }
     if (!c->can_fullscreen) return;
+    Cursor cur = XCreateFontCursor(st->dpy, resize_dir_cursor_shape(resize_dir));
     int gs = XGrabPointer(st->dpy, st->root, False,
                           ButtonReleaseMask | PointerMotionMask,
                           GrabModeAsync, GrabModeAsync,
-                          None, None, CurrentTime);
+                          None, cur, CurrentTime);
+    if (cur != None) {
+        XFreeCursor(st->dpy, cur);
+    }
     if (!wm_drag_commit_with_dir(&st->drag, c, is_resize, resize_dir, start_x, start_y, gs)) {
         return;
     }
@@ -280,11 +286,7 @@ void wm_start_client_drag(WmState *st, Client *c, int is_resize, int resize_dir,
 
 void wm_dismiss_desktop_menu(WmState *st) {
     if (!st || !st->dpy) return;
-    int had_gtk_menu = (st->desktop_menu.gtk_menu != NULL);
     menu_hide(st->dpy, &st->desktop_menu);
-    if (!had_gtk_menu) {
-        XUngrabPointer(st->dpy, CurrentTime);
-    }
     Client *refocus = NULL;
     for (Client *curr = st->clients; curr; curr = curr->next) {
         if (curr->is_focused && !curr->is_minimized &&

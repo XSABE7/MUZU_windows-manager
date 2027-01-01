@@ -17,13 +17,18 @@ if command -v xsetroot >/dev/null 2>&1; then
     xsetroot -cursor_name left_ptr
 fi
 
+case "${XDG_CONFIG_HOME:-}" in
+    /*) MUZU_CONFIG_DIR="${XDG_CONFIG_HOME}/muzuwm" ;;
+    *)  MUZU_CONFIG_DIR="${HOME}/.config/muzuwm" ;;
+esac
+
 # Read key from system/user configs with env override ("bool" or "str" mode)
 read_cfg_opt() {
     _key="$1"
     _res="$2"
     _env_val="$3"
     _mode="$4"
-    for _cfg in "/etc/muzuwm/muzuwm.conf" "${HOME}/.config/muzuwm/muzuwm.conf" "${HOME}/.config/muzuwm/settings.conf"; do
+    for _cfg in "/etc/muzuwm/muzuwm.conf" "${MUZU_CONFIG_DIR}/muzuwm.conf" "${MUZU_CONFIG_DIR}/settings.conf"; do
         if [ -r "$_cfg" ] && command -v grep >/dev/null 2>&1; then
             _val=$(grep -E "^[[:space:]]*${_key}[[:space:]]*=" "$_cfg" 2>/dev/null | head -n 1 | sed 's/^[^=]*=//;s/#.*$//;s/^[[:space:]]*//;s/[[:space:]]*$//')
             if [ "$_mode" = "bool" ]; then
@@ -46,7 +51,7 @@ read_cfg_opt() {
 }
 
 # 2. Wallpaper
-WP_PATH="${HOME}/.config/muzuwm/wallpaper.png"
+WP_PATH="${MUZU_CONFIG_DIR}/wallpaper.png"
 if [ -f "$WP_PATH" ] && command -v feh >/dev/null 2>&1; then
     feh --bg-fill "$WP_PATH" &
 elif [ -f "$WP_PATH" ] && command -v xwallpaper >/dev/null 2>&1; then
@@ -77,8 +82,8 @@ if [ "$ENABLE_COMP" = "1" ] && command -v picom >/dev/null 2>&1; then
     fi
     if [ "$_running" = "0" ]; then
         PICOM_CONF=""
-        if [ -r "${HOME}/.config/muzuwm/picom.conf" ]; then
-            PICOM_CONF="${HOME}/.config/muzuwm/picom.conf"
+        if [ -r "${MUZU_CONFIG_DIR}/picom.conf" ]; then
+            PICOM_CONF="${MUZU_CONFIG_DIR}/picom.conf"
         elif [ -r "/etc/muzuwm/picom.conf" ]; then
             PICOM_CONF="/etc/muzuwm/picom.conf"
         fi
@@ -101,7 +106,9 @@ if [ "$ENABLE_POLKIT" = "1" ]; then
         "/usr/libexec/polkit-gnome-authentication-agent-1" \
         "lxpolkit" \
         "lxqt-policykit-agent" \
-        "xfce-polkit"; do
+        "xfce-polkit" \
+        "/usr/libexec/polkit-mate-authentication-agent-1" \
+        "/usr/lib/mate-polkit/polkit-mate-authentication-agent-1"; do
         case "$_cand" in
             /*)
                 if [ -x "$_cand" ]; then
@@ -122,7 +129,7 @@ if [ "$ENABLE_POLKIT" = "1" ]; then
         _polkit_running=0
         if command -v pgrep >/dev/null 2>&1 && command -v id >/dev/null 2>&1; then
             _uid=$(id -u)
-            if pgrep -u "$_uid" -f 'polkit-gnome-authentication-agent-1|lxpolkit|lxqt-policykit-agent|xfce-polkit' >/dev/null 2>&1; then
+            if pgrep -u "$_uid" -f 'polkit-gnome-authentication-agent-1|polkit-mate-authentication-agent-1|lxpolkit|lxqt-policykit-agent|xfce-polkit' >/dev/null 2>&1; then
                 _polkit_running=1
             fi
         fi
@@ -132,24 +139,33 @@ if [ "$ENABLE_POLKIT" = "1" ]; then
     fi
 fi
 
-# 5. Desktop Shell (Fluid LDE / Custom)
-DESKTOP_SHELL=$(read_cfg_opt "desktop_shell" "auto" "${MUZU_DESKTOP_SHELL:-}" "str")
-case "$DESKTOP_SHELL" in
-    none|"")
-        ;;
-    auto)
-        if command -v fluid-session >/dev/null 2>&1; then
-            fluid-session >/dev/null 2>&1 &
-        elif command -v fluid-bar >/dev/null 2>&1; then
-            fluid-bar >/dev/null 2>&1 &
+# 5. Optional Clipboard History Manager
+ENABLE_CLIPBOARD=$(read_cfg_opt "enable_clipboard" "1" "${MUZU_ENABLE_CLIPBOARD:-}" "bool")
+if [ "$ENABLE_CLIPBOARD" = "1" ]; then
+    CLIP_BIN=""
+    for _cb in copyq xfce4-clipman parcellite diodon; do
+        if command -v "$_cb" >/dev/null 2>&1; then
+            CLIP_BIN="$_cb"
+            break
         fi
-        ;;
-    *)
-        if command -v "$DESKTOP_SHELL" >/dev/null 2>&1; then
-            "$DESKTOP_SHELL" >/dev/null 2>&1 &
+    done
+
+    if [ -n "$CLIP_BIN" ]; then
+        _clip_running=0
+        if command -v pgrep >/dev/null 2>&1 && command -v id >/dev/null 2>&1; then
+            _uid=$(id -u)
+            for _cb in copyq xfce4-clipman parcellite diodon; do
+                if pgrep -u "$_uid" -x "$_cb" >/dev/null 2>&1; then
+                    _clip_running=1
+                    break
+                fi
+            done
         fi
-        ;;
-esac
+        if [ "$_clip_running" = "0" ]; then
+            "$CLIP_BIN" >/dev/null 2>&1 &
+        fi
+    fi
+fi
 
 # 6. Optional XDG Autostart (off by default)
 ENABLE_XDG_AUTOSTART=$(read_cfg_opt "enable_xdg_autostart" "0" "${MUZU_ENABLE_XDG_AUTOSTART:-}" "bool")

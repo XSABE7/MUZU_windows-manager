@@ -3,6 +3,7 @@
 # MODIFINE AND PR ARE OPEN WITH APPOVE BY peachyX86SABE7 ONLY
 
 set -e
+unset XDG_CONFIG_HOME
 
 echo "Testing session script syntax..."
 sh -n bin/muzu-session
@@ -18,10 +19,23 @@ echo "Checking config existence..."
 test -f config/muzuwm.conf
 grep -q "enable_alttab" config/muzuwm.conf
 test -f config/picom.conf
+if command -v picom >/dev/null 2>&1 && command -v Xvfb >/dev/null 2>&1 && command -v timeout >/dev/null 2>&1; then
+    echo "Smoke-checking config/picom.conf syntax with picom..."
+    Xvfb :95 -screen 0 640x480x24 >/dev/null 2>&1 &
+    XVFB_PID=$!
+    sleep 0.2
+    PICOM_ERR=$(DISPLAY=:95 timeout 1 picom --config config/picom.conf --backend dummy --log-level warn 2>&1 || true)
+    kill "$XVFB_PID" 2>/dev/null || true
+    wait "$XVFB_PID" 2>/dev/null || true
+    ! echo "$PICOM_ERR" | grep -qiE "parse_config|invalid option|failed to get configuration|unknown option|syntax error|unexpected"
+fi
 test ! -e config/rofi/config.rasi
 test ! -e config/panel/tint2rc
 ! grep -qE "tint2|rofi|plank" bin/muzu-session
 ! grep -q "mzshell" bin/muzu-session
+! grep -qE "desktop_shell|MUZU_DESKTOP_SHELL|fluid-session|fluid-bar" bin/muzu-session
+grep -q "enable_clipboard" config/muzuwm.conf
+grep -q "polkit-mate-authentication-agent-1" bin/muzu-session
 test -f config/muzuwm-portals.conf
 grep -q "org.freedesktop.impl.portal.FileChooser=gtk" config/muzuwm-portals.conf
 python3 -B -c "import py_compile; py_compile.compile('Python/muzuwm_settings.py', '/tmp/muzuwm_settings_check.pyc', doraise=True); py_compile.compile('bin/muzu', '/tmp/muzu_cli_check.pyc', doraise=True)"
@@ -47,9 +61,6 @@ test ! -e "$DEST/usr/bin/muzuwm-updater"
 test -f "$DEST/usr/share/xsessions/muzuwm.desktop"
 test -f "$DEST/usr/share/xdg-desktop-portal/muzuwm-portals.conf"
 test -d "$DEST/etc/muzuwm"
-test -f "$DEST/etc/muzuwm/VERSION"
-cmp -s VERSION "$DEST/etc/muzuwm/VERSION"
-test -f "$DEST/etc/muzuwm/b4u.conf"
 test -f "$DEST/etc/muzuwm/shortcuts.conf"
 test -f "$DEST/etc/muzuwm/picom.conf"
 test ! -e "$DEST/etc/muzuwm/tint2rc"
@@ -89,7 +100,7 @@ trap 'rm -rf "$STUB_DIR"' EXIT
 mkdir -p "$STUB_DIR/bin" "$STUB_DIR/home/.config/muzuwm"
 printf '#!/bin/sh\nexit 0\n' > "$STUB_DIR/bin/muzuwm"
 printf '#!/bin/sh\nexit 0\n' > "$STUB_DIR/bin/id"
-printf '#!/bin/sh\n[ "${STUB_PGREP_MATCH:-0}" = "1" ] && exit 0 || exit 1\n' > "$STUB_DIR/bin/pgrep"
+printf '#!/bin/sh\nprintf "%%s\\n" "$*" >> "%s/pgrep.log"\n[ "${STUB_PGREP_MATCH:-0}" = "1" ] && exit 0 || exit 1\n' "$STUB_DIR" > "$STUB_DIR/bin/pgrep"
 printf '#!/bin/sh\nprintf "%%s\\n" "$*" >> "%s/picom.log"\n' "$STUB_DIR" > "$STUB_DIR/bin/picom"
 chmod +x "$STUB_DIR/bin/"*
 printf '# stub picom.conf\n' > "$STUB_DIR/home/.config/muzuwm/picom.conf"
@@ -122,13 +133,13 @@ test ! -s "$STUB_DIR/picom.log"
 rm -rf "$STUB_DIR"
 trap - EXIT
 
-echo "Testing session script D-Bus env sync, polkit, Fluid LDE shell, and XDG autostart..."
+echo "Testing session script D-Bus env sync, polkit, clipboard daemon, and XDG autostart..."
 STUB_DIR=$(mktemp -d)
 trap 'rm -rf "$STUB_DIR"' EXIT
 mkdir -p "$STUB_DIR/bin" "$STUB_DIR/home/.config/muzuwm"
 printf '#!/bin/sh\nexit 0\n' > "$STUB_DIR/bin/muzuwm"
 printf '#!/bin/sh\necho 1000\n' > "$STUB_DIR/bin/id"
-printf '#!/bin/sh\n[ "${STUB_PGREP_MATCH:-0}" = "1" ] && exit 0 || exit 1\n' > "$STUB_DIR/bin/pgrep"
+printf '#!/bin/sh\nprintf "%%s\\n" "$*" >> "%s/pgrep.log"\n[ "${STUB_PGREP_MATCH:-0}" = "1" ] && exit 0 || exit 1\n' "$STUB_DIR" > "$STUB_DIR/bin/pgrep"
 cat << EOF > "$STUB_DIR/bin/dbus-update-activation-environment"
 #!/bin/sh
 printf "%s\n" "\$*" >> "$STUB_DIR/dbus.log"
@@ -137,24 +148,30 @@ if [ "\${STUB_DBUS_SYSTEMD_FAIL:-0}" = "1" ] && [ "\${1:-}" = "--systemd" ]; the
 fi
 exit 0
 EOF
-printf '#!/bin/sh\nprintf "%%s\\n" "$*" >> "%s/fluid-session.log"\n' "$STUB_DIR" > "$STUB_DIR/bin/fluid-session"
 printf '#!/bin/sh\nprintf "%%s\\n" "$*" >> "%s/lxpolkit.log"\n' "$STUB_DIR" > "$STUB_DIR/bin/lxpolkit"
+printf '#!/bin/sh\nprintf "%%s\\n" "$*" >> "%s/copyq.log"\n' "$STUB_DIR" > "$STUB_DIR/bin/copyq"
+printf '#!/bin/sh\nprintf "%%s\\n" "$*" >> "%s/clipman.log"\n' "$STUB_DIR" > "$STUB_DIR/bin/xfce4-clipman"
 printf '#!/bin/sh\nprintf "%%s\\n" "$*" >> "%s/dex.log"\n' "$STUB_DIR" > "$STUB_DIR/bin/dex"
 chmod +x "$STUB_DIR/bin/"*
 
-# (1) Default: dbus sync, polkit=1 (lxpolkit once), shell=auto (fluid-session once), xdg_autostart=0 (dex skipped)
+# (1) Default: dbus sync, polkit=1 (lxpolkit once), clipboard=1 (copyq preferred over xfce4-clipman), xdg_autostart=0 (dex skipped)
+: > "$STUB_DIR/pgrep.log"
 HOME="$STUB_DIR/home" PATH="$STUB_DIR/bin:/usr/bin:/bin" /bin/sh bin/muzu-session
 sleep 0.1
 test "$(wc -l < "$STUB_DIR/dbus.log")" -eq 1
 grep -q -- "--systemd DISPLAY XAUTHORITY XDG_CURRENT_DESKTOP XDG_SESSION_DESKTOP" "$STUB_DIR/dbus.log"
 test "$(wc -l < "$STUB_DIR/lxpolkit.log")" -eq 1
-test "$(wc -l < "$STUB_DIR/fluid-session.log")" -eq 1
+test "$(wc -l < "$STUB_DIR/copyq.log")" -eq 1
+test ! -s "$STUB_DIR/clipman.log"
 test ! -s "$STUB_DIR/dex.log"
+grep -q -- "-u 1000 -f .*polkit-mate-authentication-agent-1" "$STUB_DIR/pgrep.log"
+grep -qx -- "-u 1000 -x copyq" "$STUB_DIR/pgrep.log"
+grep -qx -- "-u 1000 -x xfce4-clipman" "$STUB_DIR/pgrep.log"
 
 # (2) dbus-update-activation-environment fallback when --systemd returns 1
 : > "$STUB_DIR/dbus.log"
 : > "$STUB_DIR/lxpolkit.log"
-: > "$STUB_DIR/fluid-session.log"
+: > "$STUB_DIR/copyq.log"
 STUB_DBUS_SYSTEMD_FAIL=1 HOME="$STUB_DIR/home" PATH="$STUB_DIR/bin:/usr/bin:/bin" /bin/sh bin/muzu-session
 sleep 0.1
 test "$(wc -l < "$STUB_DIR/dbus.log")" -eq 2
@@ -168,37 +185,88 @@ HOME="$STUB_DIR/home" PATH="$STUB_DIR/bin:/usr/bin:/bin" /bin/sh bin/muzu-sessio
 sleep 0.1
 test ! -s "$STUB_DIR/lxpolkit.log"
 
-# (4) desktop_shell = none suppresses fluid-session
-: > "$STUB_DIR/fluid-session.log"
-printf 'desktop_shell = none\n' > "$STUB_DIR/home/.config/muzuwm/muzuwm.conf"
-HOME="$STUB_DIR/home" PATH="$STUB_DIR/bin:/usr/bin:/bin" /bin/sh bin/muzu-session
-sleep 0.1
-test ! -s "$STUB_DIR/fluid-session.log"
-
-# (5) STUB_PGREP_MATCH=1 suppresses duplicate lxpolkit launch
+# (4) STUB_PGREP_MATCH=1 suppresses duplicate lxpolkit and copyq launch
 : > "$STUB_DIR/lxpolkit.log"
+: > "$STUB_DIR/copyq.log"
 printf 'enable_polkit = 1\n' > "$STUB_DIR/home/.config/muzuwm/muzuwm.conf"
 STUB_PGREP_MATCH=1 HOME="$STUB_DIR/home" PATH="$STUB_DIR/bin:/usr/bin:/bin" /bin/sh bin/muzu-session
 sleep 0.1
 test ! -s "$STUB_DIR/lxpolkit.log"
+test ! -s "$STUB_DIR/copyq.log"
 
-# (6) MUZU_ENABLE_XDG_AUTOSTART=1 launches dex --autostart --environment MUZUwm once
+# (5) MUZU_ENABLE_CLIPBOARD=0 suppresses clipboard launch even when config enables it
+: > "$STUB_DIR/copyq.log"
+: > "$STUB_DIR/clipman.log"
+printf 'enable_clipboard = 1\n' > "$STUB_DIR/home/.config/muzuwm/muzuwm.conf"
+MUZU_ENABLE_CLIPBOARD=0 HOME="$STUB_DIR/home" PATH="$STUB_DIR/bin:/usr/bin:/bin" /bin/sh bin/muzu-session
+sleep 0.1
+test ! -s "$STUB_DIR/copyq.log"
+test ! -s "$STUB_DIR/clipman.log"
+
+# (6) When copyq is absent and xfce4-clipman is present, xfce4-clipman launches once
+rm -f "$STUB_DIR/bin/copyq"
+: > "$STUB_DIR/clipman.log"
+HOME="$STUB_DIR/home" PATH="$STUB_DIR/bin:/usr/bin:/bin" /bin/sh bin/muzu-session
+sleep 0.1
+test "$(wc -l < "$STUB_DIR/clipman.log")" -eq 1
+
+# (7) MUZU_ENABLE_XDG_AUTOSTART=1 launches dex --autostart --environment MUZUwm once
 : > "$STUB_DIR/dex.log"
 MUZU_ENABLE_XDG_AUTOSTART=1 HOME="$STUB_DIR/home" PATH="$STUB_DIR/bin:/usr/bin:/bin" /bin/sh bin/muzu-session
 sleep 0.1
 test "$(wc -l < "$STUB_DIR/dex.log")" -eq 1
 grep -qx -- "--autostart --environment MUZUwm" "$STUB_DIR/dex.log"
 
-# (7) desktop_shell = auto with only fluid-bar present launches fluid-bar once
-rm -f "$STUB_DIR/bin/fluid-session"
-printf '#!/bin/sh\nprintf "%%s\\n" "$*" >> "%s/fluid-bar.log"\n' "$STUB_DIR" > "$STUB_DIR/bin/fluid-bar"
-chmod +x "$STUB_DIR/bin/fluid-bar"
-printf 'desktop_shell = auto\n' > "$STUB_DIR/home/.config/muzuwm/muzuwm.conf"
+# (8) enable_clipboard = 0 in config file suppresses clipboard daemon launch
+: > "$STUB_DIR/clipman.log"
+printf 'enable_clipboard = 0\n' > "$STUB_DIR/home/.config/muzuwm/muzuwm.conf"
 HOME="$STUB_DIR/home" PATH="$STUB_DIR/bin:/usr/bin:/bin" /bin/sh bin/muzu-session
 sleep 0.1
-test "$(wc -l < "$STUB_DIR/fluid-bar.log")" -eq 1
+test ! -s "$STUB_DIR/clipman.log"
 
 rm -rf "$STUB_DIR"
+trap - EXIT
+
+echo "Testing wm_spawn_launcher fallback chain (rofi -> xfce4-appfinder -> dmenu_run)..."
+LDIR=$(mktemp -d)
+trap 'rm -rf "$LDIR"' EXIT
+mkdir -p "$LDIR/bin"
+cat << 'EOF' > "$LDIR/print_launcher.c"
+#include <stdio.h>
+#include "actions.h"
+int main(void) {
+    puts(WM_LAUNCHER_CMD);
+    return 0;
+}
+EOF
+${CC:-gcc} -Iinclude $(pkg-config --cflags cairo x11 xrandr xext) "$LDIR/print_launcher.c" -o "$LDIR/print_launcher"
+LAUNCHER_CMD=$("$LDIR/print_launcher")
+printf '#!/bin/sh\nprintf "rofi %%s\\n" "$*" >> "%s/launcher.log"\n' "$LDIR" > "$LDIR/bin/rofi"
+printf '#!/bin/sh\nprintf "appfinder %%s\\n" "$*" >> "%s/launcher.log"\n' "$LDIR" > "$LDIR/bin/xfce4-appfinder"
+printf '#!/bin/sh\nprintf "dmenu %%s\\n" "$*" >> "%s/launcher.log"\n' "$LDIR" > "$LDIR/bin/dmenu_run"
+chmod +x "$LDIR/bin/"*
+
+# (a) All three present -> rofi -show drun
+: > "$LDIR/launcher.log"
+PATH="$LDIR/bin" /bin/sh -c "$LAUNCHER_CMD"
+test "$(cat "$LDIR/launcher.log")" = "rofi -show drun"
+# (b) No rofi -> xfce4-appfinder --collapsed
+rm -f "$LDIR/bin/rofi"
+: > "$LDIR/launcher.log"
+PATH="$LDIR/bin" /bin/sh -c "$LAUNCHER_CMD"
+test "$(cat "$LDIR/launcher.log")" = "appfinder --collapsed"
+# (c) Only dmenu_run -> dmenu_run
+rm -f "$LDIR/bin/xfce4-appfinder"
+: > "$LDIR/launcher.log"
+PATH="$LDIR/bin" /bin/sh -c "$LAUNCHER_CMD"
+test "$(cat "$LDIR/launcher.log")" = "dmenu "
+# (d) None present -> clean exit 0, nothing invoked
+rm -f "$LDIR/bin/dmenu_run"
+: > "$LDIR/launcher.log"
+PATH="$LDIR/bin" /bin/sh -c "$LAUNCHER_CMD"
+test ! -s "$LDIR/launcher.log"
+
+rm -rf "$LDIR"
 trap - EXIT
 
 rm -rf "$DEST"

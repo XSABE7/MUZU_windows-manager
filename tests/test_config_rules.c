@@ -16,7 +16,10 @@ int main(void) {
     char tmp_dir[] = "/tmp/muzuwm_test_rules_XXXXXX";
     assert(mkdtemp(tmp_dir) != NULL);
     const char *orig_home = getenv("HOME");
+    const char *orig_xdg = getenv("XDG_CONFIG_HOME");
     setenv("HOME", tmp_dir, 1);
+    unsetenv("XDG_CONFIG_HOME");
+    setenv("MUZUWM_SYSTEM_CONFIG", "", 1);
 
     // 1. Ensure default config files are created
     config_rules_ensure_files();
@@ -25,24 +28,19 @@ int main(void) {
     snprintf(sc_path, sizeof(sc_path), "%s/.config/muzuwm/shortcuts.conf", tmp_dir);
 
     assert(access(sc_path, R_OK) == 0);
-    char b4u_path[512];
-    snprintf(b4u_path, sizeof(b4u_path), "%s/.config/muzuwm/b4u.conf", tmp_dir);
-    assert(access(b4u_path, R_OK) == 0);
 
     // Settings app values: absent settings use a safe single master default.
     char value[64];
     assert(config_get_setting("__muzu_test_absent_key__", value, sizeof(value)) == 0);
-    assert(config_get_master_count() == 1);
     assert(config_is_alttab_enabled() == 1);
     char settings_path[512];
     snprintf(settings_path, sizeof(settings_path), "%s/.config/muzuwm/settings.conf", tmp_dir);
     FILE *f = fopen(settings_path, "w");
     assert(f != NULL);
-    fprintf(f, "keyboard_layouts=us,th\nmaster_count=2\nenable_alttab=0\n");
+    fprintf(f, "keyboard_layouts=us,th\nenable_alttab=0\n");
     fclose(f);
     assert(config_get_setting("keyboard_layouts", value, sizeof(value)) == 1);
     assert(strcmp(value, "us,th") == 0);
-    assert(config_get_master_count() == 2);
     assert(config_is_alttab_enabled() == 0);
 
     f = fopen(settings_path, "w");
@@ -205,10 +203,10 @@ int main(void) {
     assert(f != NULL);
     fprintf(f, "# ");
     for (int i = 0; i < 509; i++) fputc('a', f);
-    fprintf(f, "workspace_count=9\nmaster_count=2\n");
+    fprintf(f, "workspace_count=9\nenable_alttab=0\n");
     fclose(f);
     assert(config_get_workspace_count() == 4);
-    assert(config_get_master_count() == 2);
+    assert(config_is_alttab_enabled() == 0);
 
     f = fopen(sc_path, "w");
     assert(f != NULL);
@@ -230,8 +228,6 @@ int main(void) {
     char theme_buf[32];
     config_get_theme_mode(theme_buf, sizeof(theme_buf));
     assert(strcmp(theme_buf, "light") == 0);
-    config_get_theme_backend(theme_buf, sizeof(theme_buf));
-    assert(strcmp(theme_buf, "gtk3") == 0);
 
     unsigned short r16 = 0, g16 = 0, b16 = 0;
     assert(config_parse_hex_color("#4a4a4a", &r16, &g16, &b16) == 1);
@@ -251,26 +247,20 @@ int main(void) {
     assert(config_is_desktop_menu_enabled() == 0);
     config_get_theme_mode(theme_buf, sizeof(theme_buf));
     assert(strcmp(theme_buf, "dark") == 0);
-    config_get_theme_backend(theme_buf, sizeof(theme_buf));
-    assert(strcmp(theme_buf, "cairo") == 0);
 
     f = fopen(settings_path, "w");
     assert(f != NULL);
-    fprintf(f, "theme_mode=AUTO\ntheme_backend=GTK3\n");
+    fprintf(f, "theme_mode=AUTO\n");
     fclose(f);
     config_get_theme_mode(theme_buf, sizeof(theme_buf));
     assert(strcmp(theme_buf, "auto") == 0);
-    config_get_theme_backend(theme_buf, sizeof(theme_buf));
-    assert(strcmp(theme_buf, "gtk3") == 0);
 
     f = fopen(settings_path, "w");
     assert(f != NULL);
-    fprintf(f, "theme_mode=midnight\ntheme_backend=wayland\nmin_window_width=250\nmin_window_height=180\n");
+    fprintf(f, "theme_mode=midnight\nmin_window_width=250\nmin_window_height=180\n");
     fclose(f);
     config_get_theme_mode(theme_buf, sizeof(theme_buf));
     assert(strcmp(theme_buf, "light") == 0);
-    config_get_theme_backend(theme_buf, sizeof(theme_buf));
-    assert(strcmp(theme_buf, "gtk3") == 0);
     assert(config_get_min_window_width() == 250);
     assert(config_get_min_window_height() == 180);
 
@@ -637,20 +627,195 @@ int main(void) {
     mb_m3 = shortcuts_match_mouse(&tsc, Mod4Mask, Button3);
     assert(mb_m3 && mb_m3->type == SHORTCUT_ACT_RESIZE_WINDOW);
 
-    // Overlong exec command (>= 128 bytes) must be rejected instead of silently truncated
+    // 14. Long exec command (158 bytes) and Print / XF86Audio* keysyms parse cleanly
+    const char *shot_cmd =
+        "if command -v xfce4-screenshooter >/dev/null 2>&1; then exec xfce4-screenshooter -r -c; "
+        "elif command -v flameshot >/dev/null 2>&1; then exec flameshot gui; fi";
+    char sc_media_path[512];
+    snprintf(sc_media_path, sizeof(sc_media_path), "%s/shortcuts_media.conf", tmp_dir);
+    f = fopen(sc_media_path, "w");
+    assert(f != NULL);
+    fprintf(f,
+            "Print = exec %s\n"
+            "Shift+Print = exec xfce4-screenshooter -f -c\n"
+            "Alt+Print = exec xfce4-screenshooter -w -c\n"
+            "Super+Print = exec xfce4-screenshooter -r\n"
+            "XF86AudioRaiseVolume = exec wpctl set-volume -l 1.5 @DEFAULT_AUDIO_SINK@ 5%%+\n"
+            "XF86AudioLowerVolume = exec wpctl set-volume @DEFAULT_AUDIO_SINK@ 5%%-\n"
+            "XF86AudioMute = exec wpctl set-mute @DEFAULT_AUDIO_SINK@ toggle\n",
+            shot_cmd);
+    fclose(f);
+    memset(&tsc, 0, sizeof(tsc));
+    shortcuts_load_file(&tsc, sc_media_path);
+    tb = shortcuts_match_event(&tsc, 0, XK_Print);
+    assert(tb != NULL && tb->type == SHORTCUT_ACT_EXEC && strcmp(tb->exec_cmd, shot_cmd) == 0);
+    assert(shortcuts_match_event(&tsc, ShiftMask, XK_Print) != NULL);
+    assert(shortcuts_match_event(&tsc, Mod1Mask, XK_Print) != NULL);
+    assert(shortcuts_match_event(&tsc, Mod4Mask, XK_Print) != NULL);
+    assert(shortcuts_match_event(&tsc, 0, XStringToKeysym("XF86AudioRaiseVolume")) != NULL);
+    assert(shortcuts_match_event(&tsc, 0, XStringToKeysym("XF86AudioLowerVolume")) != NULL);
+    assert(shortcuts_match_event(&tsc, 0, XStringToKeysym("XF86AudioMute")) != NULL);
+
+    // Verify repo config/shortcuts.conf parses all essential app, screenshot, and audio bindings
+    memset(&tsc, 0, sizeof(tsc));
+    shortcuts_load_file(&tsc, "config/shortcuts.conf");
+    assert(shortcuts_match_event(&tsc, Mod4Mask, XK_Return) != NULL);
+    assert(shortcuts_match_event(&tsc, Mod4Mask, XK_b) != NULL);
+    assert(shortcuts_match_event(&tsc, Mod4Mask, XK_e) != NULL);
+    assert(shortcuts_match_event(&tsc, Mod4Mask, XK_d) != NULL);
+    tb = shortcuts_match_event(&tsc, Mod4Mask, XK_v);
+    assert(tb != NULL && tb->type == SHORTCUT_ACT_EXEC &&
+           strcmp(tb->exec_cmd,
+                  "if command -v copyq >/dev/null 2>&1; then exec copyq toggle; "
+                  "elif command -v xfce4-popup-clipman >/dev/null 2>&1; then exec xfce4-popup-clipman; fi") == 0);
+    tb = shortcuts_match_event(&tsc, 0, XK_Print);
+    assert(tb != NULL && tb->type == SHORTCUT_ACT_EXEC && strcmp(tb->exec_cmd, shot_cmd) == 0);
+    tb = shortcuts_match_event(&tsc, ShiftMask, XK_Print);
+    assert(tb != NULL && tb->type == SHORTCUT_ACT_EXEC &&
+           strcmp(tb->exec_cmd,
+                  "if command -v xfce4-screenshooter >/dev/null 2>&1; then exec xfce4-screenshooter -f -c; "
+                  "elif command -v flameshot >/dev/null 2>&1; then exec flameshot full -c; fi") == 0);
+    tb = shortcuts_match_event(&tsc, Mod1Mask, XK_Print);
+    assert(tb != NULL && tb->type == SHORTCUT_ACT_EXEC &&
+           strcmp(tb->exec_cmd,
+                  "if command -v xfce4-screenshooter >/dev/null 2>&1; then exec xfce4-screenshooter -w -c; fi") == 0);
+    tb = shortcuts_match_event(&tsc, Mod4Mask, XK_Print);
+    assert(tb != NULL && tb->type == SHORTCUT_ACT_EXEC &&
+           strcmp(tb->exec_cmd,
+                  "if command -v xfce4-screenshooter >/dev/null 2>&1; then exec xfce4-screenshooter -r; "
+                  "elif command -v flameshot >/dev/null 2>&1; then exec flameshot gui; fi") == 0);
+    assert(shortcuts_match_event(&tsc, 0, XStringToKeysym("XF86AudioRaiseVolume")) != NULL);
+    assert(shortcuts_match_event(&tsc, 0, XStringToKeysym("XF86AudioLowerVolume")) != NULL);
+    assert(shortcuts_match_event(&tsc, 0, XStringToKeysym("XF86AudioMute")) != NULL);
+
+    // Exact boundary: MAX_EXEC_CMD - 1 (255 bytes) accepted, MAX_EXEC_CMD (256 bytes) rejected
     char sc_overlong_path[512];
     snprintf(sc_overlong_path, sizeof(sc_overlong_path), "%s/shortcuts_overlong.conf", tmp_dir);
     f = fopen(sc_overlong_path, "w");
     assert(f != NULL);
-    fprintf(f, "Super+y = exec ");
-    for (int i = 0; i < 160; i++) fputc('a', f);
+    fprintf(f, "Super+u = exec ");
+    for (int i = 0; i < MAX_EXEC_CMD - 1; i++) fputc('b', f);
+    fprintf(f, "\nSuper+y = exec ");
+    for (int i = 0; i < MAX_EXEC_CMD; i++) fputc('a', f);
     fputc('\n', f);
     fclose(f);
     memset(&tsc, 0, sizeof(tsc));
     shortcuts_load_file(&tsc, sc_overlong_path);
+    tb = shortcuts_match_event(&tsc, Mod4Mask, XK_u);
+    assert(tb != NULL && tb->type == SHORTCUT_ACT_EXEC && strlen(tb->exec_cmd) == MAX_EXEC_CMD - 1);
     assert(shortcuts_match_event(&tsc, Mod4Mask, XK_y) == NULL);
 
+    // 15. Shared shortcuts_parse_action_name() helper
+    ShortcutActionType act_type = SHORTCUT_ACT_NONE;
+    int act_ws = -1;
+    char act_cmd[MAX_EXEC_CMD];
+
+    assert(shortcuts_parse_action_name("tile_left", &act_type, &act_ws, act_cmd, sizeof(act_cmd)) == 1);
+    assert(act_type == SHORTCUT_ACT_TILE_LEFT && act_cmd[0] == '\0');
+
+    assert(shortcuts_parse_action_name("  workspace_3\t", &act_type, &act_ws, act_cmd, sizeof(act_cmd)) == 1);
+    assert(act_type == SHORTCUT_ACT_WS_SWITCH && act_ws == 2 && act_cmd[0] == '\0');
+
+    assert(shortcuts_parse_action_name("move_workspace_4", &act_type, &act_ws, act_cmd, sizeof(act_cmd)) == 1);
+    assert(act_type == SHORTCUT_ACT_WS_MOVE && act_ws == 3 && act_cmd[0] == '\0');
+
+    char mutable_exec[] = "  exec xterm  ";
+    assert(shortcuts_parse_action_name(mutable_exec, &act_type, &act_ws, act_cmd, sizeof(act_cmd)) == 1);
+    assert(act_type == SHORTCUT_ACT_EXEC && strcmp(act_cmd, "xterm") == 0);
+    assert(strcmp(mutable_exec, "  exec xterm  ") == 0);
+
+    /* Invalid / boundary inputs return 0 */
+    assert(shortcuts_parse_action_name("workspace_0", &act_type, &act_ws, act_cmd, sizeof(act_cmd)) == 0);
+    assert(shortcuts_parse_action_name("workspace_11", &act_type, &act_ws, act_cmd, sizeof(act_cmd)) == 0);
+    assert(shortcuts_parse_action_name("nonexistent", &act_type, &act_ws, act_cmd, sizeof(act_cmd)) == 0);
+    assert(shortcuts_parse_action_name(NULL, &act_type, &act_ws, act_cmd, sizeof(act_cmd)) == 0);
+    assert(shortcuts_parse_action_name("", &act_type, &act_ws, act_cmd, sizeof(act_cmd)) == 0);
+    assert(shortcuts_parse_action_name("   \t\n ", &act_type, &act_ws, act_cmd, sizeof(act_cmd)) == 0);
+    assert(shortcuts_parse_action_name("tile_left", NULL, &act_ws, act_cmd, sizeof(act_cmd)) == 0);
+    assert(shortcuts_parse_action_name("tile_left", &act_type, NULL, act_cmd, sizeof(act_cmd)) == 0);
+
+    /* Caller may pass NULL/0 for cmd when exec command string is not needed */
+    assert(shortcuts_parse_action_name("tile_right", &act_type, &act_ws, NULL, 0) == 1);
+    assert(act_type == SHORTCUT_ACT_TILE_RIGHT);
+    assert(shortcuts_parse_action_name("exec xterm", &act_type, &act_ws, NULL, 0) == 1);
+    assert(act_type == SHORTCUT_ACT_EXEC);
+
+    /* Overlong action string (> cmd_len + 16 and > 512) rejected */
+    char overlong_action[600];
+    memset(overlong_action, 'a', sizeof(overlong_action) - 1);
+    overlong_action[sizeof(overlong_action) - 1] = '\0';
+    assert(shortcuts_parse_action_name(overlong_action, &act_type, &act_ws, act_cmd, sizeof(act_cmd)) == 0);
+    assert(shortcuts_parse_action_name(overlong_action, &act_type, &act_ws, NULL, 0) == 0);
+
+    char small_cmd[8];
+    assert(shortcuts_parse_action_name("exec too_long_command_for_small_cmd", &act_type, &act_ws, small_cmd, sizeof(small_cmd)) == 0);
+
+    /* Test XDG_CONFIG_HOME resolution helper */
+    char cfg_buf[128];
+    assert(config_resolve_muzu_dir("/tmp/myxdg", "/home/u", cfg_buf, sizeof(cfg_buf)) == 1);
+    assert(strcmp(cfg_buf, "/tmp/myxdg/muzuwm") == 0);
+    assert(config_resolve_muzu_dir("relative/bad", "/home/u", cfg_buf, sizeof(cfg_buf)) == 1);
+    assert(strcmp(cfg_buf, "/home/u/.config/muzuwm") == 0);
+    assert(config_resolve_muzu_dir(NULL, "/home/u", cfg_buf, sizeof(cfg_buf)) == 1);
+    assert(strcmp(cfg_buf, "/home/u/.config/muzuwm") == 0);
+    assert(config_resolve_muzu_dir(NULL, NULL, cfg_buf, sizeof(cfg_buf)) == 0);
+    assert(config_resolve_muzu_dir("/tmp/myxdg", "/home/u", cfg_buf, 5) == 0);
+
+    /* Test role: window rule matching */
+    char role_path[512];
+    snprintf(role_path, sizeof(role_path), "%s/role_rules.conf", tmp_dir);
+    FILE *rf = fopen(role_path, "w");
+    assert(rf != NULL);
+    fputs("role:Preferences = mode=float, center=1\n", rf);
+    fclose(rf);
+    WindowRuleList rlist;
+    config_rules_load_window_rules_file(&rlist, role_path);
+    WindowRule role_matched;
+    assert(config_rules_match_client_ex(&rlist, "Firefox", "firefox", "Settings", "Preferences", &role_matched) == 1);
+    assert(role_matched.has_mode && role_matched.mode == CLIENT_FLOATING && role_matched.has_center && role_matched.center == 1);
+    assert(config_rules_match_client_ex(&rlist, "Firefox", "firefox", "Settings", "browser", &role_matched) == 0);
+    assert(config_rules_match_client(&rlist, "Firefox", "firefox", "Settings", &role_matched) == 0);
+
+    /* Test window_gap config setting (default 0, clamp [0, 64]) */
+    {
+        char gap_cfg[512];
+        snprintf(gap_cfg, sizeof(gap_cfg), "%s/.config/muzuwm/settings.conf", tmp_dir);
+        unsetenv("XDG_CONFIG_HOME");
+        setenv("HOME", tmp_dir, 1);
+
+        FILE *gf = fopen(gap_cfg, "w");
+        assert(gf != NULL);
+        fputs("workspace_count = 4\n", gf);
+        fclose(gf);
+        assert(config_get_window_gap() == 0);
+
+        gf = fopen(gap_cfg, "w");
+        assert(gf != NULL);
+        fputs("window_gap = 12\n", gf);
+        fclose(gf);
+        assert(config_get_window_gap() == 12);
+
+        gf = fopen(gap_cfg, "w");
+        assert(gf != NULL);
+        fputs("window_gap = -5\n", gf);
+        fclose(gf);
+        assert(config_get_window_gap() == 0);
+
+        gf = fopen(gap_cfg, "w");
+        assert(gf != NULL);
+        fputs("window_gap = 200\n", gf);
+        fclose(gf);
+        assert(config_get_window_gap() == 64);
+
+        gf = fopen(gap_cfg, "w");
+        assert(gf != NULL);
+        fputs("window_gap = abc\n", gf);
+        fclose(gf);
+        assert(config_get_window_gap() == 0);
+    }
+
     if (orig_home) setenv("HOME", orig_home, 1);
+    if (orig_xdg) setenv("XDG_CONFIG_HOME", orig_xdg, 1);
     char rm_cmd[600];
     snprintf(rm_cmd, sizeof(rm_cmd), "rm -rf %s", tmp_dir);
     assert(system(rm_cmd) == 0);

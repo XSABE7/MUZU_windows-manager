@@ -26,7 +26,6 @@ int main(void) {
         .mon_y = 0,
         .screen_width = 1920,
         .screen_height = 1080,
-        .master_count = 1,
         .current_workspace = 0
     };
     Client *head = NULL;
@@ -128,6 +127,15 @@ int main(void) {
     assert(workspace_slide_hint(1, -1, 1) == NULL);
     workspace_set_slide_hint(NULL, None, "slide_out_left");
     workspace_set_slide_hint(NULL, None, NULL);
+
+    // Test 6: _NET_DESKTOP_NAMES formatting
+    char names_buf[64];
+    int nlen = workspace_format_desktop_names(4, names_buf, (int)sizeof(names_buf));
+    assert(nlen == 8);
+    assert(memcmp(names_buf, "1\0" "2\0" "3\0" "4\0", 8) == 0);
+    assert(workspace_format_desktop_names(0, names_buf, (int)sizeof(names_buf)) == 0);
+    assert(workspace_format_desktop_names(4, NULL, 64) == 0);
+    assert(workspace_format_desktop_names(4, names_buf, 0) == 0);
 
     free_clients(&head);
     printf("test_workspace passed!\n");
