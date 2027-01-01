@@ -21,6 +21,7 @@
 #include "color.h"
 #include "font.h"
 #include "mask.h"
+#include "image.h"
 #include "theme.h"
 #include "icon.h"
 #include <X11/Xlib.h>
@@ -1508,6 +1509,27 @@ static RrPixel32* read_c_image(gint width, gint height, const guint8 *data)
     return im;
 }
 
+static RrImage *read_button_image(const gchar *path, const gchar *btnname, const gchar *suffix)
+{
+    if (!path || !btnname || !suffix) return NULL;
+    static const struct { const char *ext; gint scale; } fmts[] = {
+        { ".svg", 64 },
+        { ".png", 0 },
+    };
+    for (gsize i = 0; i < G_N_ELEMENTS(fmts); i++) {
+        gchar *fname = g_strdup_printf("%s%s%s", btnname, suffix, fmts[i].ext);
+        gchar *full = g_build_filename(path, fname, NULL);
+        RrImage *img = NULL;
+        if (g_file_test(full, G_FILE_TEST_IS_REGULAR)) {
+            img = ob_image_new_from_file(full, fmts[i].scale, fmts[i].scale);
+        }
+        g_free(full);
+        g_free(fname);
+        if (img) return img;
+    }
+    return NULL;
+}
+
 static void read_button_styles(XrmDatabase db, const RrInstance *inst, 
                                gchar *path,
                                const RrTheme *theme, RrButton *btn, 
@@ -1518,6 +1540,30 @@ static void read_button_styles(XrmDatabase db, const RrInstance *inst,
 {
     gchar name[128], name2[128];
     gboolean userdef = TRUE;
+
+    btn->unpressed_image = read_button_image(path, btnname, "");
+    if (toggled_mask) {
+        btn->unpressed_toggled_image = read_button_image(path, btnname, "_toggled");
+        if (!btn->unpressed_toggled_image && btn->unpressed_image)
+            btn->unpressed_toggled_image = ob_image_ref(btn->unpressed_image);
+    }
+    btn->pressed_image = read_button_image(path, btnname, "_pressed");
+    if (!btn->pressed_image && btn->unpressed_image)
+        btn->pressed_image = ob_image_ref(btn->unpressed_image);
+    btn->disabled_image = read_button_image(path, btnname, "_disabled");
+    if (!btn->disabled_image && btn->unpressed_image)
+        btn->disabled_image = ob_image_ref(btn->unpressed_image);
+    btn->hover_image = read_button_image(path, btnname, "_hover");
+    if (!btn->hover_image && btn->unpressed_image)
+        btn->hover_image = ob_image_ref(btn->unpressed_image);
+    if (toggled_mask) {
+        btn->pressed_toggled_image = read_button_image(path, btnname, "_pressed_toggled");
+        if (!btn->pressed_toggled_image && btn->unpressed_toggled_image)
+            btn->pressed_toggled_image = ob_image_ref(btn->unpressed_toggled_image);
+        btn->hover_toggled_image = read_button_image(path, btnname, "_hover_toggled");
+        if (!btn->hover_toggled_image && btn->unpressed_toggled_image)
+            btn->hover_toggled_image = ob_image_ref(btn->unpressed_toggled_image);
+    }
 
     g_snprintf(name, 128, "%s.xbm", btnname);
     if (!read_mask(inst, path, name, &btn->unpressed_mask) && normal_mask)
@@ -1563,16 +1609,35 @@ static void read_button_styles(XrmDatabase db, const RrInstance *inst,
         g_snprintf(name, 128, "window.inactive.button.%s." typedots ".bg", btnname); \
         READ_APPEARANCE_COPY(name, btn->a_unfocused_##type, TRUE, fbs->unfocused_##type); \
     } \
-    btn->a_unfocused_##type->texture[0].typ##e = \
-      btn->a_focused_##type->texture[0].typ##e = \
-        RR_TEXTURE_MASK; \
-    btn->a_unfocused_##type->texture[0].data.mask.mask = \
-      btn->a_focused_##type->texture[0].data.mask.mask = \
-        btn->type##_mask; \
-    btn->a_unfocused_##type->texture[0].data.mask.color = \
-        btn->unfocused_##type##_color; \
-    btn->a_focused_##type->texture[0].data.mask.color = \
-        btn->focused_##type##_color;
+    if (btn->type##_image) { \
+        btn->a_unfocused_##type->texture[0].typ##e = \
+          btn->a_focused_##type->texture[0].typ##e = \
+            RR_TEXTURE_IMAGE; \
+        btn->a_unfocused_##type->texture[0].data.image.image = \
+          btn->a_focused_##type->texture[0].data.image.image = \
+            btn->type##_image; \
+        btn->a_unfocused_##type->texture[0].data.image.alpha = \
+          btn->a_focused_##type->texture[0].data.image.alpha = 0xFF; \
+        btn->a_unfocused_##type->texture[0].data.image.tx = \
+          btn->a_focused_##type->texture[0].data.image.tx = 0; \
+        btn->a_unfocused_##type->texture[0].data.image.ty = \
+          btn->a_focused_##type->texture[0].data.image.ty = 0; \
+        btn->a_unfocused_##type->texture[0].data.image.twidth = \
+          btn->a_focused_##type->texture[0].data.image.twidth = 0; \
+        btn->a_unfocused_##type->texture[0].data.image.theight = \
+          btn->a_focused_##type->texture[0].data.image.theight = 0; \
+    } else { \
+        btn->a_unfocused_##type->texture[0].typ##e = \
+          btn->a_focused_##type->texture[0].typ##e = \
+            RR_TEXTURE_MASK; \
+        btn->a_unfocused_##type->texture[0].data.mask.mask = \
+          btn->a_focused_##type->texture[0].data.mask.mask = \
+            btn->type##_mask; \
+        btn->a_unfocused_##type->texture[0].data.mask.color = \
+            btn->unfocused_##type##_color; \
+        btn->a_focused_##type->texture[0].data.mask.color = \
+            btn->focused_##type##_color; \
+    }
 
     READ_BUTTON_APPEARANCE("unpressed", unpressed, 0);
     READ_BUTTON_APPEARANCE("pressed", pressed, 0);

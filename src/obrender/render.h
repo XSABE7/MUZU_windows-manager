@@ -314,6 +314,15 @@ struct _RrButton {
     RrPixmapMask *unpressed_toggled_mask;
     RrPixmapMask *hover_toggled_mask;
     RrPixmapMask *pressed_toggled_mask;
+
+    /* optional PNG/SVG images (via gdk-pixbuf-2.0) */
+    RrImage *unpressed_image;
+    RrImage *pressed_image;
+    RrImage *disabled_image;
+    RrImage *hover_image;
+    RrImage *unpressed_toggled_image;
+    RrImage *hover_toggled_image;
+    RrImage *pressed_toggled_image;
    
     /* textures */
     RrAppearance *a_focused_unpressed;

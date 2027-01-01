@@ -21,7 +21,7 @@ import time
 
 _XKB_TOKEN_RE = re.compile(r"^[A-Za-z0-9][A-Za-z0-9_,:+-]{0,127}$")
 _HEX_COLOR_RE = re.compile(r"^#[0-9A-Fa-f]{6}$")
-_VALID_TITLE_LAYOUT_CHARS = frozenset("NLIMC")
+_VALID_TITLE_LAYOUT_CHARS = frozenset("NLIMCD")
 _ALLOWED_BACKUP_FILES = frozenset({
     "settings.conf",
     "shortcuts.conf",
@@ -288,7 +288,7 @@ class ConfigManager:
         s = ConfigManager._sanitize_single_line(value).upper()
         cleaned = "".join(ch for ch in s if ch in _VALID_TITLE_LAYOUT_CHARS)
         if not cleaned:
-            raise ValueError("Titlebar layout must contain at least one of N, L, I, M, C (e.g. NLIMC).")
+            raise ValueError("Titlebar layout must contain at least one of N, L, D, I, M, C (e.g. NLIMC).")
         return cleaned
 
     @staticmethod
@@ -963,7 +963,7 @@ def build_and_run_gui(initial_category=None):
             vbox.pack_start(preset_box, False, False, 0)
 
             ob_note = Gtk.Label(
-                label="Layout letters: N = Icon, L = Title, I = Minimize, M = Maximize, C = Close.\n"
+                label="Layout letters: N = Icon, L = Title, D = All Desktops, I = Minimize, M = Maximize, C = Close.\n"
                       "Uncheck above to run fully borderless (useful when using another decorator or CSD-only apps)."
             )
             ob_note.set_halign(Gtk.Align.START)

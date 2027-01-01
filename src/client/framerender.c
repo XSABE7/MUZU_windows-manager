@@ -90,7 +90,12 @@ static void render_one_btn(WmState *st, Client *c, RrAppearance *title_a, int bt
     int disabled = 0;
     int toggled = 0;
 
-    if (btn == FRAME_BTN_ICONIFY) {
+    if (btn == FRAME_BTN_DESK) {
+        win = c->btn_desk;
+        rb = t->btn_desk;
+        disabled = 0;
+        toggled = (int)c->is_sticky;
+    } else if (btn == FRAME_BTN_ICONIFY) {
         win = c->btn_iconify;
         rb = t->btn_iconify;
         disabled = !(c->mwm_funcs & MWM_ALLOW_MIN);
@@ -217,6 +222,25 @@ void frame_render(WmState *st, Client *c) {
     }
     if (c->is_fullscreen) return;
 
+    RrColor *sep_col = focused ? t->title_separator_focused_color : t->title_separator_unfocused_color;
+    if (!sep_col) sep_col = border_col;
+    if (sep_col && c->title_sep != None) {
+        XSetWindowBackground(d, c->title_sep, RrColorPixel(sep_col));
+        XClearWindow(d, c->title_sep);
+    }
+
+    RrColor *cb_col = focused ? t->cb_focused_color : t->cb_unfocused_color;
+    if (cb_col) {
+        unsigned long cb_px = RrColorPixel(cb_col);
+        Window cbs[4] = { c->cb_top, c->cb_bottom, c->cb_left, c->cb_right };
+        for (int i = 0; i < 4; i++) {
+            if (cbs[i] != None) {
+                XSetWindowBackground(d, cbs[i], cb_px);
+                XClearWindow(d, cbs[i]);
+            }
+        }
+    }
+
     RrAppearance *title_a = focused ? t->a_focused_title : t->a_unfocused_title;
     XWindowAttributes twa;
     if (title_a && c->title_win != None &&
@@ -225,6 +249,7 @@ void frame_render(WmState *st, Client *c) {
         RrPaint(title_a, c->title_win, twa.width, twa.height);
         render_label_with_title(st, c, title_a);
         render_icon(st, c, title_a);
+        render_one_btn(st, c, title_a, FRAME_BTN_DESK);
         render_one_btn(st, c, title_a, FRAME_BTN_ICONIFY);
         render_one_btn(st, c, title_a, FRAME_BTN_MAX);
         render_one_btn(st, c, title_a, FRAME_BTN_CLOSE);

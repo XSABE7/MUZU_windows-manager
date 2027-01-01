@@ -54,9 +54,15 @@ typedef struct Client {
     Window title_win;
     Window label;
     Window icon;
+    Window btn_desk;
     Window btn_iconify;
     Window btn_max;
     Window btn_close;
+    Window title_sep;
+    Window cb_top;
+    Window cb_bottom;
+    Window cb_left;
+    Window cb_right;
     Window handle;
     Window left_grip;
     Window right_grip;

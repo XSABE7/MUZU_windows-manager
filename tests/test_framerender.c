@@ -123,13 +123,16 @@ int main(void) {
     XDestroyWindow(client_dpy, win);
     client_remove(&st.clients, win);
 
-    // 3. Parent-relative theme (Onyx): wide vs narrow unfocused hover must not crash, produce None pixmap, or read uninit
+    // 3. Parent-relative theme (Onyx): wide vs narrow unfocused hover, client.padding, title_sep, and D (sticky) button
     RrTheme *onyx = RrThemeNew(inst, "Onyx", FALSE, fa, fi, fa, fi, fa, fi);
     assert(onyx != NULL);
     st.ob_theme = onyx;
+    strcpy(st.title_layout, "DNLIMC");
     assert(onyx->a_unfocused_title != NULL);
+    assert(onyx->cbwidthx == 1 && onyx->cbwidthy == 1);
     int ol = 0, or_e = 0, ot = 0, ob = 0;
     frame_compute_extents(onyx, 1, 0, 0, 1, &ol, &or_e, &ot, &ob);
+    assert(ol == onyx->fbwidth + onyx->cbwidthx);
 
     Window w_wide = XCreateSimpleWindow(client_dpy, DefaultRootWindow(client_dpy), 10, 10, 700, 180, 0, 0, 0);
     Window w_nar = XCreateSimpleWindow(client_dpy, DefaultRootWindow(client_dpy), 20, 20, 180, 120, 0, 0, 0);

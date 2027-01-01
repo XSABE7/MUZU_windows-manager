@@ -46,13 +46,15 @@ void frame_compute_extents(const RrTheme *theme, int can_resize, int is_fullscre
     if (is_decorated && !is_fullscreen && theme) {
         int fb = (theme->fbwidth > 0) ? theme->fbwidth : 0;
         int th = (theme->title_height > 0) ? theme->title_height : 20;
+        int cbx = (theme->cbwidthx > 0) ? theme->cbwidthx : 0;
+        int cby = (theme->cbwidthy > 0) ? theme->cbwidthy : 0;
         int hh = (can_resize && !is_maximized && theme->handle_height > 0)
                      ? theme->handle_height
                      : 0;
-        l = fb;
-        r = fb;
-        t = fb + th + fb;
-        b = (hh > 0) ? (fb + hh + fb) : fb;
+        l = fb + cbx;
+        r = fb + cbx;
+        t = fb + th + fb + cby;
+        b = (hh > 0 ? (fb + hh + fb) : fb) + cby;
     }
     if (out_l) *out_l = l;
     if (out_r) *out_r = r;
@@ -80,6 +82,7 @@ void frame_outer_to_inner(int ox, int oy, int ow, int oh, int l, int r, int t, i
 
 int frame_hit_button(const Client *c, Window w) {
     if (!c || w == None) return FRAME_BTN_NONE;
+    if (w == c->btn_desk) return FRAME_BTN_DESK;
     if (w == c->btn_iconify) return FRAME_BTN_ICONIFY;
     if (w == c->btn_max) return FRAME_BTN_MAX;
     if (w == c->btn_close) return FRAME_BTN_CLOSE;
@@ -143,6 +146,11 @@ void frame_layout_subwindows(WmState *st, Client *c) {
 
     if (c->is_fullscreen || !st->ob_theme) {
         XUnmapWindow(d, c->title_win);
+        if (c->title_sep != None) XUnmapWindow(d, c->title_sep);
+        if (c->cb_top != None) XUnmapWindow(d, c->cb_top);
+        if (c->cb_bottom != None) XUnmapWindow(d, c->cb_bottom);
+        if (c->cb_left != None) XUnmapWindow(d, c->cb_left);
+        if (c->cb_right != None) XUnmapWindow(d, c->cb_right);
         XUnmapWindow(d, c->handle);
         XUnmapWindow(d, c->left_grip);
         XUnmapWindow(d, c->right_grip);
@@ -152,10 +160,56 @@ void frame_layout_subwindows(WmState *st, Client *c) {
     const RrTheme *th_obj = st->ob_theme;
     int fb = (th_obj->fbwidth > 0) ? th_obj->fbwidth : 0;
     int th = (th_obj->title_height > 0) ? th_obj->title_height : 20;
+    int cbx = (th_obj->cbwidthx > 0) ? th_obj->cbwidthx : 0;
+    int cby = (th_obj->cbwidthy > 0) ? th_obj->cbwidthy : 0;
     int tw = ow - 2 * fb;
     if (tw < 1) tw = 1;
     XMoveResizeWindow(d, c->title_win, fb, fb, (unsigned int)tw, (unsigned int)th);
     XMapWindow(d, c->title_win);
+
+    if (c->title_sep != None) {
+        if (fb > 0) {
+            XMoveResizeWindow(d, c->title_sep, fb, fb + th, (unsigned int)tw, (unsigned int)fb);
+            XMapWindow(d, c->title_sep);
+        } else {
+            XUnmapWindow(d, c->title_sep);
+        }
+    }
+
+    int pad_y0 = fb + th + fb;
+    int pad_h_total = ih + 2 * cby;
+    if (c->cb_top != None) {
+        if (cby > 0) {
+            XMoveResizeWindow(d, c->cb_top, fb, pad_y0, (unsigned int)tw, (unsigned int)cby);
+            XMapWindow(d, c->cb_top);
+        } else {
+            XUnmapWindow(d, c->cb_top);
+        }
+    }
+    if (c->cb_bottom != None) {
+        if (cby > 0) {
+            XMoveResizeWindow(d, c->cb_bottom, fb, pad_y0 + cby + ih, (unsigned int)tw, (unsigned int)cby);
+            XMapWindow(d, c->cb_bottom);
+        } else {
+            XUnmapWindow(d, c->cb_bottom);
+        }
+    }
+    if (c->cb_left != None) {
+        if (cbx > 0 && pad_h_total > 0) {
+            XMoveResizeWindow(d, c->cb_left, fb, pad_y0, (unsigned int)cbx, (unsigned int)pad_h_total);
+            XMapWindow(d, c->cb_left);
+        } else {
+            XUnmapWindow(d, c->cb_left);
+        }
+    }
+    if (c->cb_right != None) {
+        if (cbx > 0 && pad_h_total > 0) {
+            XMoveResizeWindow(d, c->cb_right, fb + cbx + iw, pad_y0, (unsigned int)cbx, (unsigned int)pad_h_total);
+            XMapWindow(d, c->cb_right);
+        } else {
+            XUnmapWindow(d, c->cb_right);
+        }
+    }
 
     int pad_x = (th_obj->paddingx >= 0) ? th_obj->paddingx : 2;
     int btn_size = (th_obj->button_size > 0 && th_obj->button_size <= th)
@@ -168,7 +222,7 @@ void frame_layout_subwindows(WmState *st, Client *c) {
     int saw_label = 0;
     int lx = pad_x + 1;
     int rx = tw - pad_x - 1;
-    int show_n = 0, show_i = 0, show_m = 0, show_c = 0;
+    int show_n = 0, show_d = 0, show_i = 0, show_m = 0, show_c = 0;
     int len = (int)strlen(layout);
 
     /* Pack items before 'L' left-to-right */
@@ -177,6 +231,7 @@ void frame_layout_subwindows(WmState *st, Client *c) {
         if (ch == 'L') { saw_label = 1; break; }
         Window bw = None;
         if (ch == 'N') { bw = c->icon; show_n = 1; }
+        else if (ch == 'D') { bw = c->btn_desk; show_d = 1; }
         else if (ch == 'I') { bw = c->btn_iconify; show_i = 1; }
         else if (ch == 'M') { bw = c->btn_max; show_m = 1; }
         else if (ch == 'C') { bw = c->btn_close; show_c = 1; }
@@ -192,6 +247,7 @@ void frame_layout_subwindows(WmState *st, Client *c) {
             if (ch == 'L') break;
             Window bw = None;
             if (ch == 'N') { bw = c->icon; show_n = 1; }
+            else if (ch == 'D') { bw = c->btn_desk; show_d = 1; }
             else if (ch == 'I') { bw = c->btn_iconify; show_i = 1; }
             else if (ch == 'M') { bw = c->btn_max; show_m = 1; }
             else if (ch == 'C') { bw = c->btn_close; show_c = 1; }
@@ -203,6 +259,7 @@ void frame_layout_subwindows(WmState *st, Client *c) {
         }
     }
     if (!show_n) place_btn(d, c->icon, 0, 0, 0, 0);
+    if (!show_d) place_btn(d, c->btn_desk, 0, 0, 0, 0);
     if (!show_i) place_btn(d, c->btn_iconify, 0, 0, 0, 0);
     if (!show_m) place_btn(d, c->btn_max, 0, 0, 0, 0);
     if (!show_c) place_btn(d, c->btn_close, 0, 0, 0, 0);
@@ -298,9 +355,15 @@ void frame_create(WmState *st, Client *c) {
     c->title_win = make_child_win(d, c->frame, FRAME_CTRL_MASK, bg_px, 0);
     c->label = make_child_win(d, c->title_win, FRAME_CTRL_MASK, bg_px, 0);
     c->icon = make_child_win(d, c->title_win, FRAME_CTRL_MASK, bg_px, 0);
+    c->btn_desk = make_child_win(d, c->title_win, FRAME_CTRL_MASK, bg_px, 0);
     c->btn_iconify = make_child_win(d, c->title_win, FRAME_CTRL_MASK, bg_px, 0);
     c->btn_max = make_child_win(d, c->title_win, FRAME_CTRL_MASK, bg_px, 0);
     c->btn_close = make_child_win(d, c->title_win, FRAME_CTRL_MASK, bg_px, 0);
+    c->title_sep = make_child_win(d, c->frame, ExposureMask, border_px, 0);
+    c->cb_top = make_child_win(d, c->frame, ExposureMask, bg_px, 0);
+    c->cb_bottom = make_child_win(d, c->frame, ExposureMask, bg_px, 0);
+    c->cb_left = make_child_win(d, c->frame, ExposureMask, bg_px, 0);
+    c->cb_right = make_child_win(d, c->frame, ExposureMask, bg_px, 0);
     c->handle = make_child_win(d, c->frame, FRAME_CTRL_MASK, border_px, XC_bottom_side);
     c->left_grip = make_child_win(d, c->frame, FRAME_CTRL_MASK, border_px, XC_bottom_left_corner);
     c->right_grip = make_child_win(d, c->frame, FRAME_CTRL_MASK, border_px, XC_bottom_right_corner);
@@ -338,9 +401,15 @@ void frame_destroy(WmState *st, Client *c, int remap_client) {
     c->title_win = None;
     c->label = None;
     c->icon = None;
+    c->btn_desk = None;
     c->btn_iconify = None;
     c->btn_max = None;
     c->btn_close = None;
+    c->title_sep = None;
+    c->cb_top = None;
+    c->cb_bottom = None;
+    c->cb_left = None;
+    c->cb_right = None;
     c->handle = None;
     c->left_grip = None;
     c->right_grip = None;

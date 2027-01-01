@@ -29,14 +29,21 @@ int main(void) {
     c_plain.title_win = 202;
     c_plain.label = 203;
     c_plain.icon = 204;
+    c_plain.btn_desk = 211;
     c_plain.btn_iconify = 205;
     c_plain.btn_max = 206;
     c_plain.btn_close = 207;
+    c_plain.title_sep = 212;
+    c_plain.cb_top = 213;
+    c_plain.cb_bottom = 214;
+    c_plain.cb_left = 215;
+    c_plain.cb_right = 216;
     c_plain.handle = 208;
     c_plain.left_grip = 209;
     c_plain.right_grip = 210;
     c_plain.can_resize = 1;
 
+    assert(frame_hit_button(&c_plain, 211) == FRAME_BTN_DESK);
     assert(frame_hit_button(&c_plain, 205) == FRAME_BTN_ICONIFY);
     assert(frame_hit_button(&c_plain, 206) == FRAME_BTN_MAX);
     assert(frame_hit_button(&c_plain, 207) == FRAME_BTN_CLOSE);
@@ -53,7 +60,9 @@ int main(void) {
     fc->frame = 600; fc->plate = 601; fc->title_win = 602; fc->label = 603; fc->icon = 604;
     fc->btn_iconify = 605; fc->btn_max = 606; fc->btn_close = 607;
     fc->handle = 608; fc->left_grip = 609; fc->right_grip = 610;
-    for (Window w = 600; w <= 610; w++) {
+    fc->btn_desk = 611; fc->title_sep = 612;
+    fc->cb_top = 613; fc->cb_bottom = 614; fc->cb_left = 615; fc->cb_right = 616;
+    for (Window w = 600; w <= 616; w++) {
         assert(client_find_by_any(head, w) == fc);
     }
     assert(client_find_by_any(head, 500) == fc);

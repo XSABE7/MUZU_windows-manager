@@ -11,7 +11,7 @@ MUZUWM_VERSION := $(shell tr -d '\r\n"'\''\\$$' < VERSION)
 CFLAGS ?= -Wall -Wextra -Wformat -Wformat-security -pedantic -std=c11 -O2 -fstack-protector-strong -fstack-clash-protection -D_FORTIFY_SOURCE=2
 $(if $(shell pkg-config --exists gtk+-3.0 pangocairo glib-2.0 pangoxft xft && echo 1),,$(error gtk+-3.0, pangocairo, glib-2.0, pangoxft, and xft are required))
 CFLAGS += -Iinclude -Isrc -DMUZUWM_VERSION='"$(MUZUWM_VERSION)"' -DMUZUWM_THEMES_DIR='"$(PREFIX)/share/muzuwm/themes"' $(shell pkg-config --cflags cairo x11 xrandr xext gtk+-3.0 pangocairo glib-2.0 pangoxft xft)
-OBRENDER_CFLAGS = -Wall -std=gnu11 -O2 -Wno-pedantic -Wno-unused-parameter -Wno-sign-compare -Wno-cast-function-type -Wno-deprecated-declarations -fstack-protector-strong -D_FORTIFY_SOURCE=2 -Iinclude -Isrc -Isrc/obrender -DDEFAULT_THEME='"Clearlooks-3.4"' -DMUZUWM_THEMES_DIR='"$(PREFIX)/share/muzuwm/themes"' $(shell pkg-config --cflags x11 glib-2.0 pangoxft xft)
+OBRENDER_CFLAGS = -Wall -std=gnu11 -O2 -Wno-pedantic -Wno-unused-parameter -Wno-sign-compare -Wno-cast-function-type -Wno-deprecated-declarations -fstack-protector-strong -D_FORTIFY_SOURCE=2 -Iinclude -Isrc -Isrc/obrender -DDEFAULT_THEME='"Clearlooks-3.4"' -DMUZUWM_THEMES_DIR='"$(PREFIX)/share/muzuwm/themes"' $(shell pkg-config --cflags x11 glib-2.0 gdk-pixbuf-2.0 pangoxft xft)
 LDFLAGS ?= -Wl,-z,relro,-z,now,-z,noexecstack
 LIBS = $(shell pkg-config --libs cairo x11 xrandr xext gtk+-3.0 pangocairo glib-2.0 pangoxft xft)
 
@@ -34,7 +34,7 @@ $(eval $(call opt_pkg,XI2,xi))
 
 OBRENDER_SRCS = \
 	src/obrender/color.c src/obrender/gradient.c src/obrender/render.c src/obrender/font.c \
-	src/obrender/mask.c src/obrender/button.c src/obrender/instance.c src/obrender/theme.c
+	src/obrender/mask.c src/obrender/image.c src/obrender/button.c src/obrender/instance.c src/obrender/theme.c
 OBRENDER_OBJS = $(OBRENDER_SRCS:.c=.o)
 
 SRCS = \

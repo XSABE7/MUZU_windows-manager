@@ -23,6 +23,7 @@
 #include "font.h"
 #include "mask.h"
 #include "color.h"
+#include "image.h"
 #include "theme.h"
 
 void ob_rgba_blit(RrPixel32 *dst, int dst_w, int dst_h,
@@ -180,6 +181,24 @@ Pixmap RrPaintPixmap(RrAppearance *a, gint w, gint h)
             RrPixmapMaskDraw(a->pixmap, &a->texture[i].data.mask, &tarea);
             break;
         case RR_TEXTURE_IMAGE:
+            g_assert(!transferred);
+            {
+                RrRect narea = tarea;
+                RrTextureImage *img = &a->texture[i].data.image;
+                narea.x += img->tx;
+                narea.width -= img->tx;
+                narea.y += img->ty;
+                narea.height -= img->ty;
+                if (img->twidth)
+                    narea.width = MIN(narea.width, img->twidth);
+                if (img->theight)
+                    narea.height = MIN(narea.height, img->theight);
+                RrImageDrawImage(a->surface.pixel_data,
+                                 img,
+                                 a->w, a->h,
+                                 &narea);
+            }
+            force_transfer = 1;
             break;
         case RR_TEXTURE_RGBA:
             g_assert(!transferred);

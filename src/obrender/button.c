@@ -20,6 +20,7 @@
 #include "render.h"
 #include "instance.h"
 #include "mask.h"
+#include "image.h"
 
 #include <X11/Xlib.h>
 #include <X11/Xutil.h>
@@ -80,6 +81,15 @@ void RrButtonFree(RrButton *b)
     RrPixmapMaskFree(b->unpressed_toggled_mask);
     RrPixmapMaskFree(b->hover_toggled_mask);
     RrPixmapMaskFree(b->pressed_toggled_mask);
+
+    /* optional PNG/SVG images */
+    ob_image_free(b->unpressed_image);
+    ob_image_free(b->pressed_image);
+    ob_image_free(b->disabled_image);
+    ob_image_free(b->hover_image);
+    ob_image_free(b->unpressed_toggled_image);
+    ob_image_free(b->hover_toggled_image);
+    ob_image_free(b->pressed_toggled_image);
 
     /* appearances */
     RrAppearanceFree(b->a_focused_unpressed);
