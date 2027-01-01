@@ -28,24 +28,19 @@ int main(void) {
     snprintf(sc_path, sizeof(sc_path), "%s/.config/muzuwm/shortcuts.conf", tmp_dir);
 
     assert(access(sc_path, R_OK) == 0);
-    char b4u_path[512];
-    snprintf(b4u_path, sizeof(b4u_path), "%s/.config/muzuwm/b4u.conf", tmp_dir);
-    assert(access(b4u_path, R_OK) == 0);
 
     // Settings app values: absent settings use a safe single master default.
     char value[64];
     assert(config_get_setting("__muzu_test_absent_key__", value, sizeof(value)) == 0);
-    assert(config_get_master_count() == 1);
     assert(config_is_alttab_enabled() == 1);
     char settings_path[512];
     snprintf(settings_path, sizeof(settings_path), "%s/.config/muzuwm/settings.conf", tmp_dir);
     FILE *f = fopen(settings_path, "w");
     assert(f != NULL);
-    fprintf(f, "keyboard_layouts=us,th\nmaster_count=2\nenable_alttab=0\n");
+    fprintf(f, "keyboard_layouts=us,th\nenable_alttab=0\n");
     fclose(f);
     assert(config_get_setting("keyboard_layouts", value, sizeof(value)) == 1);
     assert(strcmp(value, "us,th") == 0);
-    assert(config_get_master_count() == 2);
     assert(config_is_alttab_enabled() == 0);
 
     f = fopen(settings_path, "w");
@@ -208,10 +203,10 @@ int main(void) {
     assert(f != NULL);
     fprintf(f, "# ");
     for (int i = 0; i < 509; i++) fputc('a', f);
-    fprintf(f, "workspace_count=9\nmaster_count=2\n");
+    fprintf(f, "workspace_count=9\nenable_alttab=0\n");
     fclose(f);
     assert(config_get_workspace_count() == 4);
-    assert(config_get_master_count() == 2);
+    assert(config_is_alttab_enabled() == 0);
 
     f = fopen(sc_path, "w");
     assert(f != NULL);
@@ -233,8 +228,6 @@ int main(void) {
     char theme_buf[32];
     config_get_theme_mode(theme_buf, sizeof(theme_buf));
     assert(strcmp(theme_buf, "light") == 0);
-    config_get_theme_backend(theme_buf, sizeof(theme_buf));
-    assert(strcmp(theme_buf, "gtk3") == 0);
 
     unsigned short r16 = 0, g16 = 0, b16 = 0;
     assert(config_parse_hex_color("#4a4a4a", &r16, &g16, &b16) == 1);
@@ -254,26 +247,20 @@ int main(void) {
     assert(config_is_desktop_menu_enabled() == 0);
     config_get_theme_mode(theme_buf, sizeof(theme_buf));
     assert(strcmp(theme_buf, "dark") == 0);
-    config_get_theme_backend(theme_buf, sizeof(theme_buf));
-    assert(strcmp(theme_buf, "cairo") == 0);
 
     f = fopen(settings_path, "w");
     assert(f != NULL);
-    fprintf(f, "theme_mode=AUTO\ntheme_backend=GTK3\n");
+    fprintf(f, "theme_mode=AUTO\n");
     fclose(f);
     config_get_theme_mode(theme_buf, sizeof(theme_buf));
     assert(strcmp(theme_buf, "auto") == 0);
-    config_get_theme_backend(theme_buf, sizeof(theme_buf));
-    assert(strcmp(theme_buf, "gtk3") == 0);
 
     f = fopen(settings_path, "w");
     assert(f != NULL);
-    fprintf(f, "theme_mode=midnight\ntheme_backend=wayland\nmin_window_width=250\nmin_window_height=180\n");
+    fprintf(f, "theme_mode=midnight\nmin_window_width=250\nmin_window_height=180\n");
     fclose(f);
     config_get_theme_mode(theme_buf, sizeof(theme_buf));
     assert(strcmp(theme_buf, "light") == 0);
-    config_get_theme_backend(theme_buf, sizeof(theme_buf));
-    assert(strcmp(theme_buf, "gtk3") == 0);
     assert(config_get_min_window_width() == 250);
     assert(config_get_min_window_height() == 180);
 

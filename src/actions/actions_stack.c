@@ -38,10 +38,6 @@ void wm_sync_focus_state(WmState *st, Client *c) {
             }
             ewmh_sync_client_state_all(d, curr);
         }
-        if (was_focused != curr->is_focused || curr == c) {
-            wm_apply_client_border(st, curr, 0);
-            wm_client_render_titlebar(st, curr);
-        }
     }
     Window active_win = ewmh_resolve_active_window(c);
     ewmh_set_active_window(d, st->root, active_win);
@@ -270,15 +266,11 @@ void wm_activate_client(WmState *st, Client *target_c) {
         wm_bsp_insert_if_eligible(st, target_c);
         ewmh_set_wm_state(st->dpy, target_c->win, NormalState);
         ewmh_set_allowed_actions_mwm(st->dpy, target_c->win, (int)target_c->can_fullscreen,
-                                     ewmh_client_can_shade(target_c), target_c->mwm_funcs);
+                                     target_c->mwm_funcs);
         ewmh_sync_client_state_all(st->dpy, target_c);
-        if (target_c->frame != None && target_c->win != None) {
+        if (target_c->win != None) {
+            workspace_set_slide_hint(st->dpy, target_c->win, NULL);
             XMapWindow(st->dpy, target_c->win);
-        }
-        Window outer = client_outer_win(target_c);
-        if (outer != None) {
-            workspace_set_slide_hint(st->dpy, outer, NULL);
-            XMapWindow(st->dpy, outer);
         }
         wm_raise_client_with_transients(st, target_c);
         wm_set_focused_client(st, target_c);
@@ -306,7 +298,7 @@ void wm_switch_to_workspace(WmState *st, int target_ws) {
                     Window outer = client_outer_win(c);
                     if (outer != None) {
                         workspace_set_slide_hint(st->dpy, outer, NULL);
-                        if (c->frame == None) c->ignore_unmap++;
+                        c->ignore_unmap++;
                         XUnmapWindow(st->dpy, outer);
                     }
                     ewmh_sync_client_state_all(st->dpy, c);
@@ -427,8 +419,7 @@ void wm_move_client_to_monitor_step(WmState *st, Client *c, int delta) {
     const Monitor *src = &st->monitors[src_mon];
     const Monitor *dst = &st->monitors[dst_mon];
     LayoutConfig dst_cfg;
-    monitor_to_layout_config(dst, st->cfg.master_count, st->cfg.current_workspace, &dst_cfg);
-    dst_cfg.border_width = st->cfg.border_width;
+    monitor_to_layout_config(dst, st->cfg.current_workspace, &dst_cfg);
 
     if (c->is_fullscreen) {
         if (c->has_fullscreen_monitors) {
@@ -463,7 +454,7 @@ void wm_move_client_to_monitor_step(WmState *st, Client *c, int delta) {
         ClientMode sm = c->saved_mode;
         monitor_map_rect_relative(src, dst, sx, sy, sw, sh, &sx, &sy, &sw, &sh);
         c->is_maximized = 0;
-        client_toggle_maximize(st->dpy, c, &dst_cfg, &st->beb4u);
+        client_toggle_maximize(st->dpy, c, &dst_cfg);
         c->saved_x = sx;
         c->saved_y = sy;
         c->saved_width = sw;
@@ -474,11 +465,10 @@ void wm_move_client_to_monitor_step(WmState *st, Client *c, int delta) {
         int nx = c->x, ny = c->y, nw = c->width, nh = c->height;
         monitor_map_rect_relative(src, dst, c->x, c->y, c->width, c->height,
                                   &nx, &ny, &nw, &nh);
-        int bw = (dst_cfg.border_width > 0) ? dst_cfg.border_width : 0;
         int dwx = dst_cfg.mon_x + dst_cfg.left_inset;
         int dwy = dst_cfg.mon_y + dst_cfg.top_inset;
-        int dww = dst_cfg.screen_width - dst_cfg.left_inset - dst_cfg.right_inset - 2 * bw;
-        int dwh = dst_cfg.screen_height - dst_cfg.top_inset - dst_cfg.bottom_inset - 2 * bw;
+        int dww = dst_cfg.screen_width - dst_cfg.left_inset - dst_cfg.right_inset;
+        int dwh = dst_cfg.screen_height - dst_cfg.top_inset - dst_cfg.bottom_inset;
         if (dww < 10) dww = 10;
         if (dwh < 10) dwh = 10;
         if (nw > dww) nw = dww;
@@ -489,26 +479,8 @@ void wm_move_client_to_monitor_step(WmState *st, Client *c, int delta) {
         if (ny + nh > dwy + dwh) ny = dwy + dwh - nh;
         int def_min_w = (st->min_window_w > 0) ? st->min_window_w : 100;
         int def_min_h = (st->min_window_h > 0) ? st->min_window_h : 100;
-        int fl = 0, fr = 0, ft = 0, fb = 0;
-        if (c->frame != None) {
-            fl = c->frame_left;
-            fr = c->frame_right;
-            ft = c->frame_th;
-            fb = c->frame_bottom;
-            if (fl <= 0 && fr <= 0 && ft <= 0 && fb <= 0) {
-                beb4u_frame_extents(&st->beb4u, c, &fl, &fr, &ft, &fb);
-            }
-        }
-        int fw = fl + fr;
-        int fh = ft + fb;
         SizeLimits lim;
-        client_get_size_limits_ex(st->dpy, c->win, (dww > fw ? dww - fw : 1), (dwh > fh ? dwh - fh : 1), 0, def_min_w, def_min_h, &lim);
-        if (lim.min_w < 1000000) lim.min_w += fw;
-        if (lim.max_w > 0 && lim.max_w < 1000000) lim.max_w += fw;
-        if ((lim.base_w > 0 || lim.has_aspect) && lim.base_w < 1000000) lim.base_w += fw;
-        if (lim.min_h < 1000000) lim.min_h += fh;
-        if (lim.max_h > 0 && lim.max_h < 1000000) lim.max_h += fh;
-        if ((lim.base_h > 0 || lim.has_aspect) && lim.base_h < 1000000) lim.base_h += fh;
+        client_get_size_limits_ex(st->dpy, c->win, (dww > 0 ? dww : 1), (dwh > 0 ? dwh : 1), 0, def_min_w, def_min_h, &lim);
         wm_compute_resize_rect_in_bounds(nx, ny, nw, nh, 0, 0,
                                          WM_MOVERESIZE_SIZE_BOTTOMRIGHT, &lim,
                                          dwx, dwy, dww, dwh,
@@ -518,9 +490,6 @@ void wm_move_client_to_monitor_step(WmState *st, Client *c, int delta) {
         c->width = nw;
         c->height = nh;
         wm_client_sync_geometry(st, c);
-        if (c->frame != None) {
-            wm_send_synthetic_configure_notify(st, c);
-        }
     }
 
     if (c->is_sticky) {

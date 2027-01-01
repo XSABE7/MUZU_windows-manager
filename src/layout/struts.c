@@ -191,19 +191,3 @@ void strut_apply_workarea_rect_desktops(Display *dpy, Window root,
 void strut_apply_workarea_rect(Display *dpy, Window root, int wa_x, int wa_y, int wa_w, int wa_h) {
     strut_apply_workarea_rect_desktops(dpy, root, wa_x, wa_y, wa_w, wa_h, 1);
 }
-
-void strut_apply_workarea(Display *dpy, Window root, int screen_w, int screen_h,
-                          int left, int right, int top, int bottom,
-                          LayoutConfig *cfg) {
-    if (cfg) {
-        cfg->top_inset = top;
-        cfg->bottom_inset = bottom;
-    }
-    if (!dpy || root == None) return;
-
-    int wa_x = left;
-    int wa_y = top;
-    int wa_w = screen_w - left - right;
-    int wa_h = screen_h - top - bottom;
-    strut_apply_workarea_rect(dpy, root, wa_x, wa_y, wa_w, wa_h);
-}

@@ -72,17 +72,16 @@ void wm_load_appearance_settings(WmState *st) {
     st->window_gap = config_get_window_gap();
 
     char theme_mode[32];
-    char theme_backend[32];
     config_get_theme_mode(theme_mode, sizeof(theme_mode));
-    config_get_theme_backend(theme_backend, sizeof(theme_backend));
-    theme_load(&st->theme, theme_mode, theme_backend);
+    GtkTheme reloaded;
+    if (theme_load(&reloaded, theme_mode)) {
+        st->theme = reloaded;
+    } else if (st->debug_enabled) {
+        fprintf(stderr, "muzuwm: debug: GTK3 theme reload failed, keeping previous theme\n");
+    }
     menu_set_theme(&st->desktop_menu, &st->theme);
-    menu_set_theme(&st->window_menu, &st->theme);
     alttab_set_theme(&st->alttab, &st->theme);
     snap_preview_apply_theme(st->dpy, &st->snap_preview, &st->theme);
-
-    beb4u_load(st->dpy, &st->beb4u);
-    st->cfg.border_width = beb4u_effective_border_width(&st->beb4u, NULL);
 }
 
 void wm_apply_global_keyboard_layout(WmState *st, int force) {
@@ -169,49 +168,6 @@ void wm_desktop_menu_callback(int action_id, void *userdata) {
             break;
         case DESKTOP_ACTION_LOGOUT:
             if (st) st->should_quit = 1;
-            break;
-        default:
-            break;
-    }
-}
-
-void wm_window_menu_callback(int action_id, void *userdata) {
-    WmState *st = (WmState *)userdata;
-    if (!st || !st->dpy || st->window_menu_target == None) return;
-    Client *c = client_find(st->clients, st->window_menu_target);
-    st->window_menu_target = None;
-    if (!c) return;
-
-    switch (action_id) {
-        case WIN_ACTION_MINIMIZE:
-            wm_minimize_client(st, c);
-            break;
-        case WIN_ACTION_MAXIMIZE:
-            wm_toggle_maximize_client(st, c);
-            break;
-        case WIN_ACTION_SHADE:
-            wm_set_client_shaded(st, c, !c->is_shaded);
-            break;
-        case WIN_ACTION_ABOVE:
-            ewmh_apply_layer_state(c, !c->is_above, 0);
-            ewmh_sync_client_state_all(st->dpy, c);
-            wm_restack_layers(st);
-            break;
-        case WIN_ACTION_BELOW:
-            ewmh_apply_layer_state(c, 0, !c->is_below);
-            ewmh_sync_client_state_all(st->dpy, c);
-            wm_restack_layers(st);
-            break;
-        case WIN_ACTION_STICKY: {
-            int reflow = 0, restack = 0;
-            wm_set_client_sticky(st, c, !c->is_sticky, &reflow, &restack);
-            ewmh_sync_client_state_all(st->dpy, c);
-            if (reflow) wm_reflow_all(st);
-            if (restack) wm_restack_layers(st);
-            break;
-        }
-        case WIN_ACTION_CLOSE:
-            wm_close_client(st, c);
             break;
         default:
             break;
@@ -330,30 +286,7 @@ void wm_start_client_drag(WmState *st, Client *c, int is_resize, int resize_dir,
 
 void wm_dismiss_desktop_menu(WmState *st) {
     if (!st || !st->dpy) return;
-    int had_gtk_menu = (st->desktop_menu.gtk_menu != NULL);
     menu_hide(st->dpy, &st->desktop_menu);
-    if (!had_gtk_menu) {
-        XUngrabPointer(st->dpy, CurrentTime);
-    }
-    Client *refocus = NULL;
-    for (Client *curr = st->clients; curr; curr = curr->next) {
-        if (curr->is_focused && !curr->is_minimized &&
-            (curr->workspace == st->cfg.current_workspace || curr->is_sticky)) {
-            refocus = curr;
-            break;
-        }
-    }
-    wm_set_focused_client(st, refocus);
-}
-
-void wm_dismiss_window_menu(WmState *st) {
-    if (!st || !st->dpy) return;
-    int had_gtk_menu = (st->window_menu.gtk_menu != NULL);
-    menu_hide(st->dpy, &st->window_menu);
-    st->window_menu_target = None;
-    if (!had_gtk_menu) {
-        XUngrabPointer(st->dpy, CurrentTime);
-    }
     Client *refocus = NULL;
     for (Client *curr = st->clients; curr; curr = curr->next) {
         if (curr->is_focused && !curr->is_minimized &&

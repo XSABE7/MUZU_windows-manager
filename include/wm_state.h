@@ -16,7 +16,6 @@
 #include "alttab.h"
 #include "bsp.h"
 #include "workspace.h"
-#include "beb4u.h"
 #include "startup_notify.h"
 #include "session.h"
 #include "xi2.h"
@@ -38,9 +37,6 @@ typedef struct WmState {
     int has_xsync;
     int xsync_event_base;
     int xsync_error_base;
-    int has_xshape;
-    int xshape_event_base;
-    int xshape_error_base;
     WmAtoms atoms;
     Atom wm_sn_atom;
     Colormap active_colormap;
@@ -60,15 +56,8 @@ typedef struct WmState {
     DragState drag;
     SnapPreview snap_preview;
     Menu desktop_menu;
-    Menu window_menu;
-    Window window_menu_target;
-    Window last_tb_click_win;
-    Time last_tb_click_time;
-    int last_tb_click_x;
-    int last_tb_click_y;
     AltTab alttab;
     GtkTheme theme;
-    Beb4uConfig beb4u;
     ShortcutConfig sc;
     WindowRuleList rules;
     int alttab_enabled;

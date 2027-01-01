@@ -20,10 +20,8 @@ typedef struct {
     char font_family[64];
     double font_size;
     int is_dark;
-    int use_gtk3;
     double corner_radius;
     ColorRGBA bg_surface;
-    ColorRGBA panel_bg;
     ColorRGBA fg_color;
     ColorRGBA border_color;
     ColorRGBA hover_bg;
@@ -51,7 +49,6 @@ typedef enum {
 
 typedef struct Client {
     Window win;
-    Window frame;
     Window transient_for;
     cairo_surface_t *icon_surface;
     struct Client *next;
@@ -86,7 +83,6 @@ typedef struct Client {
     unsigned int is_modal : 1;
     unsigned int has_user_time : 1;
     unsigned int can_resize : 1;
-    unsigned int is_shaded : 1;
     unsigned int hidden_by_show_desktop : 1;
     unsigned int has_fullscreen_monitors : 1;
     unsigned int is_hung : 1;
@@ -102,11 +98,6 @@ typedef struct Client {
     unsigned long ping_serial;
     unsigned long long ping_sent_ms;
     unsigned long long focus_seq;
-    int frame_th;
-    int frame_left;
-    int frame_right;
-    int frame_bottom;
-    int frame_cursor_dir;
     unsigned long sync_counter;
     unsigned long sync_alarm;
     unsigned int sync_val_hi, sync_val_lo;
@@ -124,13 +115,11 @@ typedef struct {
     int mon_y;
     int screen_width;
     int screen_height;
-    int master_count;
     int left_inset;
     int right_inset;
     int top_inset;
     int bottom_inset;
     int current_workspace;
-    int border_width;
 } LayoutConfig;
 
 typedef struct {
@@ -176,8 +165,7 @@ Client *client_pick_mru_focus(Client *head, int current_ws, const Client *exclud
 int client_count_tiled(Client *head);
 
 static inline Window client_outer_win(const Client *c) {
-    if (!c) return None;
-    return (c->frame != None) ? c->frame : c->win;
+    return c ? c->win : None;
 }
 
 static inline int client_is_hidden(const Client *c) {
@@ -187,8 +175,6 @@ static inline int client_is_hidden(const Client *c) {
 
 int wm_find_readable_path(const char *const *candidates, size_t count, char *out, size_t out_len);
 int wm_wait_x11_or_signal(int x11_fd, int sig_fd);
-int wm_drag_commit_if_grabbed(DragState *drag, Client *c, int is_resize,
-                              int start_x, int start_y, int grab_status);
 int wm_drag_commit_with_dir(DragState *drag, Client *c, int is_resize, int resize_dir,
                             int start_x, int start_y, int grab_status);
 typedef struct {

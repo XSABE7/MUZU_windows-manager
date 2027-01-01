@@ -148,7 +148,7 @@ int main(void) {
     Atom supported[80];
     int nsup = wm_atoms_get_supported_list(&atoms, supported, 80);
     assert(nsup == WM_SUPPORTED_ATOM_COUNT);
-    assert(nsup == 66);
+    assert(nsup == 64);
     for (int i = 0; i < nsup; i++) {
         assert(supported[i] != None);
         for (int j = i + 1; j < nsup; j++) {
@@ -178,8 +178,6 @@ int main(void) {
     assert(contains_atom(supported, nsup, atoms.net_startup_info) == 1);
     assert(contains_atom(supported, nsup, atoms.net_wm_ping) == 1);
     assert(contains_atom(supported, nsup, atoms.net_showing_desktop) == 1);
-    assert(contains_atom(supported, nsup, atoms.net_wm_state_shaded) == 1);
-    assert(contains_atom(supported, nsup, atoms.net_wm_action_shade) == 1);
     assert(contains_atom(supported, nsup, atoms.net_restack_window) == 1);
     assert(contains_atom(supported, nsup, atoms.net_wm_bypass_compositor) == 1);
     assert(contains_atom(supported, nsup, atoms.net_wm_fullscreen_monitors) == 1);
@@ -202,6 +200,8 @@ int main(void) {
     assert(contains_atom(supported, nsup, atoms.net_wm_window_opacity) == 0);
     assert(contains_atom(supported, nsup, atoms.net_wm_icon) == 0);
     assert(contains_atom(supported, nsup, atoms.manager) == 0);
+    assert(contains_atom(supported, nsup, atoms.net_wm_state_shaded) == 0);
+    assert(contains_atom(supported, nsup, atoms.net_wm_action_shade) == 0);
 
     // 4. Truncation and NULL guards
     assert(wm_atoms_get_supported_list(&atoms, supported, 5) == 5);

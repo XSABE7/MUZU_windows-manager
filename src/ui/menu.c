@@ -1,37 +1,12 @@
-// this for MUZU made in 2026-10-20 by peachyx86SABE7, Fix and verify by Gemini 4 Hydorgen and  peachyX86SABE7
-// MODIFINE AND PR ARE OPEN WITH APPOVE BY peachyX86SABE7 ONLY
-
 #define _GNU_SOURCE
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
-#include <X11/Xlib.h>
-#include <X11/Xatom.h>
-#include <cairo/cairo.h>
-#include <cairo/cairo-xlib.h>
-
-#include "menu.h"
-#include "text_render.h"
-#include "theme.h"
-
-#ifdef HAVE_GTK3
-/*
- * GTK3 GtkMenu popup path adapted from xfwm4/src/menu.c
- *
- * This program is free software; you can redistribute it and/or modify
- * it under the terms of the GNU General Public License as published by
- * the Free Software Foundation; either version 2, or (at your option)
- * any later version.
- *
- * This program is distributed in the hope that it will be useful,
- * but WITHOUT ANY WARRANTY; without even the implied warranty of
- * MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
- * GNU General Public License for more details.
- *
- * xfwm4 - (c) 2002-2011 Olivier Fourdan
- */
 #include <gdk/gdk.h>
 #include <gtk/gtk.h>
+
+#include "menu.h"
+#include "theme.h"
 
 typedef struct {
     Menu *menu;
@@ -67,7 +42,7 @@ static void menu_destroy_gtk(Menu *menu) {
     menu->gtk_menu = NULL;
 }
 
-static int menu_show_gtk(Menu *menu, int cursor_x, int cursor_y) {
+static int menu_show_gtk(Menu *menu, int cursor_x, int cursor_y, Time event_time) {
     if (!menu) return 0;
     XErrorHandler prev_xerr = XSetErrorHandler(NULL);
     XSetErrorHandler(prev_xerr);
@@ -176,7 +151,7 @@ static int menu_show_gtk(Menu *menu, int cursor_x, int cursor_y) {
         GdkDevice *device = seat ? gdk_seat_get_pointer(seat) : NULL;
         event = gdk_event_new(GDK_BUTTON_PRESS);
         event->button.window = g_object_ref(root_win);
-        event->button.time = GDK_CURRENT_TIME;
+        event->button.time = (event_time != CurrentTime) ? (guint32)event_time : GDK_CURRENT_TIME;
         event->button.x = event->button.x_root = (gdouble)cursor_x;
         event->button.y = event->button.y_root = (gdouble)cursor_y;
         event->button.button = 3;
@@ -200,15 +175,6 @@ static int menu_show_gtk(Menu *menu, int cursor_x, int cursor_y) {
     menu->is_visible = 1;
     return 1;
 }
-#endif
-
-static const GtkTheme *menu_effective_theme(const Menu *menu, GtkTheme *fallback_buf) {
-    if (menu && menu->theme) {
-        return menu->theme;
-    }
-    theme_load(fallback_buf, "light", "cairo");
-    return fallback_buf;
-}
 
 static void safe_copy(char *dst, const char *src, size_t dst_size) {
     if (!dst || dst_size == 0) return;
@@ -221,44 +187,6 @@ static void safe_copy(char *dst, const char *src, size_t dst_size) {
     dst[i] = '\0';
 }
 
-static int menu_ensure_window(Display *dpy, Menu *menu) {
-    if (!dpy || !menu) return 0;
-    GtkTheme fallback;
-    const GtkTheme *theme = menu_effective_theme(menu, &fallback);
-    unsigned long bg_pixel = theme_color_to_xpixel(dpy, theme->bg_surface, 0xf5f5f5UL);
-
-    if (menu->win != None) {
-        XSetWindowBackground(dpy, menu->win, bg_pixel);
-        return 1;
-    }
-    int screen = DefaultScreen(dpy);
-    Window root = RootWindow(dpy, screen);
-
-    XSetWindowAttributes attrs;
-    memset(&attrs, 0, sizeof(attrs));
-    attrs.override_redirect = True;
-    attrs.background_pixel = bg_pixel;
-    attrs.event_mask = ExposureMask | ButtonPressMask | ButtonReleaseMask |
-                       PointerMotionMask | StructureNotifyMask | KeyPressMask;
-
-    menu->win = XCreateWindow(dpy, root, 0, 0, (unsigned int)menu->width, (unsigned int)menu->height, 0,
-                              CopyFromParent, InputOutput, CopyFromParent,
-                              CWOverrideRedirect | CWBackPixel | CWEventMask, &attrs);
-    if (menu->win == None) return 0;
-
-    static Display *s_menu_dpy = NULL;
-    static Atom s_net_wm_type = None;
-    static Atom s_net_wm_popup = None;
-    if (s_menu_dpy != dpy) {
-        s_menu_dpy = dpy;
-        s_net_wm_type = XInternAtom(dpy, "_NET_WM_WINDOW_TYPE", False);
-        s_net_wm_popup = XInternAtom(dpy, "_NET_WM_WINDOW_TYPE_POPUP_MENU", False);
-    }
-    XChangeProperty(dpy, menu->win, s_net_wm_type, XA_ATOM, 32,
-                    PropModeReplace, (unsigned char *)&s_net_wm_popup, 1);
-    return 1;
-}
-
 void menu_init(Display *dpy, Menu *menu, const GtkTheme *theme, MenuCallback cb, void *userdata) {
     (void)dpy;
     if (!menu) return;
@@ -266,9 +194,6 @@ void menu_init(Display *dpy, Menu *menu, const GtkTheme *theme, MenuCallback cb,
     menu->theme = theme;
     menu->callback = cb;
     menu->userdata = userdata;
-    menu->hover_idx = -1;
-    menu->width = MENU_MIN_WIDTH;
-    menu->height = MENU_PADDING_Y * 2;
 }
 
 void menu_set_theme(Menu *menu, const GtkTheme *theme) {
@@ -278,20 +203,13 @@ void menu_set_theme(Menu *menu, const GtkTheme *theme) {
 
 void menu_cleanup(Menu *menu) {
     if (!menu) return;
-#ifdef HAVE_GTK3
+    menu->is_visible = 0;
     menu_destroy_gtk(menu);
-#endif
-    if (menu->surface) {
-        cairo_surface_finish(menu->surface);
-        cairo_surface_destroy(menu->surface);
-        menu->surface = NULL;
-    }
 }
 
 void menu_clear(Menu *menu) {
     if (!menu) return;
     menu->item_count = 0;
-    menu->hover_idx = -1;
 }
 
 void menu_add_item(Menu *menu, const char *label, int action_id) {
@@ -310,207 +228,21 @@ void menu_add_separator(Menu *menu) {
     item->is_separator = 1;
 }
 
-void menu_calculate_geometry(Menu *menu, int cursor_x, int cursor_y, int screen_w, int screen_h) {
+void menu_show(Display *dpy, Menu *menu, int cursor_x, int cursor_y, int screen_w, int screen_h, Time event_time) {
+    (void)screen_w;
+    (void)screen_h;
     if (!menu) return;
-
-    int total_h = MENU_PADDING_Y * 2;
-    int max_text_len = 0;
-
-    for (int i = 0; i < menu->item_count; i++) {
-        if (menu->items[i].is_separator) {
-            total_h += MENU_SEP_HEIGHT;
-        } else {
-            total_h += MENU_ROW_HEIGHT;
-            int len = (int)strlen(menu->items[i].label);
-            if (len > max_text_len) max_text_len = len;
-        }
-    }
-
-    int calc_w = MENU_MIN_WIDTH;
-    if (max_text_len * 9 + 40 > calc_w) {
-        calc_w = max_text_len * 9 + 40;
-    }
-
-    menu->width = calc_w;
-    menu->height = total_h;
-
-    int nx = cursor_x;
-    int ny = cursor_y;
-
-    if (nx + menu->width > screen_w) {
-        nx = screen_w - menu->width - 4;
-    }
-    if (ny + menu->height > screen_h) {
-        ny = screen_h - menu->height - 4;
-    }
-    if (nx < 4) nx = 4;
-    if (ny < 4) ny = 4;
-
-    menu->x = nx;
-    menu->y = ny;
-}
-
-int menu_get_item_at(const Menu *menu, int win_x, int win_y) {
-    if (!menu || win_x < 0 || win_x >= menu->width || win_y < 0 || win_y >= menu->height) {
-        return -1;
-    }
-
-    int cur_y = MENU_PADDING_Y;
-    for (int i = 0; i < menu->item_count; i++) {
-        if (menu->items[i].is_separator) {
-            if (win_y >= cur_y && win_y < cur_y + MENU_SEP_HEIGHT) return -1;
-            cur_y += MENU_SEP_HEIGHT;
-        } else {
-            if (win_y >= cur_y && win_y < cur_y + MENU_ROW_HEIGHT) return i;
-            cur_y += MENU_ROW_HEIGHT;
-        }
-    }
-    return -1;
-}
-
-void menu_select_item(Menu *menu, int idx) {
-    if (!menu || idx < 0 || idx >= menu->item_count) return;
-    if (menu->items[idx].is_separator) return;
-
-    int action = menu->items[idx].action_id;
     menu->is_visible = 0;
-    if (menu->callback) {
-        menu->callback(action, menu->userdata);
-    }
-}
-
-void menu_show(Display *dpy, Menu *menu, int cursor_x, int cursor_y, int screen_w, int screen_h) {
-    if (!menu) return;
-    menu_calculate_geometry(menu, cursor_x, cursor_y, screen_w, screen_h);
-    menu->is_visible = 1;
-    menu->hover_idx = -1;
-
-#ifdef HAVE_GTK3
-    if (dpy && menu->theme && menu->theme->use_gtk3 && menu_show_gtk(menu, cursor_x, cursor_y)) {
-        return;
-    }
-#endif
-
-    if (dpy && menu_ensure_window(dpy, menu)) {
-        int screen = DefaultScreen(dpy);
-        XMoveResizeWindow(dpy, menu->win, menu->x, menu->y, (unsigned int)menu->width, (unsigned int)menu->height);
-        if (!menu->surface) {
-            menu->surface = cairo_xlib_surface_create(dpy, menu->win,
-                                                      DefaultVisual(dpy, screen),
-                                                      menu->width, menu->height);
-            if (menu->surface && cairo_surface_status(menu->surface) != CAIRO_STATUS_SUCCESS) {
-                cairo_surface_destroy(menu->surface);
-                menu->surface = NULL;
-            }
-        } else {
-            cairo_xlib_surface_set_size(menu->surface, menu->width, menu->height);
-        }
-        XMapRaised(dpy, menu->win);
-        XSetInputFocus(dpy, menu->win, RevertToPointerRoot, CurrentTime);
-        menu_render(dpy, menu);
-        XFlush(dpy);
-    }
+    if (!dpy) return;
+    /* Release the WM connection's implicit ButtonPress grab before GDK grabs on its own Display*. */
+    XUngrabPointer(dpy, CurrentTime);
+    XSync(dpy, False);
+    menu_show_gtk(menu, cursor_x, cursor_y, event_time);
 }
 
 void menu_hide(Display *dpy, Menu *menu) {
+    (void)dpy;
     if (!menu) return;
     menu->is_visible = 0;
-    menu->hover_idx = -1;
-#ifdef HAVE_GTK3
     menu_destroy_gtk(menu);
-#endif
-    if (menu->surface) {
-        cairo_surface_finish(menu->surface);
-        cairo_surface_destroy(menu->surface);
-        menu->surface = NULL;
-    }
-    if (dpy && menu->win) {
-        XUnmapWindow(dpy, menu->win);
-        XFlush(dpy);
-    }
-}
-
-void menu_render(Display *dpy, Menu *menu) {
-    if (!menu || !menu->surface) return;
-
-    cairo_t *cr = cairo_create(menu->surface);
-    if (!cr) return;
-
-    GtkTheme fallback;
-    const GtkTheme *theme = menu_effective_theme(menu, &fallback);
-    const char *font_family = (theme->font_family[0] != '\0') ? theme->font_family : "Sans";
-
-    /* Flat solid background with 0px square corners */
-    cairo_set_source_rgba(cr, theme->bg_surface.r, theme->bg_surface.g,
-                          theme->bg_surface.b, 1.0);
-    cairo_paint(cr);
-
-    /* 1px hairline border */
-    cairo_set_source_rgba(cr, theme->border_color.r, theme->border_color.g,
-                          theme->border_color.b, theme->border_color.a);
-    cairo_set_line_width(cr, 1.0);
-    cairo_rectangle(cr, 0.5, 0.5, menu->width - 1.0, menu->height - 1.0);
-    cairo_stroke(cr);
-
-    double cur_y = MENU_PADDING_Y;
-    for (int i = 0; i < menu->item_count; i++) {
-        if (menu->items[i].is_separator) {
-            cairo_set_source_rgba(cr, theme->separator_color.r, theme->separator_color.g,
-                                  theme->separator_color.b, theme->separator_color.a);
-            cairo_set_line_width(cr, 1.0);
-            cairo_move_to(cr, 8.0, cur_y + MENU_SEP_HEIGHT / 2.0);
-            cairo_line_to(cr, menu->width - 8.0, cur_y + MENU_SEP_HEIGHT / 2.0);
-            cairo_stroke(cr);
-            cur_y += MENU_SEP_HEIGHT;
-        } else {
-            int is_hovered = (i == menu->hover_idx);
-            if (is_hovered) {
-                cairo_set_source_rgba(cr, theme->hover_bg.r, theme->hover_bg.g,
-                                      theme->hover_bg.b, theme->hover_bg.a);
-                cairo_rectangle(cr, 1.0, cur_y, menu->width - 2.0, MENU_ROW_HEIGHT);
-                cairo_fill(cr);
-            }
-
-            ColorRGBA fg = is_hovered ? theme->hover_fg : theme->fg_color;
-            cairo_set_source_rgba(cr, fg.r, fg.g, fg.b, fg.a);
-            text_render_draw(cr, font_family, 12.5, 0,
-                             16.0, cur_y, (double)(menu->width - 28),
-                             TEXT_ALIGN_LEFT, (double)MENU_ROW_HEIGHT,
-                             menu->items[i].label);
-
-            cur_y += MENU_ROW_HEIGHT;
-        }
-    }
-
-    cairo_destroy(cr);
-    cairo_surface_flush(menu->surface);
-    if (dpy && menu->win && menu->is_visible) {
-        XRaiseWindow(dpy, menu->win);
-        XFlush(dpy);
-    }
-}
-
-void menu_handle_click(Display *dpy, Menu *menu, unsigned int button, int x, int y) {
-    if (!menu || !menu->is_visible) return;
-
-    if (button == Button1) {
-        int idx = menu_get_item_at(menu, x, y);
-        if (idx >= 0) {
-            menu_select_item(menu, idx);
-            menu_hide(dpy, menu);
-        } else {
-            menu_hide(dpy, menu);
-        }
-    } else {
-        menu_hide(dpy, menu);
-    }
-}
-
-void menu_handle_motion(Display *dpy, Menu *menu, int x, int y) {
-    if (!menu || !menu->is_visible) return;
-    int idx = menu_get_item_at(menu, x, y);
-    if (idx != menu->hover_idx) {
-        menu->hover_idx = idx;
-        if (dpy) menu_render(dpy, menu);
-    }
 }

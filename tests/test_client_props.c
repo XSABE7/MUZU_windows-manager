@@ -277,7 +277,7 @@ int main(void) {
     assert(lim.inc_w == 10 && lim.inc_h == 20);
 
     // NULL display safe fallback
-    client_get_size_limits(NULL, None, 1024, 600, 0, &lim);
+    client_get_size_limits_ex(NULL, None, 1024, 600, 0, 100, 100, &lim);
     assert(lim.min_w == 100 && lim.min_h == 100 && lim.max_w == 1024 && lim.max_h == 600);
 
     // Test 13: Popup window type suppression & resize capability vs fullscreen capability

@@ -14,7 +14,8 @@ import socket
 import subprocess
 import sys
 
-CONFIG_DIR = os.path.expanduser("~/.config/muzuwm")
+_xdg_cfg = os.environ.get("XDG_CONFIG_HOME", "")
+CONFIG_DIR = os.path.join(_xdg_cfg, "muzuwm") if _xdg_cfg.startswith("/") else os.path.expanduser("~/.config/muzuwm")
 CACHE_DIR = os.path.expanduser("~/.cache/muzuwm")
 
 _SAFE_PREFIX_RE = re.compile(r"^/[A-Za-z0-9._/+@-]+$")
@@ -64,9 +65,7 @@ def _exec_helper(binary_name, repo_script_name, extra_args):
         print(f"Error: could not find '{binary_name}' or '{repo_script_name}'.", file=sys.stderr)
         sys.exit(1)
 
-    if target.endswith(".py") and not os.access(target, os.X_OK):
-        cmd = [sys.executable, target] + extra_args
-    elif target.endswith(".py"):
+    if target.endswith(".py"):
         cmd = [sys.executable, target] + extra_args
     else:
         cmd = [target] + extra_args
@@ -168,7 +167,7 @@ Options:
   -s, --settings               Open MUZUwm Settings
   -v, --version                Show MUZUwm version and channel info
   -h, --help                   Show this help message
-      --reset-config [TARGET]  Reset config files to defaults (all|settings|shortcuts|rules|b4u)
+      --reset-config [TARGET]  Reset config files to defaults (all|settings|shortcuts|rules)
       --uninstall              Uninstall MUZUwm from the system
   msg [options] <command...>   Send an IPC command to the running MUZUwm instance
 
@@ -323,19 +322,19 @@ def cmd_uninstall(args):
     print("MUZUwm uninstalled successfully.")
 
 
-_VALID_RESET_TARGETS = ("all", "settings", "shortcuts", "rules", "b4u")
+_VALID_RESET_TARGETS = ("all", "settings", "shortcuts", "rules")
 
 
 def cmd_reset_config(args):
     if len(args) > 1:
-        print("Usage: muzu --reset-config [all|settings|shortcuts|rules|b4u]", file=sys.stderr)
+        print("Usage: muzu --reset-config [all|settings|shortcuts|rules]", file=sys.stderr)
         sys.exit(2)
 
     target = args[0] if args else "all"
     if target not in _VALID_RESET_TARGETS:
         print(
             f"Error: invalid config target {target!r} "
-            "(expected one of: all, settings, shortcuts, rules, b4u).",
+            "(expected one of: all, settings, shortcuts, rules).",
             file=sys.stderr,
         )
         sys.exit(2)

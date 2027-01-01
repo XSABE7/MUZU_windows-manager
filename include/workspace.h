@@ -20,9 +20,6 @@ int workspace_format_desktop_names(int num_ws, char *out, int out_size);
 // Publish _NET_NUMBER_OF_DESKTOPS, _NET_CURRENT_DESKTOP, _NET_DESKTOP_VIEWPORT and _NET_DESKTOP_NAMES on root
 void workspace_publish_ewmh(Display *dpy, Window root, int num_ws, int current_ws);
 
-// Publish _NET_WM_DESKTOP on a client window
-void workspace_set_client_desktop(Display *dpy, Window win, int ws);
-
 // Publish _NET_WM_DESKTOP as WORKSPACE_ALL when sticky, else fallback_ws
 void workspace_set_client_sticky(Display *dpy, Window win, int is_sticky, int fallback_ws);
 

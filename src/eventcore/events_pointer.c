@@ -15,16 +15,6 @@
 #include "wm_sync.h"
 #include "theme.h"
 
-static Atom cached_wm_protocols(Display *dpy) {
-    static Display *s_dpy = NULL;
-    static Atom s_atom = None;
-    if (s_dpy != dpy) {
-        s_dpy = dpy;
-        s_atom = dpy ? XInternAtom(dpy, "WM_PROTOCOLS", False) : None;
-    }
-    return s_atom;
-}
-
 static int client_advertises_protocol(Display *dpy, Window win, Atom target) {
     if (!dpy || win == None || target == None) return 0;
     Atom *protocols = NULL;
@@ -38,37 +28,11 @@ static int client_advertises_protocol(Display *dpy, Window win, Atom target) {
 }
 
 
-static void show_desktop_menu_at(WmState *st, int x_root, int y_root, int dismiss_on_fail) {
+static void show_desktop_menu_at(WmState *st, int x_root, int y_root, Time event_time) {
     int m = monitor_find_for_point(st->monitors, st->monitor_count, x_root, y_root);
     int mx_end = (st->monitor_count > 0) ? (st->monitors[m].x + st->monitors[m].width) : st->total_screen_w;
     int my_end = (st->monitor_count > 0) ? (st->monitors[m].y + st->monitors[m].height) : st->total_screen_h;
-    menu_show(st->dpy, &st->desktop_menu, x_root, y_root, mx_end, my_end);
-    if (st->desktop_menu.gtk_menu != NULL) {
-        return;
-    }
-    if (XGrabPointer(st->dpy, st->root, True, ButtonPressMask | PointerMotionMask,
-                     GrabModeAsync, GrabModeAsync, None, None, CurrentTime) != GrabSuccess) {
-        if (dismiss_on_fail) {
-            wm_dismiss_desktop_menu(st);
-        } else {
-            menu_hide(st->dpy, &st->desktop_menu);
-        }
-    }
-}
-
-static void show_window_menu_at(WmState *st, Window target_win, int x_root, int y_root) {
-    int m = monitor_find_for_point(st->monitors, st->monitor_count, x_root, y_root);
-    int mx_end = (st->monitor_count > 0) ? (st->monitors[m].x + st->monitors[m].width) : st->total_screen_w;
-    int my_end = (st->monitor_count > 0) ? (st->monitors[m].y + st->monitors[m].height) : st->total_screen_h;
-    st->window_menu_target = target_win;
-    menu_show(st->dpy, &st->window_menu, x_root, y_root, mx_end, my_end);
-    if (st->window_menu.gtk_menu != NULL) {
-        return;
-    }
-    if (XGrabPointer(st->dpy, st->root, True, ButtonPressMask | PointerMotionMask,
-                     GrabModeAsync, GrabModeAsync, None, None, CurrentTime) != GrabSuccess) {
-        wm_dismiss_window_menu(st);
-    }
+    menu_show(st->dpy, &st->desktop_menu, x_root, y_root, mx_end, my_end, event_time);
 }
 
 void ev_handle_button_press(WmState *st, XEvent *ev) {
@@ -82,31 +46,16 @@ void ev_handle_button_press(WmState *st, XEvent *ev) {
     }
 
     if (st->desktop_menu.is_visible) {
-        if (ev->xbutton.window == st->desktop_menu.win) {
-            menu_handle_click(st->dpy, &st->desktop_menu, ev->xbutton.button, ev->xbutton.x, ev->xbutton.y);
-            wm_dismiss_desktop_menu(st);
-        } else {
-            wm_dismiss_desktop_menu(st);
-            if (ev->xbutton.button == Button3 && st->desktop_menu_enabled) {
-                show_desktop_menu_at(st, ev->xbutton.x_root, ev->xbutton.y_root, 1);
-            }
-        }
-        return;
-    }
-
-    if (st->window_menu.is_visible) {
-        if (ev->xbutton.window == st->window_menu.win) {
-            menu_handle_click(st->dpy, &st->window_menu, ev->xbutton.button, ev->xbutton.x, ev->xbutton.y);
-            wm_dismiss_window_menu(st);
-        } else {
-            wm_dismiss_window_menu(st);
+        wm_dismiss_desktop_menu(st);
+        if (ev->xbutton.button == Button3 && st->desktop_menu_enabled) {
+            show_desktop_menu_at(st, ev->xbutton.x_root, ev->xbutton.y_root, ev->xbutton.time);
         }
         return;
     }
 
     if (ev->xbutton.window == st->root && ev->xbutton.button == Button3) {
         if (st->desktop_menu_enabled) {
-            show_desktop_menu_at(st, ev->xbutton.x_root, ev->xbutton.y_root, 0);
+            show_desktop_menu_at(st, ev->xbutton.x_root, ev->xbutton.y_root, ev->xbutton.time);
         }
         return;
     }
@@ -124,7 +73,7 @@ void ev_handle_button_press(WmState *st, XEvent *ev) {
                 muzu_client_move(st, c, ev);
             }
         } else if (mb->type == SHORTCUT_ACT_RESIZE_WINDOW) {
-            if (ewmh_can_drag_client(c) && c->can_resize && !c->is_shaded) {
+            if (ewmh_can_drag_client(c) && c->can_resize) {
                 int rdir = wm_resolve_resize_dir(c->x, c->y, c->width, c->height,
                                                  ev->xbutton.x_root, ev->xbutton.y_root);
                 wm_start_client_drag(st, c, 1, rdir,
@@ -136,63 +85,7 @@ void ev_handle_button_press(WmState *st, XEvent *ev) {
         return;
     }
 
-    if (c->frame != None && ev->xbutton.window == c->frame) {
-        if (ev->xbutton.button == Button1) {
-            int th = beb4u_effective_titlebar_height(&st->beb4u, c);
-            if (th > 0 && ev->xbutton.y >= 0 && ev->xbutton.y < th) {
-                Beb4uButton btn = beb4u_hit_test_button(&st->beb4u, c->width,
-                                                        ev->xbutton.x, ev->xbutton.y);
-                if (btn == BEB4U_BTN_CLOSE) {
-                    wm_close_client(st, c);
-                    return;
-                } else if (btn == BEB4U_BTN_MAXIMIZE) {
-                    wm_toggle_maximize_client(st, c);
-                    return;
-                } else if (btn == BEB4U_BTN_MINIMIZE) {
-                    wm_minimize_client(st, c);
-                    return;
-                }
-            }
-            int rdir = (!c->is_shaded)
-                ? beb4u_hit_test_resize(&st->beb4u, c, c->width, c->height,
-                                        ev->xbutton.x, ev->xbutton.y)
-                : -1;
-            if (rdir >= 0) {
-                if (ewmh_can_drag_client(c) && c->can_resize && (c->mwm_funcs & MWM_ALLOW_RESIZE)) {
-                    wm_start_client_drag(st, c, 1, rdir,
-                                         ev->xbutton.x_root, ev->xbutton.y_root);
-                }
-                return;
-            }
-            if (th > 0 && ev->xbutton.y >= 0 && ev->xbutton.y < th) {
-                int dx = ev->xbutton.x_root - st->last_tb_click_x;
-                int dy = ev->xbutton.y_root - st->last_tb_click_y;
-                int is_dbl = (st->last_tb_click_win == c->win &&
-                              (Time)(ev->xbutton.time - st->last_tb_click_time) <= 350 &&
-                              abs(dx) <= 6 && abs(dy) <= 6);
-                if (is_dbl) {
-                    st->last_tb_click_win = None;
-                    wm_toggle_maximize_client(st, c);
-                    return;
-                }
-                st->last_tb_click_win = c->win;
-                st->last_tb_click_time = ev->xbutton.time;
-                st->last_tb_click_x = ev->xbutton.x_root;
-                st->last_tb_click_y = ev->xbutton.y_root;
-                if (ewmh_can_drag_client(c) && (c->mwm_funcs & MWM_ALLOW_MOVE)) {
-                    muzu_client_move(st, c, ev);
-                }
-            }
-        } else if (ev->xbutton.button == Button3) {
-            int th = beb4u_effective_titlebar_height(&st->beb4u, c);
-            if (th > 0 && ev->xbutton.y >= 0 && ev->xbutton.y < th &&
-                beb4u_hit_test_button(&st->beb4u, c->width,
-                                      ev->xbutton.x, ev->xbutton.y) == BEB4U_BTN_NONE) {
-                show_window_menu_at(st, c->win, ev->xbutton.x_root, ev->xbutton.y_root);
-                return;
-            }
-        }
-    } else if (ev->xbutton.window == c->win) {
+    if (ev->xbutton.window == c->win) {
         XAllowEvents(st->dpy, ReplayPointer, ev->xbutton.time);
     }
 }
@@ -208,7 +101,7 @@ void ev_handle_enter_notify(WmState *st, XEvent *ev) {
                                  ev->xcrossing.mode,
                                  ev->xcrossing.detail,
                                  st->drag.client != NULL,
-                                 st->desktop_menu.is_visible || st->window_menu.is_visible,
+                                 st->desktop_menu.is_visible,
                                  st->alttab.is_visible,
                                  c,
                                  st->cfg.current_workspace)) {
@@ -259,99 +152,18 @@ static BspPreselDir compute_drop_presel(BspRect leaf_r, int px, int py) {
 }
 
 static void show_bsp_drop_preview(WmState *st, BspRect r) {
-    if (!st || !st->dpy || r.width <= 0 || r.height <= 0) return;
-    SnapPreview *p = &st->snap_preview;
-    if (p->win == None) {
-        unsigned long bg_px = theme_color_to_xpixel(st->dpy, st->theme.accent_color, 0x4a4a4aUL);
-        unsigned long border_px = theme_color_to_xpixel(st->dpy, st->theme.border_color, 0xd0d0d0UL);
-        XSetWindowAttributes attrs;
-        memset(&attrs, 0, sizeof(attrs));
-        attrs.override_redirect = True;
-        attrs.background_pixel = bg_px;
-        attrs.border_pixel = border_px;
-        p->win = XCreateWindow(st->dpy, st->root, r.x, r.y,
-                               (unsigned int)r.width, (unsigned int)r.height, 2,
-                               CopyFromParent, InputOutput, CopyFromParent,
-                               CWOverrideRedirect | CWBackPixel | CWBorderPixel, &attrs);
-        if (p->win == None) return;
-        if (st->atoms.net_wm_window_opacity != None) {
-            unsigned long opacity = (unsigned long)(0.40 * 0xFFFFFFFF);
-            XChangeProperty(st->dpy, p->win, st->atoms.net_wm_window_opacity, XA_CARDINAL, 32,
-                            PropModeReplace, (unsigned char *)&opacity, 1);
-        }
-    }
-    p->current_snap = SNAP_NONE;
-    p->x = r.x;
-    p->y = r.y;
-    p->width = r.width;
-    p->height = r.height;
-    XMoveResizeWindow(st->dpy, p->win, r.x, r.y, (unsigned int)r.width, (unsigned int)r.height);
-    if (!p->is_visible) {
-        XMapRaised(st->dpy, p->win);
-        p->is_visible = 1;
-    } else {
-        XRaiseWindow(st->dpy, p->win);
-    }
+    if (!st) return;
+    st->snap_preview.current_snap = SNAP_NONE;
+    snap_preview_show_rect(st->dpy, &st->snap_preview, r.x, r.y, r.width, r.height);
 }
 
 void ev_handle_motion_notify(WmState *st, XEvent *ev) {
     wm_update_x_time(st, ev->xmotion.time);
     if (st->desktop_menu.is_visible) {
-        if (ev->xmotion.window == st->desktop_menu.win) {
-            menu_handle_motion(st->dpy, &st->desktop_menu, ev->xmotion.x, ev->xmotion.y);
-        } else if (st->desktop_menu.hover_idx != -1) {
-            st->desktop_menu.hover_idx = -1;
-            menu_render(st->dpy, &st->desktop_menu);
-        }
-        return;
-    }
-
-    if (st->window_menu.is_visible) {
-        if (ev->xmotion.window == st->window_menu.win) {
-            menu_handle_motion(st->dpy, &st->window_menu, ev->xmotion.x, ev->xmotion.y);
-        } else if (st->window_menu.hover_idx != -1) {
-            st->window_menu.hover_idx = -1;
-            menu_render(st->dpy, &st->window_menu);
-        }
         return;
     }
 
     if (!st->drag.client) {
-        Client *hc = client_find_by_any(st->clients, ev->xmotion.window);
-        if (hc && hc->frame != None && ev->xmotion.window == hc->frame) {
-            int hover_dir = (hc->can_fullscreen && !hc->is_fullscreen && !hc->is_shaded)
-                ? beb4u_hit_test_resize(&st->beb4u, hc, hc->width, hc->height,
-                                        ev->xmotion.x, ev->xmotion.y)
-                : -1;
-            if (hover_dir >= 0 && beb4u_effective_titlebar_height(&st->beb4u, hc) > 0 &&
-                beb4u_hit_test_button(&st->beb4u, hc->width, ev->xmotion.x, ev->xmotion.y) != BEB4U_BTN_NONE) {
-                hover_dir = -1;
-            }
-            if (hover_dir != hc->frame_cursor_dir) {
-                hc->frame_cursor_dir = hover_dir;
-                if (hover_dir < 0) {
-                    XUndefineCursor(st->dpy, hc->frame);
-                } else {
-                    unsigned int shape = XC_sizing;
-                    switch (hover_dir) {
-                        case WM_MOVERESIZE_SIZE_TOPLEFT:     shape = XC_top_left_corner; break;
-                        case WM_MOVERESIZE_SIZE_TOP:         shape = XC_top_side; break;
-                        case WM_MOVERESIZE_SIZE_TOPRIGHT:    shape = XC_top_right_corner; break;
-                        case WM_MOVERESIZE_SIZE_RIGHT:       shape = XC_right_side; break;
-                        case WM_MOVERESIZE_SIZE_BOTTOMRIGHT: shape = XC_bottom_right_corner; break;
-                        case WM_MOVERESIZE_SIZE_BOTTOM:      shape = XC_bottom_side; break;
-                        case WM_MOVERESIZE_SIZE_BOTTOMLEFT:  shape = XC_bottom_left_corner; break;
-                        case WM_MOVERESIZE_SIZE_LEFT:        shape = XC_left_side; break;
-                        default: break;
-                    }
-                    Cursor cur = XCreateFontCursor(st->dpy, shape);
-                    if (cur != None) {
-                        XDefineCursor(st->dpy, hc->frame, cur);
-                        XFreeCursor(st->dpy, cur);
-                    }
-                }
-            }
-        }
         return;
     }
 
@@ -369,9 +181,7 @@ void ev_handle_motion_notify(WmState *st, XEvent *ev) {
                 BspTree *tree = &st->bsp_trees[mon_idx][rws];
                 LayoutConfig mon_cfg = st->cfg;
                 if (st->monitor_count > 0 && mon_idx < st->monitor_count) {
-                    monitor_to_layout_config(&st->monitors[mon_idx], st->cfg.master_count,
-                                             rws, &mon_cfg);
-                    mon_cfg.border_width = st->cfg.border_width;
+                    monitor_to_layout_config(&st->monitors[mon_idx], rws, &mon_cfg);
                 }
                 BspRect bounds = { 0, 0, 34, 34 };
                 wm_layout_workarea_bounds(&mon_cfg, &bounds.x, &bounds.y, &bounds.width, &bounds.height);
@@ -403,9 +213,6 @@ void ev_handle_motion_notify(WmState *st, XEvent *ev) {
                 }
                 if (changed) {
                     wm_reflow_all(st);
-                    if (rc->frame != None) {
-                        wm_send_synthetic_configure_notify(st, rc);
-                    }
                 }
                 return;
             }
@@ -445,16 +252,13 @@ void ev_handle_motion_notify(WmState *st, XEvent *ev) {
                 if ((!rc->sync_pending || wm_sync_is_timed_out(now_ms, rc->sync_deadline_ms)) &&
                     client_advertises_protocol(st->dpy, rc->win, st->atoms.net_wm_sync_request)) {
                     wm_sync_client_send_request(st->dpy, rc,
-                                                cached_wm_protocols(st->dpy),
+                                                st->atoms.wm_protocols,
                                                 st->atoms.net_wm_sync_request,
                                                 ev->xmotion.time,
                                                 now_ms, WM_SYNC_TIMEOUT_MS);
                 }
             }
             wm_client_sync_geometry(st, rc);
-            if (rc->frame != None) {
-                wm_send_synthetic_configure_notify(st, rc);
-            }
         } else if (abs(dx) > 4 || abs(dy) > 4) {
             Client *dc = st->drag.client;
             if (ewmh_begin_move_clears_maximized(dc)) {
@@ -468,10 +272,7 @@ void ev_handle_motion_notify(WmState *st, XEvent *ev) {
             }
             dc->x = ev_clamp_int_range((long)st->drag.orig_x + (long)dx, -32768, 32768);
             dc->y = ev_clamp_int_range((long)st->drag.orig_y + (long)dy, -32768, 32768);
-            XMoveWindow(st->dpy, client_outer_win(dc), dc->x, dc->y);
-            if (dc->frame != None) {
-                wm_send_synthetic_configure_notify(st, dc);
-            }
+            XMoveWindow(st->dpy, dc->win, dc->x, dc->y);
 
             st->drag.drop_target_win = None;
             st->drag.drop_presel = (int)BSP_PRESEL_NONE;
@@ -538,7 +339,7 @@ void ev_handle_motion_notify(WmState *st, XEvent *ev) {
 
 void ev_handle_button_release(WmState *st, XEvent *ev) {
     wm_update_x_time(st, ev->xbutton.time);
-    if (st->desktop_menu.is_visible || st->window_menu.is_visible) return;
+    if (st->desktop_menu.is_visible) return;
     if (!st->drag.client) return;
 
     XUngrabPointer(st->dpy, CurrentTime);
@@ -574,20 +375,14 @@ void ev_handle_button_release(WmState *st, XEvent *ev) {
                         snap, mon.x, mon.y, mon.width, mon.height,
                         mon.left_inset, mon.right_inset, mon.top_inset, mon.bottom_inset,
                         &sx, &sy, &sw, &sh);
-                    int cbw = beb4u_effective_border_width(&st->beb4u, dc);
                     wm_bsp_remove_client(st, dc);
                     dc->mode = CLIENT_FLOATING;
                     dc->snap_state = snap;
                     dc->x = sx;
                     dc->y = sy;
-                    dc->width = sw - 2 * cbw;
-                    dc->height = sh - 2 * cbw;
-                    if (dc->width < 10) dc->width = 10;
-                    if (dc->height < 10) dc->height = 10;
+                    dc->width = (sw >= 10) ? sw : 10;
+                    dc->height = (sh >= 10) ? sh : 10;
                     wm_client_sync_geometry(st, dc);
-                    if (dc->frame != None) {
-                        wm_send_synthetic_configure_notify(st, dc);
-                    }
                 }
             } else if (snap == SNAP_BOTTOM || snap == SNAP_TOP_LEFT ||
                        snap == SNAP_TOP_RIGHT || snap == SNAP_BOTTOM_LEFT ||
@@ -597,16 +392,13 @@ void ev_handle_button_release(WmState *st, XEvent *ev) {
                     snap, mon.x, mon.y, mon.width, mon.height,
                     mon.left_inset, mon.right_inset, mon.top_inset, mon.bottom_inset,
                     &sx, &sy, &sw, &sh);
-                int cbw = beb4u_effective_border_width(&st->beb4u, dc);
                 wm_bsp_remove_client(st, dc);
                 dc->mode = CLIENT_FLOATING;
                 dc->snap_state = snap;
                 dc->x = sx;
                 dc->y = sy;
-                dc->width = sw - 2 * cbw;
-                dc->height = sh - 2 * cbw;
-                if (dc->width < 10) dc->width = 10;
-                if (dc->height < 10) dc->height = 10;
+                dc->width = (sw >= 10) ? sw : 10;
+                dc->height = (sh >= 10) ? sh : 10;
                 wm_client_sync_geometry(st, dc);
                 wm_reflow_all(st);
             } else if (st->new_window_behavior == CLIENT_TILED &&
@@ -620,11 +412,7 @@ void ev_handle_button_release(WmState *st, XEvent *ev) {
                     wm_bsp_remove_client(st, dc);
                     dc->mode = CLIENT_TILED;
                     dc->snap_state = SNAP_NONE;
-                    if (dc->is_shaded) {
-                        dc->is_shaded = 0;
-                        ewmh_sync_client_state_all(st->dpy, dc);
-                    }
-                    ewmh_set_allowed_actions_ex(st->dpy, dc->win, (int)dc->can_fullscreen, ewmh_client_can_shade(dc));
+                    ewmh_set_allowed_actions_ex(st->dpy, dc->win, (int)dc->can_fullscreen);
                     dc->x = tc->x;
                     dc->y = tc->y;
                     if (dc->is_sticky) {

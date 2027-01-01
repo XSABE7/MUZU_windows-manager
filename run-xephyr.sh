@@ -8,6 +8,7 @@ set -e
 # Optional flags: --no-picom (disable compositor inside Xephyr), --no-glamor (disable Xephyr glamor acceleration)
 RES="1280x700"
 USE_GLAMOR="${MUZU_XEPHYR_GLAMOR:-1}"
+export MUZU_ENABLE_COMPOSITOR="${MUZU_ENABLE_COMPOSITOR:-0}"
 for _arg in "$@"; do
     case "$_arg" in
         --no-picom) export MUZU_ENABLE_COMPOSITOR=0 ;;

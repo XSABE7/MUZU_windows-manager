@@ -8,7 +8,7 @@
 #include <X11/Xlib.h>
 
 #define WM_ATOM_COUNT 81
-#define WM_SUPPORTED_ATOM_COUNT 66
+#define WM_SUPPORTED_ATOM_COUNT 64
 
 typedef struct {
     Atom net_supported;

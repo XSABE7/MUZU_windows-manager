@@ -27,6 +27,7 @@ void snap_preview_calculate_rect_in_monitor(SnapState snap,
                                             int mon_x, int mon_y, int mon_w, int mon_h,
                                             int left_inset, int right_inset, int top_inset, int bottom_inset,
                                             int *out_x, int *out_y, int *out_w, int *out_h);
+void snap_preview_show_rect(Display *dpy, SnapPreview *preview, int x, int y, int w, int h);
 void snap_preview_update_in_monitor(Display *dpy, SnapPreview *preview, SnapState snap,
                                     int mon_x, int mon_y, int mon_w, int mon_h,
                                     int left_inset, int right_inset, int top_inset, int bottom_inset);
@@ -37,9 +38,6 @@ void snap_preview_calculate_rect(SnapState snap, int screen_w, int screen_h,
                                  int *out_x, int *out_y, int *out_w, int *out_h);
 void snap_preview_init(Display *dpy, Window root, SnapPreview *preview);
 void snap_preview_apply_theme(Display *dpy, SnapPreview *preview, const GtkTheme *theme);
-void snap_preview_update(Display *dpy, SnapPreview *preview, SnapState snap,
-                         int screen_w, int screen_h,
-                         int left_inset, int right_inset, int top_inset, int bottom_inset);
 void snap_preview_hide(Display *dpy, SnapPreview *preview);
 void snap_preview_destroy(Display *dpy, SnapPreview *preview);
 

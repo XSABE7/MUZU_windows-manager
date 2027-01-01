@@ -122,14 +122,13 @@ typedef struct {
     int count;
 } WindowRuleList;
 
-// Create ~/.config/muzuwm/{settings.conf,shortcuts.conf,rules.conf,b4u.conf} with defaults if missing
+// Create ~/.config/muzuwm/{settings.conf,shortcuts.conf,rules.conf} with defaults if missing
 int config_resolve_muzu_dir(const char *xdg_config_home, const char *home,
                             char *out, size_t len);
 void config_rules_ensure_files(void);
 
 /* Values managed by the Settings app in ~/.config/muzuwm/settings.conf. */
 int config_get_setting(const char *key, char *out, size_t out_len);
-int config_get_master_count(void);
 int config_get_workspace_count(void);
 int config_is_alttab_enabled(void);
 int config_is_focus_follows_mouse_enabled(void);
@@ -140,7 +139,6 @@ int config_get_window_gap(void);
 ClientMode config_get_new_window_behavior(void);
 int config_parse_hex_color(const char *hex, unsigned short *r16, unsigned short *g16, unsigned short *b16);
 void config_get_theme_mode(char *out, size_t out_len);
-void config_get_theme_backend(char *out, size_t out_len);
 void config_get_keyboard_layouts(char *out, size_t out_len);
 int config_normalize_layout_switch_option(const char *raw, char *out, size_t out_len);
 void config_get_layout_switch_option(char *out, size_t out_len);

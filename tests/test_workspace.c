@@ -26,7 +26,6 @@ int main(void) {
         .mon_y = 0,
         .screen_width = 1920,
         .screen_height = 1080,
-        .master_count = 1,
         .current_workspace = 0
     };
     Client *head = NULL;

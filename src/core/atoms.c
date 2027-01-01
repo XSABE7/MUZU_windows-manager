@@ -258,8 +258,6 @@ int wm_atoms_get_supported_list(const WmAtoms *a, Atom *out, int max_count) {
         a->net_startup_info,
         a->net_wm_ping,
         a->net_showing_desktop,
-        a->net_wm_state_shaded,
-        a->net_wm_action_shade,
         a->net_restack_window,
         a->net_wm_bypass_compositor,
         a->net_wm_fullscreen_monitors,

@@ -12,7 +12,6 @@ void client_add(Client **head, Window win, ClientMode mode) {
     Client *c = calloc(1, sizeof(Client));
     if (!c) return;
     c->win = win;
-    c->frame = None;
     c->x = 0;
     c->y = 0;
     c->width = 100;
@@ -56,7 +55,6 @@ void client_add(Client **head, Window win, ClientMode mode) {
     c->user_time = CurrentTime;
     c->user_time_win = None;
     c->ignore_unmap = 0;
-    c->frame_cursor_dir = -1;
     c->transient_for = None;
 
     int used_slots[16] = {0};
@@ -81,7 +79,7 @@ void client_remove(Client **head, Window win) {
     if (win == None) return;
     Client **curr = head;
     while (*curr) {
-        if ((*curr)->win == win || ((*curr)->frame != None && (*curr)->frame == win)) {
+        if ((*curr)->win == win) {
             Client *to_free = *curr;
             *curr = (*curr)->next;
             if (to_free->icon_surface) {
@@ -104,11 +102,7 @@ Client *client_find(Client *head, Window win) {
 }
 
 Client *client_find_by_any(Client *head, Window win) {
-    if (win == None) return NULL;
-    for (Client *curr = head; curr; curr = curr->next) {
-        if (curr->win == win || (curr->frame != None && curr->frame == win)) return curr;
-    }
-    return NULL;
+    return client_find(head, win);
 }
 
 Client *client_find_by_slot(Client *head, int slot) {
@@ -227,12 +221,6 @@ int wm_drag_commit_with_dir(DragState *drag, Client *c, int is_resize, int resiz
     drag->drop_target_win = None;
     drag->drop_presel = 0;
     return 1;
-}
-
-int wm_drag_commit_if_grabbed(DragState *drag, Client *c, int is_resize,
-                              int start_x, int start_y, int grab_status) {
-    return wm_drag_commit_with_dir(drag, c, is_resize, WM_MOVERESIZE_SIZE_BOTTOMRIGHT,
-                                   start_x, start_y, grab_status);
 }
 
 /* Port of xfwm4/src/events.c edgeGetPart() using cross-multiplication

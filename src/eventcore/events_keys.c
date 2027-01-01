@@ -29,9 +29,6 @@ void ev_dispatch_shortcut_action(WmState *st, ShortcutActionType type,
                 if (st->desktop_menu.is_visible) {
                     wm_dismiss_desktop_menu(st);
                 }
-                if (st->window_menu.is_visible) {
-                    wm_dismiss_window_menu(st);
-                }
                 wm_start_alttab_switcher(st,
                                          type == SHORTCUT_ACT_ALTTAB_SAME_APP,
                                          alttab_reverse);
@@ -208,13 +205,6 @@ void ev_handle_key_press(WmState *st, XEvent *ev) {
         KeySym sym = XLookupKeysym(&ev->xkey, 0);
         if (sym == XK_Escape) {
             wm_dismiss_desktop_menu(st);
-            return;
-        }
-    }
-    if (st->window_menu.is_visible) {
-        KeySym sym = XLookupKeysym(&ev->xkey, 0);
-        if (sym == XK_Escape) {
-            wm_dismiss_window_menu(st);
             return;
         }
     }

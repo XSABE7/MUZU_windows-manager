@@ -21,7 +21,7 @@ int main(void) {
 
     /* NULL display safe */
     assert(wm_selection_acquire_timestamp(NULL, None, None) == CurrentTime);
-    assert(wm_selection_acquire(NULL, None, None, None, 0, WM_REPLACE_TIMEOUT_MS) == -1);
+    assert(wm_selection_acquire_ex(NULL, None, None, None, 0, WM_REPLACE_TIMEOUT_MS, NULL) == -1);
     wm_selection_broadcast_manager(NULL, None, None, None, CurrentTime);
 
     printf("test_wm_selection passed!\n");

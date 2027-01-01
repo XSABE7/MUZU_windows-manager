@@ -15,21 +15,12 @@
 #include <X11/keysym.h>
 #include "config_gen.h"
 #include "config_rules.h"
+#include "str_util.h"
 
 #define RELEVANT_MODS (Mod1Mask | Mod4Mask | ControlMask | ShiftMask)
 
-static char *trim(char *s) {
-    while (*s && isspace((unsigned char)*s)) s++;
-    size_t n = strlen(s);
-    while (n > 0 && isspace((unsigned char)s[n - 1])) s[--n] = '\0';
-    return s;
-}
-
-static void discard_rest_of_line(FILE *f, const char *buf) {
-    if (!f || !buf || strchr(buf, '\n') != NULL || feof(f) || ferror(f)) return;
-    int ch;
-    while ((ch = fgetc(f)) != EOF && ch != '\n') {}
-}
+#define trim str_trim_inplace
+#define discard_rest_of_line file_discard_rest_of_line
 
 static const char *resolve_home_dir(void) {
     const char *home = getenv("HOME");
@@ -112,15 +103,6 @@ int config_get_setting(const char *key, char *out, size_t out_len) {
         return 1;
     }
     return 0;
-}
-
-int config_get_master_count(void) {
-    char value[32];
-    if (!config_get_setting("master_count", value, sizeof(value))) return 1;
-    char *end = NULL;
-    long count = strtol(value, &end, 10);
-    if (!end || *end != '\0' || count < 1 || count > 8) return 1;
-    return (int)count;
 }
 
 int config_get_workspace_count(void) {
@@ -243,11 +225,6 @@ static void read_enum_setting(const char *key, const char * const *allowed,
 void config_get_theme_mode(char *out, size_t out_len) {
     static const char * const modes[] = { "light", "dark", "auto" };
     read_enum_setting("theme_mode", modes, 3, "light", out, out_len);
-}
-
-void config_get_theme_backend(char *out, size_t out_len) {
-    static const char * const backends[] = { "auto", "cairo", "gtk3" };
-    read_enum_setting("theme_backend", backends, 3, "gtk3", out, out_len);
 }
 
 static int is_safe_xkb_chars(const char *s, int allow_colon) {

@@ -7,14 +7,12 @@
 #include <X11/Xlib.h>
 #include <X11/extensions/Xrandr.h>
 #include <X11/extensions/sync.h>
-#include <X11/extensions/shape.h>
 #include "events_internal.h"
 #include "actions.h"
 #include "frame.h"
 #include "client_props.h"
 #include "ewmh.h"
 #include "wm_sync.h"
-#include "shape.h"
 #include "colormap.h"
 #include "xi2.h"
 
@@ -27,7 +25,7 @@ unsigned long long ev_monotonic_ms(void) {
 
 static void handle_map_request(WmState *st, XEvent *ev) {
     Window w = ev->xmaprequest.window;
-    if (w == st->desktop_menu.win || w == st->window_menu.win || w == st->snap_preview.win ||
+    if (w == st->snap_preview.win ||
         (st->alttab.win != None && w == st->alttab.win)) {
         XMapWindow(st->dpy, w);
         return;
@@ -46,20 +44,12 @@ static void handle_map_request(WmState *st, XEvent *ev) {
 
 void ev_get_client_frame_extents_cached(const WmState *st, const Client *c,
                                             int *out_l, int *out_r, int *out_t, int *out_b) {
-    int fl = 0, fr = 0, ft = 0, fb = 0;
-    if (c && c->frame != None) {
-        fl = c->frame_left;
-        fr = c->frame_right;
-        ft = c->frame_th;
-        fb = c->frame_bottom;
-        if (fl <= 0 && fr <= 0 && ft <= 0 && fb <= 0) {
-            beb4u_frame_extents(&st->beb4u, c, &fl, &fr, &ft, &fb);
-        }
-    }
-    if (out_l) *out_l = fl;
-    if (out_r) *out_r = fr;
-    if (out_t) *out_t = ft;
-    if (out_b) *out_b = fb;
+    (void)st;
+    (void)c;
+    if (out_l) *out_l = 0;
+    if (out_r) *out_r = 0;
+    if (out_t) *out_t = 0;
+    if (out_b) *out_b = 0;
 }
 
 void ev_compute_client_size_limits_and_workarea(WmState *st, const Client *c,
@@ -68,11 +58,10 @@ void ev_compute_client_size_limits_and_workarea(WmState *st, const Client *c,
                                                     SizeLimits *out) {
     LayoutConfig mon_cfg;
     wm_monitor_layout_for_client(st, c, &mon_cfg);
-    int bw = (mon_cfg.border_width > 0) ? mon_cfg.border_width : 0;
     int work_x = mon_cfg.mon_x + mon_cfg.left_inset;
     int work_y = mon_cfg.mon_y + mon_cfg.top_inset;
-    int work_w = mon_cfg.screen_width - mon_cfg.left_inset - mon_cfg.right_inset - 2 * bw;
-    int work_h = mon_cfg.screen_height - mon_cfg.top_inset - mon_cfg.bottom_inset - 2 * bw;
+    int work_w = mon_cfg.screen_width - mon_cfg.left_inset - mon_cfg.right_inset;
+    int work_h = mon_cfg.screen_height - mon_cfg.top_inset - mon_cfg.bottom_inset;
     if (work_w < 100) work_w = 100;
     if (work_h < 100) work_h = 100;
     int def_min_w = (st->min_window_w > 0) ? st->min_window_w : 100;
@@ -125,7 +114,7 @@ static void handle_configure_request(WmState *st, XEvent *ev) {
             if (req_w > max_w) req_w = max_w;
             c->width = ev_clamp_int_range(req_w, 1, 16384);
         }
-        if ((cre->value_mask & CWHeight) && !c->is_shaded) {
+        if (cre->value_mask & CWHeight) {
             long req_h = (long)ev_clamp_int_range(cre->height, 1, 16384) + (long)fh_extra;
             long min_h = (long)((lim.min_h > 0) ? lim.min_h : 1) + (long)fh_extra;
             long max_h = (lim.max_h > 0 && lim.max_h < 16384) ? ((long)lim.max_h + (long)fh_extra) : 16384L;
@@ -174,15 +163,12 @@ static void handle_configure_request(WmState *st, XEvent *ev) {
 
 static void handle_unmap_or_destroy(WmState *st, XEvent *ev) {
     Window w = (ev->type == DestroyNotify) ? ev->xdestroywindow.window : ev->xunmap.window;
-    if (w == st->desktop_menu.win || w == st->window_menu.win || w == st->snap_preview.win ||
+    if (w == st->snap_preview.win ||
         (st->alttab.win != None && w == st->alttab.win)) {
         return;
     }
     Client *c = client_find_by_any(st->clients, w);
     if (c) {
-        if (c->frame != None && w == c->frame) {
-            return;
-        }
         if (ev->type == UnmapNotify) {
             if (!ev->xunmap.send_event && ev->xunmap.event != c->win) {
                 return;
@@ -221,18 +207,6 @@ static void handle_expose(WmState *st, XEvent *ev) {
     if (st->alttab.is_visible && ev->xexpose.window == st->alttab.win) {
         alttab_render(st->dpy, &st->alttab);
         return;
-    }
-    if (st->desktop_menu.is_visible && ev->xexpose.window == st->desktop_menu.win) {
-        menu_render(st->dpy, &st->desktop_menu);
-        return;
-    }
-    if (st->window_menu.is_visible && ev->xexpose.window == st->window_menu.win) {
-        menu_render(st->dpy, &st->window_menu);
-        return;
-    }
-    Client *c = client_find_by_any(st->clients, ev->xexpose.window);
-    if (c && c->frame != None && ev->xexpose.window == c->frame) {
-        wm_client_render_titlebar(st, c);
     }
 }
 
@@ -322,9 +296,6 @@ static void handle_randr_event(WmState *st, XEvent *ev) {
     if (st->desktop_menu.is_visible) {
         wm_dismiss_desktop_menu(st);
     }
-    if (st->window_menu.is_visible) {
-        wm_dismiss_window_menu(st);
-    }
     wm_reflow_all(st);
     wm_restack_layers(st);
     {
@@ -370,15 +341,14 @@ void wm_handle_event(WmState *st, XEvent *ev) {
             if (fe->detail == NotifyPointer || fe->detail == NotifyInferior) break;
             Client *c = client_find_by_any(st->clients, fe->window);
             if (c && !client_is_hidden(c) &&
-                !st->alttab.is_visible && !st->desktop_menu.is_visible &&
-                !st->window_menu.is_visible) {
+                !st->alttab.is_visible && !st->desktop_menu.is_visible) {
                 Client *modal = ewmh_find_active_modal_descendant(st->clients, c, st->cfg.current_workspace);
                 if (modal) c = modal;
                 if (!c->is_focused) {
                     Window cur_focus = None;
                     int revert_to = 0;
                     XGetInputFocus(st->dpy, &cur_focus, &revert_to);
-                    if (cur_focus == c->win || (c->frame != None && cur_focus == c->frame)) {
+                    if (cur_focus == c->win) {
                         wm_sync_focus_state(st, c);
                     }
                 }
@@ -391,13 +361,13 @@ void wm_handle_event(WmState *st, XEvent *ev) {
             XReparentEvent *re = &ev->xreparent;
             if (re->send_event) break;
             Client *c = client_find(st->clients, re->window);
-            if (c && re->parent != st->root && re->parent != c->frame) {
+            if (c && re->parent != st->root) {
                 Window qroot = None, qparent = None, *qkids = NULL;
                 unsigned int nqkids = 0;
                 int still_foreign = 1;
                 if (XQueryTree(st->dpy, c->win, &qroot, &qparent, &qkids, &nqkids)) {
                     if (qkids) XFree(qkids);
-                    if (qparent == st->root || qparent == c->frame) {
+                    if (qparent == st->root) {
                         still_foreign = 0;
                     }
                 }
@@ -436,8 +406,6 @@ void wm_handle_event(WmState *st, XEvent *ev) {
                 handle_randr_event(st, ev);
             } else if (st->has_xsync && ev->type == st->xsync_event_base + XSyncAlarmNotify) {
                 wm_sync_handle_alarm(st, ev);
-            } else if (st->has_xshape && ev->type == st->xshape_event_base + ShapeNotify) {
-                wm_shape_handle_event(st, ev);
             }
             break;
     }

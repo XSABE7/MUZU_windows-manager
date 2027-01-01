@@ -32,12 +32,8 @@ cleanup() {
 trap cleanup EXIT INT TERM
 
 MUZUWM_VERSION=$(tr -d '\r\n' < VERSION)
-CFLAGS=$(pkg-config --cflags cairo x11 xext xcursor xrandr fontconfig)
-LIBS="$(pkg-config --libs cairo x11 xext xcursor xrandr fontconfig) -lm"
-if pkg-config --exists gtk+-3.0; then
-    CFLAGS="$CFLAGS -DHAVE_GTK3=1 $(pkg-config --cflags gtk+-3.0)"
-    LIBS="$LIBS $(pkg-config --libs gtk+-3.0)"
-fi
+CFLAGS=$(pkg-config --cflags cairo x11 xext xcursor xrandr fontconfig gtk+-3.0 pangocairo)
+LIBS="$(pkg-config --libs cairo x11 xext xcursor xrandr fontconfig gtk+-3.0 pangocairo) -lm"
 if pkg-config --exists xinerama; then
     CFLAGS="$CFLAGS -DHAVE_XINERAMA=1 $(pkg-config --cflags xinerama)"
     LIBS="$LIBS $(pkg-config --libs xinerama)"
@@ -50,13 +46,10 @@ if pkg-config --exists xi; then
     CFLAGS="$CFLAGS -DHAVE_XI2=1 $(pkg-config --cflags xi)"
     LIBS="$LIBS $(pkg-config --libs xi)"
 fi
-if pkg-config --exists pangocairo; then
-    CFLAGS="$CFLAGS -DHAVE_PANGO=1 $(pkg-config --cflags pangocairo)"
-    LIBS="$LIBS $(pkg-config --libs pangocairo)"
-fi
-SRCS="src/core/wm.c src/core/atoms.c src/core/ipc.c src/core/wm_sync.c src/core/startup_notify.c src/core/ping.c src/core/wm_selection.c src/core/colormap.c src/core/session.c src/core/xi2.c src/core/main.c src/eventcore/events.c src/eventcore/events_keys.c src/eventcore/events_pointer.c src/eventcore/events_property.c src/eventcore/events_ewmh.c src/actions/actions.c src/actions/actions_layout.c src/actions/actions_stack.c src/actions/actions_client.c src/client/client_props.c src/client/ewmh.c src/client/frame.c src/client/moveresize.c src/client/shape.c src/layout/bsp.c src/layout/monitors.c src/layout/workspace.c src/layout/struts.c src/ui/theme.c src/ui/text_render.c src/ui/beb4u.c src/ui/menu.c src/ui/alttab.c src/ui/snap_preview.c src/config/config_rules.c src/config/config_gen.c"
+SRCS="src/core/wm.c src/core/atoms.c src/core/ipc.c src/core/wm_sync.c src/core/startup_notify.c src/core/ping.c src/core/wm_selection.c src/core/colormap.c src/core/session.c src/core/xi2.c src/core/main.c src/eventcore/events.c src/eventcore/events_keys.c src/eventcore/events_pointer.c src/eventcore/events_property.c src/eventcore/events_ewmh.c src/actions/actions.c src/actions/actions_layout.c src/actions/actions_stack.c src/actions/actions_client.c src/client/client_props.c src/client/ewmh.c src/client/frame.c src/client/moveresize.c src/layout/bsp.c src/layout/monitors.c src/layout/workspace.c src/layout/struts.c src/ui/theme.c src/ui/text_render.c src/ui/menu.c src/ui/alttab.c src/ui/snap_preview.c src/config/config_rules.c src/config/config_gen.c"
 
 echo "Building ASan+UBSan muzuwm in $TMP_DIR..."
+make src/config/config_templates.h
 gcc -Wall -Wextra -pedantic -std=c11 -O1 -g -fsanitize=address,undefined -Iinclude \
     -DMUZUWM_VERSION="\"$MUZUWM_VERSION\"" \
     $CFLAGS $SRCS -o "$TMP_DIR/muzuwm" -fsanitize=address,undefined $LIBS
@@ -407,7 +400,7 @@ int main(void) {
     XDestroyWindow(dpy, dock);
     printf("PASS: Struts shrink and restore _NET_WORKAREA\n");
 
-    // 6. Borderless default, b4u.conf borders & windowdeco, theme_mode light/dark, EnterNotify, reload, and desktop menu disable
+    // 6. Frameless default (0px border, unreparented), theme_mode light/dark, EnterNotify, reload, and desktop menu disable
     Window fa = XCreateSimpleWindow(dpy, root, 40, 40, 300, 200, 0, 0, 0);
     XMapWindow(dpy, fa);
     XSync(dpy, False);
@@ -427,40 +420,23 @@ int main(void) {
     const char *home_dir = getenv("HOME");
     assert(home_dir != NULL);
     char cfg_path[512];
-    char b4u_path[512];
     snprintf(cfg_path, sizeof(cfg_path), "%s/.config/muzuwm/settings.conf", home_dir);
-    snprintf(b4u_path, sizeof(b4u_path), "%s/.config/muzuwm/b4u.conf", home_dir);
 
-    // Enable b4u.conf border (enabled_border = 1, width = 2) and reload
-    write_text_file(b4u_path,
-                    "enabled_border = 1\n"
-                    "width = 2\n"
-                    "focus_color = #4a4a4a\n"
-                    "unfocus_color = #b8b8b8\n"
-                    "windowdeco = 0\n");
-    trigger_reload(dpy, root, a_reload, 1);
-    WAIT_UNTIL(XGetWindowAttributes(dpy, fa, &wa) && wa.border_width == 2);
-
-    // Fullscreen strips border_width to 0, exiting restores border_width == 2
+    // Fullscreen keeps border_width == 0 and fills 1280x720
     send_root_client_msg(dpy, root, fa, a_wm_state, 1 /* ADD */, (long)a_wm_state_fs, 0);
-    WAIT_UNTIL(XGetWindowAttributes(dpy, fa, &wa) && wa.border_width == 0 && wa.width == 1280);
+    WAIT_UNTIL(XGetWindowAttributes(dpy, fa, &wa) && wa.border_width == 0 && wa.width == 1280 && wa.height == 720);
     send_root_client_msg(dpy, root, fa, a_wm_state, 0 /* REMOVE */, (long)a_wm_state_fs, 0);
-    WAIT_UNTIL(XGetWindowAttributes(dpy, fa, &wa) && wa.border_width == 2);
+    WAIT_UNTIL(XGetWindowAttributes(dpy, fa, &wa) && wa.border_width == 0 && wa.width < 1200);
 
-    // Live reload b4u.conf width=4 and settings.conf enable_desktop_menu=0, theme_mode=light
-    write_text_file(b4u_path,
-                    "enabled_border = 1\n"
-                    "width = 4\n"
-                    "focus_color = #ff5500\n"
-                    "unfocus_color = #223344\n"
-                    "windowdeco = 0\n");
+    // Live reload settings.conf enable_desktop_menu=0, theme_mode=light (stale theme_backend ignored)
     write_text_file(cfg_path,
                     "enable_desktop_menu = 0\n"
                     "focus_follows_mouse = 1\n"
                     "theme_mode = light\n"
-                    "theme_backend = auto\n");
+                    "theme_backend = cairo\n");
     trigger_reload(dpy, root, a_reload, 2);
-    WAIT_UNTIL(XGetWindowAttributes(dpy, fa, &wa) && wa.border_width == 4);
+    usleep(80000);
+    assert(XGetWindowAttributes(dpy, fa, &wa) && wa.border_width == 0);
 
     // Root right-click must NOT open popup when enable_desktop_menu=0
     XEvent bev;
@@ -493,21 +469,12 @@ int main(void) {
     assert(XQueryPointer(dpy, root, &qrr, &qcr, &qrx, &qry, &qwx, &qwy, &qmask));
     assert(qrx == 120 && qry == 120);
 
-    // Maximized window shrinks cleanly when b4u.conf width increases on live reload
+    // Maximized window fills workarea (1280x720) with 0px border
     Atom a_max_h = XInternAtom(dpy, "_NET_WM_STATE_MAXIMIZED_HORZ", False);
     Atom a_max_v = XInternAtom(dpy, "_NET_WM_STATE_MAXIMIZED_VERT", False);
     send_root_client_msg(dpy, root, fa, a_wm_state, 1 /* ADD */, (long)a_max_h, (long)a_max_v);
-    WAIT_UNTIL(XGetWindowAttributes(dpy, fa, &wa) && wa.width == 1272 && wa.height == 712);
-    write_text_file(b4u_path,
-                    "enabled_border = 1\n"
-                    "width = 8\n"
-                    "focus_color = #4a4a4a\n"
-                    "unfocus_color = #b8b8b8\n"
-                    "windowdeco = 0\n");
-    trigger_reload(dpy, root, a_reload, 3);
-    WAIT_UNTIL(XGetWindowAttributes(dpy, fa, &wa) && wa.border_width == 8 && wa.width == 1264 && wa.height == 704);
+    WAIT_UNTIL(XGetWindowAttributes(dpy, fa, &wa) && wa.border_width == 0 && wa.width == 1280 && wa.height == 720);
 
-    // Unmaximize fa before testing b4u.conf windowdeco = 1 / 2 and theme_mode = dark / light
     send_root_client_msg(dpy, root, fa, a_wm_state, 0 /* REMOVE */, (long)a_max_h, (long)a_max_v);
     WAIT_UNTIL(XGetWindowAttributes(dpy, fa, &wa) && wa.width < 1200);
 
@@ -515,49 +482,19 @@ int main(void) {
     Window fa_parent = None;
     unsigned long fe_top = 0;
 
-    // windowdeco = 1 (Windows right-side buttons) + theme_mode = dark
-    write_text_file(b4u_path,
-                    "enabled_border = 1\n"
-                    "width = 2\n"
-                    "focus_color = #4a4a4a\n"
-                    "unfocus_color = #b8b8b8\n"
-                    "windowdeco = 1\n");
+    // Live reload theme_mode = dark / light keeps window unreparented with fe_top == 0
     write_text_file(cfg_path,
                     "enable_desktop_menu = 0\n"
                     "focus_follows_mouse = 1\n"
-                    "theme_mode = dark\n"
-                    "theme_backend = auto\n");
+                    "theme_mode = dark\n");
     trigger_reload(dpy, root, a_reload, 4);
     WAIT_UNTIL(get_parent_and_extents_top(dpy, fa, a_frame_extents, &fa_parent, &fe_top) &&
-               fa_parent != root && fa_parent != None && fe_top == 24);
-    XWindowAttributes pwa;
-    assert(XGetWindowAttributes(dpy, fa_parent, &pwa) && pwa.map_state == IsViewable && pwa.border_width == 2);
-
-    // windowdeco = 2 (Mac left-side buttons) + theme_mode = light
-    write_text_file(b4u_path,
-                    "enabled_border = 1\n"
-                    "width = 2\n"
-                    "focus_color = #4a4a4a\n"
-                    "unfocus_color = #b8b8b8\n"
-                    "windowdeco = 2\n");
+               fa_parent == root && fe_top == 0);
     write_text_file(cfg_path,
                     "enable_desktop_menu = 0\n"
                     "focus_follows_mouse = 1\n"
-                    "theme_mode = light\n"
-                    "theme_backend = auto\n");
+                    "theme_mode = light\n");
     trigger_reload(dpy, root, a_reload, 5);
-    WAIT_UNTIL(get_parent_and_extents_top(dpy, fa, a_frame_extents, &fa_parent, &fe_top) &&
-               fa_parent != root && fa_parent != None && fe_top == 24);
-    assert(XGetWindowAttributes(dpy, fa_parent, &pwa) && pwa.map_state == IsViewable && pwa.border_width == 2);
-
-    // Restore windowdeco = 0 and width = 8 for CSD protocol check and rules_check
-    write_text_file(b4u_path,
-                    "enabled_border = 1\n"
-                    "width = 8\n"
-                    "focus_color = #4a4a4a\n"
-                    "unfocus_color = #b8b8b8\n"
-                    "windowdeco = 0\n");
-    trigger_reload(dpy, root, a_reload, 6);
     WAIT_UNTIL(get_parent_and_extents_top(dpy, fa, a_frame_extents, &fa_parent, &fe_top) &&
                fa_parent == root && fe_top == 0);
     send_root_client_msg(dpy, root, fa, a_active, 2, 0, 0);
@@ -572,6 +509,8 @@ int main(void) {
     rdata = NULL;
     assert(XGetWindowProperty(dpy, fa, a_frame_extents, 0, 4, False, XA_CARDINAL, &rt, &rf, &fe_len, &ra, &rdata) == Success && rdata);
     assert(rt == XA_CARDINAL && rf == 32 && fe_len == 4);
+    unsigned long *fe_vals = (unsigned long *)rdata;
+    assert(fe_vals[0] == 0 && fe_vals[1] == 0 && fe_vals[2] == 0 && fe_vals[3] == 0);
     XFree(rdata);
     rdata = NULL;
     assert(XGetWindowProperty(dpy, fa, a_allowed, 0, 16, False, XA_ATOM, &rt, &rf, &rn, &ra, &rdata) == Success && rdata);
@@ -730,21 +669,11 @@ int main(void) {
     XSync(dpy, False);
     printf("PASS: Multi-chunk startup-notification new: + window map emits remove: broadcast\n");
 
-    // 12. Shaped window (XShapeCombineRectangles) with beb4u frame sync and zero X errors
+    // 12. Shaped window (XShapeCombineRectangles) unreparented with zero X errors
     int shape_ev_base = 0, shape_err_base = 0;
     assert(XShapeQueryExtension(dpy, &shape_ev_base, &shape_err_base));
     XErrorHandler prev_err_handler = XSetErrorHandler(test_x_error_handler);
     g_x_errors = 0;
-
-    write_text_file(b4u_path,
-                    "enabled_border = 1\n"
-                    "width = 2\n"
-                    "focus_color = #4a4a4a\n"
-                    "unfocus_color = #b8b8b8\n"
-                    "windowdeco = 1\n");
-    trigger_reload(dpy, root, a_reload, 7);
-    usleep(60000);
-    XSync(dpy, False);
 
     Window sh_win = XCreateSimpleWindow(dpy, root, 80, 80, 240, 180, 0, 0, 0);
     XRectangle sh_rects[2] = {
@@ -758,42 +687,18 @@ int main(void) {
     Window sh_parent = None;
     unsigned long sh_fe_top = 0;
     WAIT_UNTIL(get_parent_and_extents_top(dpy, sh_win, a_frame_extents, &sh_parent, &sh_fe_top) &&
-               sh_parent != root && sh_parent != None && sh_fe_top == 24);
+               sh_parent == root && sh_fe_top == 0);
 
-    int cli_shaped = 0, frm_shaped = 0;
-    unsigned int cli_bw = 0, cli_bh = 0, frm_bw = 0, frm_bh = 0;
+    int cli_shaped = 0;
+    unsigned int cli_bw = 0, cli_bh = 0;
     WAIT_UNTIL(query_bounding_shaped(dpy, sh_win, &cli_shaped, &cli_bw, &cli_bh) &&
                cli_shaped == 1 && cli_bw > 0 && cli_bh > 0);
-    WAIT_UNTIL(query_bounding_shaped(dpy, sh_parent, &frm_shaped, &frm_bw, &frm_bh) &&
-               frm_shaped == 1 && frm_bw > 0 && frm_bh > 0);
-
-    // Update shape dynamically after map to exercise ShapeNotify handling as well
-    XRectangle sh_rect2 = { 10, 10, 160, 110 };
-    XShapeCombineRectangles(dpy, sh_win, ShapeBounding, 0, 0, &sh_rect2, 1, ShapeSet, Unsorted);
-    XSync(dpy, False);
-    usleep(60000);
-    XSync(dpy, False);
-    assert(query_bounding_shaped(dpy, sh_win, &cli_shaped, &cli_bw, &cli_bh) &&
-           cli_shaped == 1 && cli_bw == 160 && cli_bh == 110);
-    assert(query_bounding_shaped(dpy, sh_parent, &frm_shaped, &frm_bw, &frm_bh) &&
-           frm_shaped == 1 && frm_bw > 0 && frm_bh > 0);
 
     XDestroyWindow(dpy, sh_win);
     XSync(dpy, False);
     assert(g_x_errors == 0);
     XSetErrorHandler(prev_err_handler);
-
-    // Restore b4u.conf defaults for subsequent Xvfb checks
-    write_text_file(b4u_path,
-                    "enabled_border = 1\n"
-                    "width = 8\n"
-                    "focus_color = #4a4a4a\n"
-                    "unfocus_color = #b8b8b8\n"
-                    "windowdeco = 0\n");
-    trigger_reload(dpy, root, a_reload, 8);
-    usleep(60000);
-    XSync(dpy, False);
-    printf("PASS: Shaped window bounding mask and beb4u frame sync verified with zero X errors\n");
+    printf("PASS: Shaped window unreparented with zero X errors\n");
 
     XCloseDisplay(dpy);
     return 0;
@@ -1376,8 +1281,8 @@ int main(void) {
     XSync(dpy, False);
 
     WAIT_UNTIL(XGetWindowAttributes(dpy, w_rule, &wa) && wa.width == 640 && wa.height == 480);
-    /* b4u.conf currently has enabled_border=1, width=8 from x11_driver: (1280 - 16 - 640)/2 = 312, (720 - 16 - 480)/2 = 112 */
-    assert(wa.x == 312 && wa.y == 112);
+    /* Frameless 0px border: (1280 - 640)/2 = 320, (720 - 480)/2 = 120 */
+    assert(wa.x == 320 && wa.y == 120);
     WAIT_UNTIL(get_card(dpy, w_rule, a_desktop, &desk) && (desk & 0xFFFFFFFFUL) == 0xFFFFFFFFUL);
     WAIT_UNTIL(prop_has_atom(dpy, w_rule, a_state, a_above));
     assert(!prop_has_atom(dpy, w_rule, a_state, a_below));
@@ -1430,7 +1335,7 @@ int main(void) {
     set_class(dpy, w_tile, "ruletiledapp", "RuleTiledApp");
     XMapWindow(dpy, w_tile);
     XSync(dpy, False);
-    WAIT_UNTIL(XGetWindowAttributes(dpy, w_tile, &wa) && wa.width == 1264 && wa.height == 704);
+    WAIT_UNTIL(XGetWindowAttributes(dpy, w_tile, &wa) && wa.width == 1280 && wa.height == 720 && wa.border_width == 0);
     XDestroyWindow(dpy, w_tile);
     XSync(dpy, False);
 
@@ -1507,25 +1412,6 @@ static void send_cm(Display *dpy, Window root, Window w, Atom type, long l0, lon
     XSync(dpy, False);
 }
 
-static int has_frame_extents(Display *dpy, Window w, Atom a_fe,
-                             unsigned long l, unsigned long r,
-                             unsigned long t, unsigned long b) {
-    Atom rt;
-    int rf;
-    unsigned long rn, ra;
-    unsigned char *rd = NULL;
-    int ok = 0;
-    if (XGetWindowProperty(dpy, w, a_fe, 0, 4, False, XA_CARDINAL,
-                           &rt, &rf, &rn, &ra, &rd) == Success && rd) {
-        if (rt == XA_CARDINAL && rf == 32 && rn == 4) {
-            unsigned long *v = (unsigned long *)rd;
-            ok = (v[0] == l && v[1] == r && v[2] == t && v[3] == b);
-        }
-        XFree(rd);
-    }
-    return ok;
-}
-
 static int has_snap_preview_visible(Display *dpy, Window root) {
     Window rr = None, pr = None, *children = NULL;
     unsigned int n = 0;
@@ -1572,8 +1458,7 @@ static void reload_behavior(Display *dpy, Window root, Atom a_reload,
             "new_window_behavior = %s\n"
             "focus_follows_mouse = 0\n"
             "enable_desktop_menu = 0\n"
-            "theme_mode = light\n"
-            "theme_backend = auto\n",
+            "theme_mode = light\n",
             behavior);
     fclose(sf);
 
@@ -1600,20 +1485,8 @@ int main(void) {
     Atom a_reload = XInternAtom(dpy, "_MUZU_RELOAD_SETTINGS", False);
     Atom a_active = XInternAtom(dpy, "_NET_ACTIVE_WINDOW", False);
 
-    /* Configure b4u.conf width=2, new_window_behavior=float, focus_follows_mouse=0 */
     char cfg_path[512];
-    char b4u_path[512];
     snprintf(cfg_path, sizeof(cfg_path), "%s/.config/muzuwm/settings.conf", home_dir);
-    snprintf(b4u_path, sizeof(b4u_path), "%s/.config/muzuwm/b4u.conf", home_dir);
-    FILE *bf = fopen(b4u_path, "w");
-    assert(bf != NULL);
-    fprintf(bf,
-            "enabled_border = 1\n"
-            "width = 2\n"
-            "focus_color = #4a4a4a\n"
-            "unfocus_color = #b8b8b8\n"
-            "windowdeco = 0\n");
-    fclose(bf);
 
     reload_behavior(dpy, root, a_reload, cfg_path, "float", 3);
 
@@ -1644,8 +1517,8 @@ int main(void) {
     /* 2. Live reload new_window_behavior = tile arranges windows via BSP tree */
     reload_behavior(dpy, root, a_reload, cfg_path, "tile", 4);
     WAIT_UNTIL(XGetWindowAttributes(dpy, f1, &wa1) && XGetWindowAttributes(dpy, f2, &wa2) &&
-               wa1.x == 0 && wa1.y == 0 && wa1.width == 636 && wa1.height == 716 &&
-               wa2.x == 640 && wa2.y == 0 && wa2.width == 636 && wa2.height == 716);
+               wa1.x == 0 && wa1.y == 0 && wa1.width == 640 && wa1.height == 720 &&
+               wa2.x == 640 && wa2.y == 0 && wa2.width == 640 && wa2.height == 720);
 
     /* 3. Focus f1 and send Super+Down (float) -> f1 floats while f2 expands, then Super+Left re-tiles f1 */
     Window active = None;
@@ -1654,56 +1527,56 @@ int main(void) {
 
     send_key_on_root(dpy, root, Mod4Mask, XK_Down, 20100UL);
     WAIT_UNTIL(XGetWindowAttributes(dpy, f2, &wa2) &&
-               wa2.x == 0 && wa2.y == 0 && wa2.width == 1276 && wa2.height == 716);
+               wa2.x == 0 && wa2.y == 0 && wa2.width == 1280 && wa2.height == 720);
     send_key_on_root(dpy, root, Mod4Mask, XK_Left, 20150UL);
     WAIT_UNTIL(XGetWindowAttributes(dpy, f1, &wa1) && XGetWindowAttributes(dpy, f2, &wa2) &&
-               wa1.x == 0 && wa1.y == 0 && wa1.width == 636 && wa1.height == 716 &&
-               wa2.x == 640 && wa2.y == 0 && wa2.width == 636 && wa2.height == 716);
+               wa1.x == 0 && wa1.y == 0 && wa1.width == 640 && wa1.height == 720 &&
+               wa2.x == 640 && wa2.y == 0 && wa2.width == 640 && wa2.height == 720);
 
     /* 4. Switching back to new_window_behavior = float leaves all windows at their exact current geometry */
     reload_behavior(dpy, root, a_reload, cfg_path, "float", 5);
     assert(XGetWindowAttributes(dpy, f1, &wa1));
     assert(XGetWindowAttributes(dpy, f2, &wa2));
-    assert(wa1.x == 0 && wa1.y == 0 && wa1.width == 636 && wa1.height == 716);
-    assert(wa2.x == 640 && wa2.y == 0 && wa2.width == 636 && wa2.height == 716);
+    assert(wa1.x == 0 && wa1.y == 0 && wa1.width == 640 && wa1.height == 720);
+    assert(wa2.x == 640 && wa2.y == 0 && wa2.width == 640 && wa2.height == 720);
 
     /* 5. Re-enter tile mode via live reload, add f3 (BSP split), destroy f3 -> f2 expands back */
     reload_behavior(dpy, root, a_reload, cfg_path, "tile", 6);
     WAIT_UNTIL(XGetWindowAttributes(dpy, f1, &wa1) && XGetWindowAttributes(dpy, f2, &wa2) &&
-               wa1.x == 0 && wa1.y == 0 && wa1.width == 636 && wa1.height == 716 &&
-               wa2.x == 640 && wa2.y == 0 && wa2.width == 636 && wa2.height == 716);
+               wa1.x == 0 && wa1.y == 0 && wa1.width == 640 && wa1.height == 720 &&
+               wa2.x == 640 && wa2.y == 0 && wa2.width == 640 && wa2.height == 720);
 
     Window f3 = XCreateSimpleWindow(dpy, root, 90, 90, 200, 150, 0, 0, 0);
     XMapWindow(dpy, f3);
     XSync(dpy, False);
     WAIT_UNTIL(XGetWindowAttributes(dpy, f2, &wa2) && XGetWindowAttributes(dpy, f3, &wa3) &&
-               wa2.x == 640 && wa2.y == 0 && wa2.width == 636 && wa2.height == 356 &&
-               wa3.x == 640 && wa3.y == 360 && wa3.width == 636 && wa3.height == 356);
+               wa2.x == 640 && wa2.y == 0 && wa2.width == 640 && wa2.height == 360 &&
+               wa3.x == 640 && wa3.y == 360 && wa3.width == 640 && wa3.height == 360);
 
     XDestroyWindow(dpy, f3);
     XSync(dpy, False);
     WAIT_UNTIL(XGetWindowAttributes(dpy, f2, &wa2) &&
-               wa2.x == 640 && wa2.y == 0 && wa2.width == 636 && wa2.height == 716);
+               wa2.x == 640 && wa2.y == 0 && wa2.width == 640 && wa2.height == 720);
 
     /* 5a. Super+Right (tile_right) on a 3rd window places it strictly on the right edge */
     Window f4 = XCreateSimpleWindow(dpy, root, 90, 90, 200, 150, 0, 0, 0);
     XMapWindow(dpy, f4);
     XSync(dpy, False);
     XWindowAttributes wa4;
-    WAIT_UNTIL(XGetWindowAttributes(dpy, f4, &wa4) && wa4.height == 356);
+    WAIT_UNTIL(XGetWindowAttributes(dpy, f4, &wa4) && wa4.height == 360);
     send_cm(dpy, root, f4, a_active, 2, 0, 0);
     WAIT_UNTIL(get_window_prop(dpy, root, a_active, &active) && active == f4);
     send_key_on_root(dpy, root, Mod4Mask, XK_Right, 20350UL);
     WAIT_UNTIL(XGetWindowAttributes(dpy, f1, &wa1) && XGetWindowAttributes(dpy, f2, &wa2) &&
                XGetWindowAttributes(dpy, f4, &wa4) &&
-               wa1.x == 0 && wa1.y == 0 && wa1.width == 636 && wa1.height == 716 &&
-               wa2.x == 640 && wa2.y == 0 && wa2.width == 316 && wa2.height == 716 &&
-               wa4.x == 960 && wa4.y == 0 && wa4.width == 316 && wa4.height == 716);
+               wa1.x == 0 && wa1.y == 0 && wa1.width == 640 && wa1.height == 720 &&
+               wa2.x == 640 && wa2.y == 0 && wa2.width == 320 && wa2.height == 720 &&
+               wa4.x == 960 && wa4.y == 0 && wa4.width == 320 && wa4.height == 720);
     assert(wa4.x >= wa2.x);
     XDestroyWindow(dpy, f4);
     XSync(dpy, False);
     WAIT_UNTIL(XGetWindowAttributes(dpy, f1, &wa1) && XGetWindowAttributes(dpy, f2, &wa2) &&
-               wa1.x == 0 && wa1.width == 636 && wa2.x == 640 && wa2.width == 636);
+               wa1.x == 0 && wa1.width == 640 && wa2.x == 640 && wa2.width == 640);
 
     /* 5b. Super+Left/Super+Right on maximized or fullscreen window must not disturb tiled siblings */
     Atom a_state = XInternAtom(dpy, "_NET_WM_STATE", False);
@@ -1717,17 +1590,17 @@ int main(void) {
     WAIT_UNTIL(get_window_prop(dpy, root, a_active, &active) && active == f_ov);
     send_cm(dpy, root, f_ov, a_state, 1 /* ADD */, (long)a_max_h, (long)a_max_v);
     WAIT_UNTIL(XGetWindowAttributes(dpy, f_ov, &wa_ov) &&
-               wa_ov.x == 0 && wa_ov.y == 0 && wa_ov.width == 1276 && wa_ov.height == 716);
+               wa_ov.x == 0 && wa_ov.y == 0 && wa_ov.width == 1280 && wa_ov.height == 720);
     WAIT_UNTIL(XGetWindowAttributes(dpy, f1, &wa1) && XGetWindowAttributes(dpy, f2, &wa2) &&
-               wa1.x == 0 && wa1.width == 636 && wa2.x == 640 && wa2.width == 636);
+               wa1.x == 0 && wa1.width == 640 && wa2.x == 640 && wa2.width == 640);
     send_key_on_root(dpy, root, Mod4Mask, XK_Left, 20360UL);
     send_key_on_root(dpy, root, Mod4Mask, XK_Right, 20370UL);
     usleep(80000);
     XSync(dpy, False);
     assert(XGetWindowAttributes(dpy, f1, &wa1) && XGetWindowAttributes(dpy, f2, &wa2) &&
            XGetWindowAttributes(dpy, f_ov, &wa_ov));
-    assert(wa1.x == 0 && wa1.width == 636 && wa2.x == 640 && wa2.width == 636);
-    assert(wa_ov.x == 0 && wa_ov.y == 0 && wa_ov.width == 1276 && wa_ov.height == 716);
+    assert(wa1.x == 0 && wa1.width == 640 && wa2.x == 640 && wa2.width == 640);
+    assert(wa_ov.x == 0 && wa_ov.y == 0 && wa_ov.width == 1280 && wa_ov.height == 720);
 
     send_cm(dpy, root, f_ov, a_state, 0 /* REMOVE */, (long)a_max_h, (long)a_max_v);
     send_cm(dpy, root, f_ov, a_state, 1 /* ADD */, (long)a_fs, 0);
@@ -1739,12 +1612,12 @@ int main(void) {
     XSync(dpy, False);
     assert(XGetWindowAttributes(dpy, f1, &wa1) && XGetWindowAttributes(dpy, f2, &wa2) &&
            XGetWindowAttributes(dpy, f_ov, &wa_ov));
-    assert(wa1.x == 0 && wa1.width == 636 && wa2.x == 640 && wa2.width == 636);
+    assert(wa1.x == 0 && wa1.width == 640 && wa2.x == 640 && wa2.width == 640);
     assert(wa_ov.x == 0 && wa_ov.y == 0 && wa_ov.width == 1280 && wa_ov.height == 720);
     XDestroyWindow(dpy, f_ov);
     XSync(dpy, False);
     WAIT_UNTIL(XGetWindowAttributes(dpy, f1, &wa1) && XGetWindowAttributes(dpy, f2, &wa2) &&
-               wa1.x == 0 && wa1.width == 636 && wa2.x == 640 && wa2.width == 636);
+               wa1.x == 0 && wa1.width == 640 && wa2.x == 640 && wa2.width == 640);
 
     /* Exit tiling mode and verify Drag-to-Tile snap preview via real pointer warp + _NET_WM_MOVERESIZE */
     reload_behavior(dpy, root, a_reload, cfg_path, "float", 7);
@@ -1771,7 +1644,7 @@ int main(void) {
     /* In tile mode, dragging f1 MUST show snap preview at screen edge */
     reload_behavior(dpy, root, a_reload, cfg_path, "tile", 8);
     WAIT_UNTIL(XGetWindowAttributes(dpy, f1, &wa1) &&
-               wa1.x == 0 && wa1.y == 0 && wa1.width == 636 && wa1.height == 716);
+               wa1.x == 0 && wa1.y == 0 && wa1.width == 640 && wa1.height == 720);
     XWarpPointer(dpy, None, root, 0, 0, 0, 0, 300, 200);
     XSync(dpy, False);
     usleep(40000);
@@ -1786,7 +1659,7 @@ int main(void) {
     /* Restore float mode cleanly */
     reload_behavior(dpy, root, a_reload, cfg_path, "float", 9);
 
-    /* Verify left-edge resize keeps right edge fixed (both _NET_WM_MOVERESIZE and beb4u resize_border without Super) */
+    /* Verify left-edge resize keeps right edge fixed (_NET_WM_MOVERESIZE) */
     XMoveResizeWindow(dpy, f1, 300, 100, 400, 300);
     XSync(dpy, False);
     WAIT_UNTIL(XGetWindowAttributes(dpy, f1, &wa1) && wa1.x == 300 && wa1.width == 400);
@@ -1801,68 +1674,11 @@ int main(void) {
     send_cm(dpy, root, f1, a_mr, 0, 0, 11 /* _NET_WM_MOVERESIZE_CANCEL */);
     usleep(30000);
 
-    /* Enable beb4u resize_border = 6 with windowdeco = 0 -> frame extents {6,6,6,6} and left-edge drag without Super */
-    bf = fopen(b4u_path, "w");
-    assert(bf != NULL);
-    fprintf(bf,
-            "enabled_border = 1\n"
-            "width = 2\n"
-            "focus_color = #4a4a4a\n"
-            "unfocus_color = #b8b8b8\n"
-            "windowdeco = 0\n"
-            "resize_border = 6\n");
-    fclose(bf);
-    reload_behavior(dpy, root, a_reload, cfg_path, "float", 10);
-    Atom a_fe = XInternAtom(dpy, "_NET_FRAME_EXTENTS", False);
-    WAIT_UNTIL(has_frame_extents(dpy, f1, a_fe, 6, 6, 6, 6));
-    Window rr = None, f1_parent = None, *ch = NULL;
-    unsigned int nc = 0;
-    assert(XQueryTree(dpy, f1, &rr, &f1_parent, &ch, &nc) && f1_parent != root && f1_parent != None);
-    if (ch) XFree(ch);
-    XWindowAttributes pwa1;
-    assert(XGetWindowAttributes(dpy, f1_parent, &pwa1));
-    int orig_right = pwa1.x + pwa1.width;
-    int orig_px = pwa1.x;
-    XWarpPointer(dpy, None, root, 0, 0, 0, 0, orig_px + 2, pwa1.y + pwa1.height / 2);
-    XSync(dpy, False);
-    XEvent rbev;
-    memset(&rbev, 0, sizeof(rbev));
-    rbev.type = ButtonPress;
-    rbev.xbutton.display = dpy;
-    rbev.xbutton.window = f1_parent;
-    rbev.xbutton.root = root;
-    rbev.xbutton.button = Button1;
-    rbev.xbutton.x = 2;
-    rbev.xbutton.y = pwa1.height / 2;
-    rbev.xbutton.x_root = orig_px + 2;
-    rbev.xbutton.y_root = pwa1.y + pwa1.height / 2;
-    rbev.xbutton.same_screen = True;
-    XSendEvent(dpy, f1_parent, False, ButtonPressMask, &rbev);
-    XSync(dpy, False);
-    usleep(50000);
-    XWarpPointer(dpy, None, root, 0, 0, 0, 0, orig_px - 48, pwa1.y + pwa1.height / 2);
-    XSync(dpy, False);
-    WAIT_UNTIL(XGetWindowAttributes(dpy, f1_parent, &pwa1) &&
-               pwa1.x == orig_px - 50 && (pwa1.x + pwa1.width) == orig_right);
-    send_cm(dpy, root, f1, a_mr, 0, 0, 11 /* _NET_WM_MOVERESIZE_CANCEL */);
-    /* Restore b4u.conf resize_border = 0 cleanly */
-    bf = fopen(b4u_path, "w");
-    assert(bf != NULL);
-    fprintf(bf,
-            "enabled_border = 1\n"
-            "width = 2\n"
-            "focus_color = #4a4a4a\n"
-            "unfocus_color = #b8b8b8\n"
-            "windowdeco = 0\n"
-            "resize_border = 0\n");
-    fclose(bf);
-    reload_behavior(dpy, root, a_reload, cfg_path, "float", 11);
-
     XDestroyWindow(dpy, f2);
     XDestroyWindow(dpy, f1);
     XSync(dpy, False);
     XCloseDisplay(dpy);
-    printf("PASS: new_window_behavior=tile live reload, BSP tiling, Super+Left/Right, exit geometry preservation, true free-floating placement, and left/beb4u resize verified\n");
+    printf("PASS: new_window_behavior=tile live reload, BSP tiling, Super+Left/Right, exit geometry preservation, true free-floating placement, and left resize verified\n");
     return 0;
 }
 EOF
@@ -2468,27 +2284,12 @@ int main(void) {
     Atom a_fm = XInternAtom(dpy, "_NET_WM_FULLSCREEN_MONITORS", False);
     Atom a_cmap = XInternAtom(dpy, "WM_COLORMAP_WINDOWS", False);
     Atom a_cur_ws = XInternAtom(dpy, "_NET_CURRENT_DESKTOP", False);
-    Atom a_reload = XInternAtom(dpy, "_MUZU_RELOAD_SETTINGS", False);
     Atom a_ping = XInternAtom(dpy, "_NET_WM_PING", False);
 
     /* WM_S0 owner exists */
     assert(XGetSelectionOwner(dpy, a_wm_s0) != None);
 
-    /* Enable windowdeco = 1 temporarily for SHADED and BYPASS_COMPOSITOR frame tests */
-    const char *home = getenv("HOME");
-    char b4u_path[512];
-    snprintf(b4u_path, sizeof(b4u_path), "%s/.config/muzuwm/b4u.conf", home);
-    FILE *fp = fopen(b4u_path, "w");
-    assert(fp != NULL);
-    fputs("enabled_border = 1\nwidth = 2\nfocus_color = #4a4a4a\nunfocus_color = #b8b8b8\nwindowdeco = 1\n", fp);
-    fclose(fp);
-    unsigned long rval = 99;
-    usleep(120000);
-    XChangeProperty(dpy, root, a_reload, XA_CARDINAL, 32, PropModeReplace, (unsigned char *)&rval, 1);
-    XSync(dpy, False);
-    usleep(250000);
-
-    /* Framed floating window for BYPASS_COMPOSITOR, SHADED, FULLSCREEN_MONITORS, WM_COLORMAP_WINDOWS */
+    /* Frameless floating window for BYPASS_COMPOSITOR, FULLSCREEN_MONITORS, WM_COLORMAP_WINDOWS */
     Window w1 = XCreateSimpleWindow(dpy, root, 60, 60, 320, 220, 0, 0, 0);
     unsigned long bc = 1;
     XChangeProperty(dpy, w1, a_bypass, XA_CARDINAL, 32, PropModeReplace, (unsigned char *)&bc, 1);
@@ -2497,62 +2298,18 @@ int main(void) {
     XChangeProperty(dpy, w1, a_cmap, XA_WINDOW, 32, PropModeReplace, (unsigned char *)&sub, 1);
     XMapWindow(dpy, w1);
     XSync(dpy, False);
+    usleep(120000);
 
-    /* Verify w1 is reparented and BYPASS_COMPOSITOR mirrored onto frame */
+    /* Verify w1 stays unreparented (no beb4u frame) and _NET_WM_STATE_SHADED is unsupported */
     Window qroot = None, qparent = None, *children = NULL;
     unsigned int nchild = 0;
-    for (int i = 0; i < 60; i++) {
-        if (XQueryTree(dpy, w1, &qroot, &qparent, &children, &nchild)) {
-            if (children) { XFree(children); children = NULL; }
-            if (qparent != root && qparent != None) break;
-        }
-        usleep(25000);
-    }
-    assert(qparent != root && qparent != None);
+    assert(XQueryTree(dpy, w1, &qroot, &qparent, &children, &nchild) && qparent == root);
+    if (children) { XFree(children); children = NULL; }
     int ok = 0;
-    assert(get_card(dpy, qparent, a_bypass, &ok) == 1 && ok == 1);
-
-    /* Verify _NET_WM_STATE_SHADED collapses frame height and unshade restores */
-    XWindowAttributes fwa_before, fwa_shaded, fwa_after;
-    assert(XGetWindowAttributes(dpy, qparent, &fwa_before));
-    assert(fwa_before.height > 100);
+    assert(get_card(dpy, w1, a_bypass, &ok) == 1 && ok == 1);
     send_cm(dpy, root, w1, a_state, 1, (long)a_shaded, 0, 0, 0);
-    for (int i = 0; i < 40; i++) {
-        if (prop_has_atom(dpy, w1, a_state, a_shaded)) break;
-        usleep(25000);
-    }
-    assert(prop_has_atom(dpy, w1, a_state, a_shaded) == 1);
-    assert(XGetWindowAttributes(dpy, qparent, &fwa_shaded));
-    assert(fwa_shaded.height > 0 && fwa_shaded.height < 60);
-    send_cm(dpy, root, w1, a_state, 0, (long)a_shaded, 0, 0, 0);
-    for (int i = 0; i < 40; i++) {
-        if (!prop_has_atom(dpy, w1, a_state, a_shaded)) break;
-        usleep(25000);
-    }
+    usleep(80000);
     assert(prop_has_atom(dpy, w1, a_state, a_shaded) == 0);
-    assert(XGetWindowAttributes(dpy, qparent, &fwa_after));
-    assert(fwa_after.height == fwa_before.height);
-
-    /* _NET_WM_STATE_SHADED clears and restores height across minimize + unminimize */
-    send_cm(dpy, root, w1, a_state, 1, (long)a_shaded, 0, 0, 0);
-    for (int i = 0; i < 40; i++) {
-        if (prop_has_atom(dpy, w1, a_state, a_shaded)) break;
-        usleep(25000);
-    }
-    assert(prop_has_atom(dpy, w1, a_state, a_shaded) == 1);
-    send_cm(dpy, root, w1, a_state, 1, (long)a_hidden, 0, 0, 0);
-    for (int i = 0; i < 40; i++) {
-        if (prop_has_atom(dpy, w1, a_state, a_hidden)) break;
-        usleep(25000);
-    }
-    assert(prop_has_atom(dpy, w1, a_state, a_shaded) == 0);
-    send_cm(dpy, root, w1, a_state, 0, (long)a_hidden, 0, 0, 0);
-    for (int i = 0; i < 40; i++) {
-        if (!prop_has_atom(dpy, w1, a_state, a_hidden)) break;
-        usleep(25000);
-    }
-    assert(XGetWindowAttributes(dpy, qparent, &fwa_after));
-    assert(fwa_after.height == fwa_before.height);
 
     /* _NET_WM_FULLSCREEN_MONITORS accepts valid [0,0,0,0] and ignores invalid [9,9,9,9] */
     send_cm(dpy, root, w1, a_fm, 0, 0, 0, 0, 0);
@@ -2727,6 +2484,16 @@ if ! kill -0 "$WM2_PID" 2>/dev/null; then echo "=== WM2 DIED EARLY ==="; cat "$T
 WM1_PID="$WM2_PID"
 WM1_SOCK="$TMP_DIR/wm2.sock"
 WM2_PID=""
+for _ in $(seq 1 60); do
+    [ -S "$WM1_SOCK" ] && break
+    if ! kill -0 "$WM1_PID" 2>/dev/null; then
+        echo "=== WM2 DIED BEFORE IPC SOCKET READY ==="
+        cat "$TMP_DIR/wm2.err"
+        exit 1
+    fi
+    sleep 0.05
+done
+[ -S "$WM1_SOCK" ] || { echo "FAIL: WM2 IPC socket not ready: $WM1_SOCK"; cat "$TMP_DIR/wm2.err"; exit 1; }
 
 # Check 16: Polish & Fluid LDE IPC pack (PID/role/MWM_FUNC, window_gap, titlebar/Pango, get_tree, subscribe, restart)
 cat >> "$HOME/.config/muzuwm/rules.conf" << 'RULES16_EOF'
@@ -2740,14 +2507,7 @@ enable_alttab = 1
 enable_desktop_menu = 1
 focus_follows_mouse = 1
 theme_mode = light
-theme_backend = cairo
 SET16_EOF
-cat > "$HOME/.config/muzuwm/b4u.conf" << 'B4U16_EOF'
-enabled_border = 1
-width = 2
-resize_border = 4
-windowdeco = 1
-B4U16_EOF
 python3 "$REPO_ROOT/bin/muzu" msg --socket "$WM1_SOCK" reload >/dev/null
 sleep 0.25
 
@@ -2849,7 +2609,7 @@ c = hits[0]
 assert c["pid"] == exp_pid, f"expected pid={exp_pid}, got {c['pid']}"
 assert c["role"] == "PolishRole", f"expected role=PolishRole, got {c['role']}"
 assert c["mode"] == "floating", f"expected role rule mode=floating, got {c['mode']}"
-assert c["width"] == 428 and c["height"] == 328, f"expected framed 428x328 (420+8 x 300+28), got {c['width']}x{c['height']}"
+assert c["width"] == 420 and c["height"] == 300, f"expected unreparented 420x300, got {c['width']}x{c['height']}"
 print("PASS: Check 16a _NET_WM_PID, WM_WINDOW_ROLE + role: rule, MWM_FUNC, actions")
 PYEOF
 
@@ -2938,9 +2698,10 @@ if [ -e "$WM1_SOCK" ]; then
     echo "FAIL: WM1 did not unlink IPC socket on clean exit: $WM1_SOCK"
     exit 1
 fi
-if grep -qE "ERROR: AddressSanitizer|ERROR: LeakSanitizer|runtime error:" "$TMP_DIR/wm1.err"; then
-    echo "FAIL: Sanitizer error detected in WM1"
+if grep -qE "ERROR: AddressSanitizer|ERROR: LeakSanitizer|runtime error:" "$TMP_DIR/wm1.err" "$TMP_DIR/wm2.err"; then
+    echo "FAIL: Sanitizer error detected in WM"
     cat "$TMP_DIR/wm1.err"
+    cat "$TMP_DIR/wm2.err"
     exit 1
 fi
 echo "PASS: Idle SIGTERM clean exit (< 1.5s, rc=0, socket unlinked)"

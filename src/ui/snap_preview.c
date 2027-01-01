@@ -181,7 +181,7 @@ static const GtkTheme *snap_preview_effective_theme(const SnapPreview *preview, 
     if (preview && preview->theme) {
         return preview->theme;
     }
-    theme_load(fallback_buf, "light", "cairo");
+    theme_load(fallback_buf, "light");
     return fallback_buf;
 }
 
@@ -252,6 +252,23 @@ void snap_preview_apply_theme(Display *dpy, SnapPreview *preview, const GtkTheme
     }
 }
 
+void snap_preview_show_rect(Display *dpy, SnapPreview *preview, int x, int y, int w, int h) {
+    if (!preview || w <= 0 || h <= 0) return;
+    preview->x = x;
+    preview->y = y;
+    preview->width = w;
+    preview->height = h;
+    if (dpy && snap_preview_ensure_window(dpy, preview)) {
+        XMoveResizeWindow(dpy, preview->win, x, y, (unsigned int)w, (unsigned int)h);
+        if (!preview->is_visible) {
+            XMapRaised(dpy, preview->win);
+            preview->is_visible = 1;
+        } else {
+            XRaiseWindow(dpy, preview->win);
+        }
+    }
+}
+
 void snap_preview_update_in_monitor(Display *dpy, SnapPreview *preview, SnapState snap,
                                     int mon_x, int mon_y, int mon_w, int mon_h,
                                     int left_inset, int right_inset, int top_inset, int bottom_inset) {
@@ -267,27 +284,7 @@ void snap_preview_update_in_monitor(Display *dpy, SnapPreview *preview, SnapStat
                                            &x, &y, &w, &h);
 
     preview->current_snap = snap;
-    preview->x = x;
-    preview->y = y;
-    preview->width = w;
-    preview->height = h;
-
-    if (dpy && snap_preview_ensure_window(dpy, preview)) {
-        XMoveResizeWindow(dpy, preview->win, x, y, (unsigned int)w, (unsigned int)h);
-        if (!preview->is_visible) {
-            XMapRaised(dpy, preview->win);
-            preview->is_visible = 1;
-        } else {
-            XRaiseWindow(dpy, preview->win);
-        }
-    }
-}
-
-void snap_preview_update(Display *dpy, SnapPreview *preview, SnapState snap,
-                         int screen_w, int screen_h,
-                         int left_inset, int right_inset, int top_inset, int bottom_inset) {
-    snap_preview_update_in_monitor(dpy, preview, snap, 0, 0, screen_w, screen_h,
-                                   left_inset, right_inset, top_inset, bottom_inset);
+    snap_preview_show_rect(dpy, preview, x, y, w, h);
 }
 
 void snap_preview_hide(Display *dpy, SnapPreview *preview) {

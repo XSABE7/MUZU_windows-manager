@@ -1032,7 +1032,7 @@ void ipc_format_clients_json(const WmState *st, IpcBuf *out) {
                         "\"mode\":\"%s\",\"focused\":%s,\"minimized\":%s,"
                         "\"maximized\":%s,\"fullscreen\":%s,\"sticky\":%s,\"hung\":%s}",
                         first ? "" : ",",
-                        (unsigned long)c->win, (unsigned long)c->frame, esc_title,
+                        (unsigned long)c->win, 0UL, esc_title,
                         c->pid, esc_role,
                         c->workspace, mon_idx,
                         c->x, c->y, c->width, c->height,

@@ -18,49 +18,6 @@
 #include "ewmh.h"
 #include "workspace.h"
 #include "wm_sync.h"
-#include "shape.h"
-
-void wm_sync_client_deco_frame(WmState *st, Client *c, int map_now) {
-    if (!st || !st->dpy || !c) return;
-    int fl = 0, fr = 0, ft = 0, fb = 0;
-    beb4u_frame_extents(&st->beb4u, c, &fl, &fr, &ft, &fb);
-    int want_frame = (fl > 0 || fr > 0 || ft > 0 || fb > 0);
-    if (want_frame) {
-        if (c->frame == None) {
-            if (wm_client_ensure_deco_frame(st, c, map_now) && c->frame != None) {
-                wm_grab_client_mod_buttons(st, c->frame);
-            }
-        } else {
-            int dl = fl - c->frame_left;
-            int dr = fr - c->frame_right;
-            int dt = ft - c->frame_th;
-            int db = fb - c->frame_bottom;
-            if (dl != 0 || dr != 0 || dt != 0 || db != 0) {
-                if (c->is_maximized && !c->is_fullscreen) {
-                    c->saved_width = (c->saved_width + dl + dr > 10) ? (c->saved_width + dl + dr) : 10;
-                    c->saved_height = (c->saved_height + dt + db > 10) ? (c->saved_height + dt + db) : 10;
-                } else if (c->mode == CLIENT_FLOATING && !c->is_fullscreen) {
-                    c->width = (c->width + dl + dr > fl + fr + 1) ? (c->width + dl + dr) : (fl + fr + 1);
-                    c->height = (c->height + dt + db > ft + fb + 1) ? (c->height + dt + db) : (ft + fb + 1);
-                }
-                c->frame_left = fl;
-                c->frame_right = fr;
-                c->frame_th = ft;
-                c->frame_bottom = fb;
-                ewmh_set_frame_extents(st->dpy, c->win, fl, fr, ft, fb);
-                wm_client_sync_geometry(st, c);
-            }
-            wm_client_render_titlebar(st, c);
-        }
-    } else if (c->frame != None) {
-        if (c->is_shaded) {
-            c->is_shaded = 0;
-            ewmh_sync_client_state_all(st->dpy, c);
-        }
-        wm_client_destroy_deco_frame(st, c, map_now);
-    }
-    ewmh_set_allowed_actions_mwm(st->dpy, c->win, (int)c->can_fullscreen, ewmh_client_can_shade(c), c->mwm_funcs);
-}
 
 void wm_set_client_sticky(WmState *st, Client *c, int want, int *out_reflow, int *out_restack) {
     if (!st || !st->dpy || !c) return;
@@ -85,11 +42,7 @@ void wm_set_client_sticky(WmState *st, Client *c, int want, int *out_reflow, int
         if (c->ws_hidden) {
             c->ws_hidden = 0;
             if (!c->is_minimized) {
-                if (c->frame != None && c->win != None) {
-                    XMapWindow(st->dpy, c->win);
-                }
-                Window outer = client_outer_win(c);
-                if (outer != None) XMapWindow(st->dpy, outer);
+                if (c->win != None) XMapWindow(st->dpy, c->win);
                 if (out_restack) *out_restack = 1;
             }
         }
@@ -109,7 +62,7 @@ void wm_set_client_sticky(WmState *st, Client *c, int want, int *out_reflow, int
             if (!c->is_minimized) {
                 Window outer = client_outer_win(c);
                 if (outer != None) {
-                    if (c->frame == None) c->ignore_unmap++;
+                    c->ignore_unmap++;
                     XUnmapWindow(st->dpy, outer);
                 }
             }
@@ -138,30 +91,6 @@ void wm_sync_bypass_compositor(WmState *st, Client *c) {
         XFree(prop);
     }
     c->bypass_compositor = val;
-    if (c->frame != None) {
-        if (val > 0) {
-            unsigned long bc = (unsigned long)val;
-            XChangeProperty(st->dpy, c->frame, st->atoms.net_wm_bypass_compositor, XA_CARDINAL, 32,
-                            PropModeReplace, (unsigned char *)&bc, 1);
-        } else {
-            XDeleteProperty(st->dpy, c->frame, st->atoms.net_wm_bypass_compositor);
-        }
-    }
-}
-
-void wm_set_client_shaded(WmState *st, Client *c, int want) {
-    if (!st || !st->dpy || !c) return;
-    if (want) {
-        if (!ewmh_client_can_shade(c) || c->is_shaded) return;
-        c->is_shaded = 1;
-        wm_client_sync_geometry(st, c);
-        ewmh_sync_client_state_all(st->dpy, c);
-    } else {
-        if (!c->is_shaded) return;
-        c->is_shaded = 0;
-        wm_client_sync_geometry(st, c);
-        ewmh_sync_client_state_all(st->dpy, c);
-    }
 }
 
 void wm_apply_fullscreen_monitors(WmState *st, Client *c, const int indices[4]) {
@@ -218,23 +147,17 @@ void wm_minimize_client(WmState *st, Client *c) {
     if (wm_drag_should_cancel(&st->drag, c)) {
         wm_cancel_active_drag(st);
     }
-    if (c->is_shaded) {
-        c->is_shaded = 0;
-        wm_client_sync_geometry(st, c);
-    }
     int was_focused = c->is_focused;
     c->is_minimized = 1;
     c->is_focused = 0;
     wm_bsp_remove_client(st, c);
     ewmh_set_wm_state(st->dpy, c->win, IconicState);
-    ewmh_set_allowed_actions_mwm(st->dpy, c->win, (int)c->can_fullscreen, ewmh_client_can_shade(c), c->mwm_funcs);
+    ewmh_set_allowed_actions_mwm(st->dpy, c->win, (int)c->can_fullscreen, c->mwm_funcs);
     ewmh_sync_client_state_all(st->dpy, c);
     Window outer = client_outer_win(c);
     if (outer != None) {
         workspace_set_slide_hint(st->dpy, outer, NULL);
-        if (c->frame == None) {
-            c->ignore_unmap++;
-        }
+        c->ignore_unmap++;
         XUnmapWindow(st->dpy, outer);
     }
     if (was_focused) {
@@ -254,19 +177,14 @@ void wm_client_call_back_slot(WmState *st, int slot) {
 void wm_toggle_maximize_client(WmState *st, Client *c) {
     if (!st || !st->dpy || !c || !c->can_fullscreen || c->is_fullscreen) return;
     if (!(c->mwm_funcs & MWM_ALLOW_MAX)) return;
-    if (c->is_shaded) {
-        c->is_shaded = 0;
-        wm_client_sync_geometry(st, c);
-    }
     LayoutConfig mon_cfg;
     wm_monitor_layout_for_client(st, c, &mon_cfg);
-    client_toggle_maximize(st->dpy, c, &mon_cfg, &st->beb4u);
+    client_toggle_maximize(st->dpy, c, &mon_cfg);
     if (c->is_maximized) {
         wm_bsp_remove_client(st, c);
     } else {
         wm_bsp_insert_if_eligible(st, c);
     }
-    wm_client_render_titlebar(st, c);
     ewmh_sync_client_state_all(st->dpy, c);
     wm_reflow_all(st);
 }
@@ -275,9 +193,6 @@ void wm_apply_fullscreen_client(WmState *st, Client *c, int want) {
     if (!st || !st->dpy || !c || want == c->is_fullscreen) return;
     if (want && wm_drag_should_cancel(&st->drag, c)) {
         wm_cancel_active_drag(st);
-    }
-    if (want && c->is_shaded) {
-        c->is_shaded = 0;
     }
     LayoutConfig mon_cfg;
     wm_monitor_layout_for_client(st, c, &mon_cfg);
@@ -292,23 +207,18 @@ void wm_apply_fullscreen_client(WmState *st, Client *c, int want) {
         }
     }
     if (want) {
-        if (c->frame != None) {
-            wm_client_destroy_deco_frame(st, c, 1);
-        }
         ewmh_apply_fullscreen(st->dpy, c, &mon_cfg, 1);
         wm_bsp_remove_client(st, c);
         wm_send_synthetic_configure_notify(st, c);
     } else {
         ewmh_apply_fullscreen(st->dpy, c, &mon_cfg, 0);
-        wm_sync_client_deco_frame(st, c, 1);
         wm_bsp_insert_if_eligible(st, c);
-        wm_apply_client_border(st, c, 0);
         wm_client_sync_geometry(st, c);
         wm_send_synthetic_configure_notify(st, c);
         wm_reflow_all(st);
     }
     ewmh_sync_client_state_all(st->dpy, c);
-    ewmh_set_allowed_actions_mwm(st->dpy, c->win, (int)c->can_fullscreen, ewmh_client_can_shade(c), c->mwm_funcs);
+    ewmh_set_allowed_actions_mwm(st->dpy, c->win, (int)c->can_fullscreen, c->mwm_funcs);
     wm_restack_layers(st);
 }
 
@@ -369,17 +279,14 @@ void wm_client_manage(WmState *st, Window w) {
     }
     LayoutConfig mon_cfg = st->cfg;
     if (st->monitor_count > 0) {
-        monitor_to_layout_config(&st->monitors[mon_idx], st->cfg.master_count,
-                                 st->cfg.current_workspace, &mon_cfg);
-        mon_cfg.border_width = st->cfg.border_width;
+        monitor_to_layout_config(&st->monitors[mon_idx], st->cfg.current_workspace, &mon_cfg);
     }
 
     int init_x = mon_cfg.mon_x + mon_cfg.left_inset;
     int init_y = mon_cfg.mon_y + mon_cfg.top_inset;
     int win_w = 600, win_h = 400;
-    int bw = (mon_cfg.border_width > 0) ? mon_cfg.border_width : 0;
-    int avail_w = mon_cfg.screen_width - mon_cfg.left_inset - mon_cfg.right_inset - 2 * bw;
-    int avail_h = mon_cfg.screen_height - mon_cfg.top_inset - mon_cfg.bottom_inset - 2 * bw;
+    int avail_w = mon_cfg.screen_width - mon_cfg.left_inset - mon_cfg.right_inset;
+    int avail_h = mon_cfg.screen_height - mon_cfg.top_inset - mon_cfg.bottom_inset;
     if (avail_w < 10) avail_w = 10;
     if (avail_h < 10) avail_h = 10;
 
@@ -408,7 +315,7 @@ void wm_client_manage(WmState *st, Window w) {
         int rel_x = (wa.x > 0 || wa.y > 0) ? (wa.x - mon_cfg.mon_x - mon_cfg.left_inset) : 0;
         int rel_y = (wa.x > 0 || wa.y > 0) ? (wa.y - mon_cfg.mon_y) : 0;
         client_resolve_initial_geometry(avail_w, mon_cfg.screen_height,
-                                        mon_cfg.top_inset, mon_cfg.bottom_inset + 2 * bw,
+                                        mon_cfg.top_inset, mon_cfg.bottom_inset,
                                         rel_x, rel_y, wa.width, wa.height,
                                         1 /* borderless */,
                                         &init_x, &init_y, &win_w, &win_h);
@@ -420,7 +327,6 @@ void wm_client_manage(WmState *st, Window w) {
     Client *c = client_find(st->clients, w);
     if (!c) return;
 
-    c->frame = None;
     c->is_csd = is_csd;
     c->is_splash = (wtype == WIN_TYPE_SPLASH) ? 1 : 0;
     c->workspace = parent ? parent->workspace : st->cfg.current_workspace;
@@ -436,8 +342,6 @@ void wm_client_manage(WmState *st, Window w) {
 
     XAddToSaveSet(d, w);
     XSelectInput(d, w, CLIENT_EVENT_MASK);
-    wm_shape_select_input(d, st->has_xshape, w);
-
     wm_grab_client_mod_buttons(st, w);
     wm_update_client_focus_button_grabs(d, c);
 
@@ -491,7 +395,6 @@ void wm_client_manage(WmState *st, Window w) {
         }
     }
 
-    int eff_bw = (mon_cfg.border_width > 0) ? mon_cfg.border_width : 0;
     if (rule_matched) {
         if (rule.has_workspace) {
             int ws = rule.workspace;
@@ -505,14 +408,10 @@ void wm_client_manage(WmState *st, Window w) {
         }
         if (rule.has_border) {
             c->is_borderless = (rule.border == 0) ? 1U : 0U;
-            if (c->is_borderless) {
-                eff_bw = 0;
-                mon_cfg.border_width = 0;
-            }
         }
         if (rule.has_size || (rule.has_center && rule.center)) {
-            int eff_avail_w = mon_cfg.screen_width - mon_cfg.left_inset - mon_cfg.right_inset - 2 * eff_bw;
-            int eff_avail_h = mon_cfg.screen_height - mon_cfg.top_inset - mon_cfg.bottom_inset - 2 * eff_bw;
+            int eff_avail_w = mon_cfg.screen_width - mon_cfg.left_inset - mon_cfg.right_inset;
+            int eff_avail_h = mon_cfg.screen_height - mon_cfg.top_inset - mon_cfg.bottom_inset;
             if (eff_avail_w < 10) eff_avail_w = 10;
             if (eff_avail_h < 10) eff_avail_h = 10;
             if (rule.has_size) {
@@ -572,9 +471,6 @@ void wm_client_manage(WmState *st, Window w) {
     }
 
     c->ws_hidden = (!c->is_sticky && c->workspace != st->cfg.current_workspace) ? 1U : 0U;
-    if (!want_fs) {
-        wm_sync_client_deco_frame(st, c, 0);
-    }
     wm_sync_bypass_compositor(st, c);
     if (st->atoms.net_wm_fullscreen_monitors != None) {
         Atom fm_type = None;
@@ -595,16 +491,14 @@ void wm_client_manage(WmState *st, Window w) {
             XFree(fm_prop);
         }
     }
-    ewmh_set_allowed_actions_mwm(d, w, can_fs, ewmh_client_can_shade(c), c->mwm_funcs);
+    ewmh_set_allowed_actions_mwm(d, w, can_fs, c->mwm_funcs);
     c->supports_ping = wm_ping_client_supports(d, w, st->atoms.net_wm_ping) ? 1U : 0U;
     wm_colormap_read_client(st, c);
-    wm_apply_client_border(st, c, 0);
+    XSetWindowBorderWidth(d, w, 0);
+    ewmh_set_frame_extents(d, w, 0, 0, 0, 0);
     workspace_set_client_sticky(d, w, c->is_sticky, c->workspace);
     if (c->ws_hidden) {
         if (want_fs) {
-            if (c->frame != None) {
-                wm_client_destroy_deco_frame(st, c, 0);
-            }
             ewmh_apply_fullscreen(d, c, &mon_cfg, 1);
         } else {
             wm_bsp_insert_if_eligible(st, c);
@@ -619,20 +513,14 @@ void wm_client_manage(WmState *st, Window w) {
         if (want_fs) {
             wm_apply_fullscreen_client(st, c, 1);
         } else if (want_max) {
-            client_toggle_maximize(d, c, &mon_cfg, &st->beb4u);
+            client_toggle_maximize(d, c, &mon_cfg);
         } else if (c->mode == CLIENT_TILED) {
             wm_bsp_insert_if_eligible(st, c);
             wm_reflow_all(st);
         } else {
             wm_client_sync_geometry(st, c);
         }
-        if (c->frame != None) {
-            XMapWindow(d, c->win);
-            XMapWindow(d, c->frame);
-            wm_client_render_titlebar(st, c);
-        } else {
-            XMapWindow(d, w);
-        }
+        XMapWindow(d, w);
         if (want_focus) {
             int was_focused = c->is_focused;
             wm_set_focused_client(st, c);
@@ -665,22 +553,12 @@ void wm_client_teardown_ex(WmState *st, Window w, int remap_client) {
         st->drag.drop_presel = (int)BSP_PRESEL_NONE;
         snap_preview_hide(st->dpy, &st->snap_preview);
     }
-    if (st->window_menu.is_visible && st->window_menu_target == c->win) {
-        wm_dismiss_window_menu(st);
-    }
-    if (st->last_tb_click_win == c->win) {
-        st->last_tb_click_win = None;
-    }
-
     Window win = c->win;
     Window parent_win = c->transient_for;
     int was_focused = c->is_focused;
     wm_bsp_remove_client(st, c);
     wm_sync_client_detach(st->dpy, c);
     wm_colormap_free_client(c);
-    if (c->frame != None) {
-        wm_client_destroy_deco_frame(st, c, remap_client);
-    }
     client_remove(&st->clients, win);
     wm_update_ewmh_client_list(st);
     {

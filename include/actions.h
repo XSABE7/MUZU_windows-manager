@@ -23,8 +23,6 @@ void wm_spawn_launcher(void);
 void wm_spawn_terminal(void);
 void wm_desktop_menu_callback(int action_id, void *userdata);
 void wm_dismiss_desktop_menu(WmState *st);
-void wm_window_menu_callback(int action_id, void *userdata);
-void wm_dismiss_window_menu(WmState *st);
 
 void wm_grab_client_mod_buttons(WmState *st, Window w);
 void wm_update_client_focus_button_grabs(Display *d, const Client *c);
@@ -39,7 +37,6 @@ int wm_client_monitor_idx(const WmState *st, const Client *c);
 void wm_monitor_layout_for_client(WmState *st, const Client *c, LayoutConfig *out_cfg);
 void wm_refresh_struts_and_workarea(WmState *st);
 void wm_reflow_all(WmState *st);
-void wm_sync_client_deco_frame(WmState *st, Client *c, int map_now);
 void wm_apply_new_window_behavior_change(WmState *st, ClientMode next_mode);
 void wm_migrate_disconnected_monitors(WmState *st);
 
@@ -53,7 +50,6 @@ void wm_restack_client_relative(WmState *st, Client *c, Window sibling, int deta
 void wm_update_ewmh_client_list(WmState *st);
 
 void wm_sync_bypass_compositor(WmState *st, Client *c);
-void wm_set_client_shaded(WmState *st, Client *c, int want);
 void wm_set_client_sticky(WmState *st, Client *c, int want, int *out_reflow, int *out_restack);
 void wm_apply_fullscreen_monitors(WmState *st, Client *c, const int indices[4]);
 void wm_set_showing_desktop(WmState *st, int want);

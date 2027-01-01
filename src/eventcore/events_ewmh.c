@@ -136,11 +136,6 @@ void ev_handle_client_message(WmState *st, XEvent *ev) {
         if (ext.has_modal && c->is_modal && !client_is_hidden(c)) {
             wm_set_focused_client(st, c);
         }
-        if ((Atom)cm->data.l[1] == st->atoms.net_wm_state_shaded ||
-            (Atom)cm->data.l[2] == st->atoms.net_wm_state_shaded) {
-            int want_shade = ewmh_resolve_state_action(action, c->is_shaded);
-            wm_set_client_shaded(st, c, want_shade);
-        }
     } else if (cm->message_type == st->atoms.net_wm_fullscreen_monitors) {
         Client *c = client_find_by_any(st->clients, cm->window);
         if (!c) return;
@@ -193,7 +188,7 @@ void ev_handle_client_message(WmState *st, XEvent *ev) {
                 wm_raise_client_with_transients(st, c);
                 muzu_client_move(st, c, ev);
             } else if (dir >= WM_MOVERESIZE_SIZE_TOPLEFT &&
-                       dir <= WM_MOVERESIZE_SIZE_LEFT && c->can_resize && !c->is_shaded) {
+                       dir <= WM_MOVERESIZE_SIZE_LEFT && c->can_resize) {
                 wm_set_focused_client(st, c);
                 wm_raise_client_with_transients(st, c);
                 wm_start_client_drag(st, c, 1, dir, sx, sy);
@@ -230,33 +225,14 @@ void ev_handle_client_message(WmState *st, XEvent *ev) {
         c->x = nx;
         c->y = ny;
         c->width = nw;
-        if (!c->is_shaded) {
-            c->height = nh;
-        }
+        c->height = nh;
         wm_client_sync_geometry(st, c);
         wm_send_synthetic_configure_notify(st, c);
     } else if (cm->message_type == st->atoms.net_request_frame_extents) {
         Window target = cm->window;
         if (target == None) return;
         Client *c = client_find_by_any(st->clients, target);
-        int fl = 0, fr = 0, ft = 0, fb = 0;
-        if (c) {
-            if (c->frame != None && !c->is_fullscreen) {
-                ev_get_client_frame_extents_cached(st, c, &fl, &fr, &ft, &fb);
-            }
-            ewmh_set_frame_extents(st->dpy, c->win, fl, fr, ft, fb);
-        } else {
-            WindowType wt = client_get_window_type(st->dpy, target);
-            if (client_should_manage_as_normal(wt)) {
-                Client probe;
-                memset(&probe, 0, sizeof(probe));
-                probe.win = target;
-                probe.is_csd = (unsigned int)client_is_csd(st->dpy, target);
-                probe.is_splash = (wt == WIN_TYPE_SPLASH) ? 1U : 0U;
-                beb4u_frame_extents(&st->beb4u, &probe, &fl, &fr, &ft, &fb);
-            }
-            ewmh_set_frame_extents(st->dpy, target, fl, fr, ft, fb);
-        }
+        ewmh_set_frame_extents(st->dpy, c ? c->win : target, 0, 0, 0, 0);
     } else if (cm->message_type == st->atoms.net_close_window) {
         Client *c = client_find_by_any(st->clients, cm->window);
         if (c) wm_close_client(st, c);
@@ -283,11 +259,7 @@ void ev_handle_client_message(WmState *st, XEvent *ev) {
                 if (c->ws_hidden) {
                     c->ws_hidden = 0;
                     if (!c->is_minimized) {
-                        if (c->frame != None && c->win != None) {
-                            XMapWindow(st->dpy, c->win);
-                        }
-                        Window outer = client_outer_win(c);
-                        if (outer != None) XMapWindow(st->dpy, outer);
+                        if (c->win != None) XMapWindow(st->dpy, c->win);
                         wm_restack_layers(st);
                     }
                 }

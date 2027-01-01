@@ -15,7 +15,6 @@
 #include "colormap.h"
 
 static void apply_settings_reload(WmState *st) {
-    st->cfg.master_count = config_get_master_count();
     int new_ws_count = config_get_workspace_count();
     if (new_ws_count != st->num_workspaces) {
         st->num_workspaces = new_ws_count;
@@ -47,14 +46,9 @@ static void apply_settings_reload(WmState *st) {
                 workspace_set_client_sticky(st->dpy, curr->win, curr->is_sticky, curr->workspace);
                 if (curr->workspace == st->cfg.current_workspace && curr->ws_hidden) {
                     curr->ws_hidden = 0;
-                    if (!curr->is_minimized && !curr->hidden_by_show_desktop) {
-                        if (curr->frame != None && curr->win != None) {
-                            XMapWindow(st->dpy, curr->win);
-                        }
-                        if (client_outer_win(curr) != None) {
-                            workspace_set_slide_hint(st->dpy, client_outer_win(curr), NULL);
-                            XMapWindow(st->dpy, client_outer_win(curr));
-                        }
+                    if (!curr->is_minimized && !curr->hidden_by_show_desktop && curr->win != None) {
+                        workspace_set_slide_hint(st->dpy, curr->win, NULL);
+                        XMapWindow(st->dpy, curr->win);
                     }
                 }
             } else if (curr->is_sticky &&
@@ -105,16 +99,9 @@ static void apply_settings_reload(WmState *st) {
     }
     wm_apply_global_keyboard_layout(st, 0);
     for (Client *curr = st->clients; curr; curr = curr->next) {
-        wm_sync_client_deco_frame(st, curr, 1);
         XUngrabButton(st->dpy, AnyButton, AnyModifier, curr->win);
         wm_grab_client_mod_buttons(st, curr->win);
         wm_update_client_focus_button_grabs(st->dpy, curr);
-        if (curr->frame != None) {
-            XUngrabButton(st->dpy, AnyButton, AnyModifier, curr->frame);
-            wm_grab_client_mod_buttons(st, curr->frame);
-        }
-        wm_apply_client_border(st, curr, 0);
-        wm_client_render_titlebar(st, curr);
     }
     wm_reflow_all(st);
 }
@@ -178,7 +165,6 @@ void ev_handle_property_notify(WmState *st, XEvent *ev) {
         if (c) {
             if (atom == XA_WM_NAME || atom == st->atoms.net_wm_name) {
                 client_get_title(st->dpy, c->win, c->title, sizeof(c->title));
-                wm_client_render_titlebar(st, c);
                 char esc_title[sizeof(c->title) * 6 + 1];
                 ipc_json_escape(c->title, esc_title, sizeof(esc_title));
                 char payload[sizeof(esc_title) + 64];
@@ -191,7 +177,6 @@ void ev_handle_property_notify(WmState *st, XEvent *ev) {
                     c->icon_surface = NULL;
                 }
                 c->icon_surface = alttab_load_icon(st->dpy, c->win, ALTTAB_ICON_SIZE);
-                wm_client_render_titlebar(st, c);
             } else if (w == c->win && atom == st->atoms.net_wm_pid) {
                 c->pid = client_get_pid(st->dpy, c->win, st->atoms.net_wm_pid);
             } else if (w == c->win && atom == st->atoms.wm_client_machine) {
@@ -252,10 +237,8 @@ void ev_handle_property_notify(WmState *st, XEvent *ev) {
                        (atom == st->atoms.motif_wm_hints || atom == st->atoms.gtk_frame_extents)) {
                 c->is_csd = client_is_csd(st->dpy, c->win);
                 c->mwm_funcs = client_get_motif_functions(st->dpy, c->win);
-                wm_sync_client_deco_frame(st, c, 1);
                 wm_client_sync_geometry(st, c);
-                ewmh_set_allowed_actions_mwm(st->dpy, c->win, (int)c->can_fullscreen,
-                                             ewmh_client_can_shade(c), c->mwm_funcs);
+                ewmh_set_allowed_actions_mwm(st->dpy, c->win, (int)c->can_fullscreen, c->mwm_funcs);
             } else if (w == c->win && atom == st->atoms.net_wm_sync_request_counter &&
                        st->has_xsync) {
                 wm_sync_client_attach(st->dpy, c, st->atoms.net_wm_sync_request_counter);

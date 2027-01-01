@@ -24,10 +24,10 @@ MUZUwm gives you the best of both worlds in a small, hardened codebase:
 - **Hybrid Floating + BSP Tiling** — Start in comfortable floating mode (with BSP-guided initial placement), switch `new_window_behavior = tile` live, or mix both with per-app window rules (`rules.conf`) and drag-to-tile / snap previews.
 - **Zero-Dependency Local IPC (`muzu msg`)** — Built-in `AF_UNIX` socket server (`0600`, `SO_PEERCRED` UID verification, JSON responses) for querying state/workspaces/monitors/clients, reloading config, focusing windows, and dispatching allowlisted WM actions.
 - **Tear-Free Modern Resizing** — Built-in `_NET_WM_SYNC_REQUEST` (XSync) resize handshake with stalled-counter timeout fallback prevents black-edge tearing on GPU-accelerated terminals and apps (e.g., WezTerm, Alacritty).
-- **Readable `.conf` Files + GUI Settings** — Flat, human-friendly config files (`settings.conf`, `shortcuts.conf`, `rules.conf`, `b4u.conf`) with atomic config generation, live reload (`_MUZU_RELOAD_SETTINGS`), and a built-in GTK3 Preferences GUI (`muzuwm-settings` / `muzu -s`).
+- **Readable `.conf` Files + GUI Settings** — Flat, human-friendly config files (`settings.conf`, `shortcuts.conf`, `rules.conf`) with atomic config generation, live reload (`_MUZU_RELOAD_SETTINGS`), and a built-in GTK3 Preferences GUI (`muzuwm-settings` / `muzu -s`).
 - **Modern X11 Session Integration Out of the Box** — Syncs `DISPLAY`/`XAUTHORITY`/`XDG_CURRENT_DESKTOP` to D-Bus, ships `xdg-desktop-portal` routing (`muzuwm-portals.conf`), auto-detects a Polkit agent, optionally launches `picom`, supports pure-Xlib startup notification (`XC_watch` cursor), and keeps XDG autostart off by default to preserve low RAM usage.
 - **Security & Memory-Safety Hardened** — Compiled with `-fstack-protector-strong`, `-fstack-clash-protection`, `-D_FORTIFY_SOURCE=2`, `-Wformat -Wformat-security`, RELRO/NOW/NX, bounded BSP tree & strut limits, strict property/geometry clamping, and verified by **ASan + UBSan** integration tests.
-- **Modular & Clean Aesthetics (`beb4u` + Theme Engine)** — Neutral Light/Dark palettes (optional GTK3 theme sampling) and a standalone border/decoration module (`beb4u`) that defaults to clean borderless windows, with optional Windows (right) or macOS (left) button layouts.
+- **Clean Frameless GTK3 Aesthetics** — GTK3-only theme and `GtkMenu` backend with PangoCairo text shaping (full Thai support) and frameless, unreparented windows so apps draw their own headers.
 
 ---
 
@@ -42,7 +42,7 @@ MUZUwm gives you the best of both worlds in a small, hardened codebase:
 | **Configuration Format** | Verbose XML (`rc.xml`, `menu.xml`) | Shell script + IPC (`bspc` / `sxhkd`) | **Flat `.conf` files + live reload + atomic generator** |
 | **Settings GUI** | `obconf` (legacy) | None built-in | **Built-in GTK3 Settings (`muzu -s`)** with backup/restore |
 | **Session Plumbing** | Manual `autostart` scripting | Manual `xinitrc` / `autostart` | **Built-in D-Bus sync, portal config, Polkit auto-detect** |
-| **Border & Decorations** | Theme engines | Solid border only | **Borderless default + `beb4u` (Windows/macOS buttons)** |
+| **Border & Decorations** | Theme engines | Solid border only | **Frameless (apps draw CSD headers)** |
 | **Memory & Security Hardening** | Standard C packaging | Minimal checks | **Hardened flags, bounded limits, ASan+UBSan Xvfb suite** |
 
 ---
@@ -59,7 +59,7 @@ MUZUwm gives you the best of both worlds in a small, hardened codebase:
   - Zero-dependency local UNIX socket server (`0600` permissions, `SO_PEERCRED` peer check, control-char rejection) with newline-delimited JSON responses for `version`, `state`, `workspaces`, `monitors`, `clients`, `reload`, `focus <window_id>`, and allowlisted `cmd <action>`.
 - **BSP Tree Engine (`src/layout/bsp.c`):** Adapted from `bspwm` (BSD-2-Clause) with `focus_*`, `swap_*`, `rotate_cw`/`rotate_ccw`, `flip_horizontal`/`flip_vertical`, `balance`, `equalize`, and `BSP_MAX_LEAVES` (256) safety cap.
 - **Per-Application Window Rules (`rules.conf`):** Match by `class:`, `instance:`, or `title:` to control `workspace`, `mode` (`float|tile`), `sticky`, `layer` (`normal|above|below`), `border`, `fullscreen`, `center`, `focus`, and `size` (`WxH`).
-- **Desktop Menu & Theme Engine:** Flat neutral Light (`#f5f5f5`) and Dark (`#222222`) themes with `theme_backend = auto|cairo|gtk3` (`USE_GTK3=auto|1|0` at build time).
+- **Desktop Menu & Theme Engine:** GTK3-only theme (`GtkStyleContext`) and `GtkMenu` with PangoCairo text shaping (full Thai vowel/tone mark support). Required build dependencies: `gtk+-3.0` and `pangocairo`.
 
 ---
 
@@ -71,7 +71,7 @@ sudo apt install build-essential pkg-config \
   libcairo2-dev libx11-dev libxrandr-dev libxext-dev libxinerama-dev libgtk-3-dev \
   xdg-desktop-portal xdg-desktop-portal-gtk xdg-user-dirs
 ```
-*(Optional build flags: `USE_GTK3=0` to build without GTK3, `USE_XINERAMA=0` to build without Xinerama fallback.)*
+*(Optional build flag: `USE_XINERAMA=0` to build without Xinerama fallback. `gtk+-3.0` and `pangocairo` are required.)*
 
 ### Compile & Install
 ```sh
@@ -89,7 +89,7 @@ sudo make install
 muzu -v                                   # Show version & channel info
 muzu -s                                   # Open GTK3 Settings GUI (alias: muzu-s)
 muzu msg [--socket PATH] [--json] <cmd>   # Query/control running WM over UNIX socket IPC
-muzu --reset-config [target]              # Reset defaults: all|settings|shortcuts|rules|b4u
+muzu --reset-config [target]              # Reset defaults: all|settings|shortcuts|rules
 muzu --uninstall [--dry-run]              # Uninstall MUZUwm (--purge removes user configs)
 ```
 
@@ -102,7 +102,6 @@ muzu --uninstall [--dry-run]              # Uninstall MUZUwm (--purge removes us
 | `settings.conf` | Session options, compositor, Polkit, XKB layouts, workspaces, theme, `new_window_behavior`, min window size |
 | `shortcuts.conf` | Keyboard & mouse bindings (`MLEFT`/`MRIGHT`/`MMIDDLE`), BSP actions, launchers |
 | `rules.conf` | Per-application window matching and placement rules |
-| `b4u.conf` | `beb4u` border enable/width/colors and optional `windowdeco` (`0`=none, `1`=Windows, `2`=macOS) |
 
 Generate default configs directly with:
 ```sh

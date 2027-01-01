@@ -152,9 +152,9 @@ int main(void) {
     dc->snap_state = SNAP_LEFT;
     dc->is_maximized = 1;
     DragState ds = {0};
-    assert(wm_drag_commit_if_grabbed(&ds, dc, 1, 10, 20, AlreadyGrabbed) == 0);
+    assert(wm_drag_commit_with_dir(&ds, dc, 1, WM_MOVERESIZE_SIZE_BOTTOMRIGHT, 10, 20, AlreadyGrabbed) == 0);
     assert(ds.client == NULL && ds.is_resize == 0);
-    assert(wm_drag_commit_if_grabbed(&ds, dc, 1, 10, 20, GrabSuccess) == 1);
+    assert(wm_drag_commit_with_dir(&ds, dc, 1, WM_MOVERESIZE_SIZE_BOTTOMRIGHT, 10, 20, GrabSuccess) == 1);
     assert(ds.client == dc && ds.is_resize == 1);
     assert(ds.last_x == 10 && ds.last_y == 20);
     assert(ds.orig_mon_idx == -1 && ds.drop_target_win == None && ds.drop_presel == 0);
@@ -193,14 +193,12 @@ int main(void) {
     enter_c.is_sticky = 1;
     assert(wm_should_focus_on_enter(1, NotifyNormal, NotifyAncestor, 0, 0, 0, &enter_c, 0) == 1);
 
-    // Test 8: Client frame fields initialization & client_outer_win helper
+    // Test 8: Frameless client_outer_win always returns client window
     Client *frame_head = NULL;
     client_add(&frame_head, 601, CLIENT_FLOATING);
     Client *fc = client_find(frame_head, 601);
     assert(fc != NULL);
     assert(client_outer_win(fc) == 601);
-    fc->frame = 9999;
-    assert(client_outer_win(fc) == 9999);
     assert(client_outer_win(NULL) == None);
     free_clients(&frame_head);
 

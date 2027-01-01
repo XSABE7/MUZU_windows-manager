@@ -148,8 +148,8 @@ int main(void) {
     // Test 7: Theme initialization, setter, and themed rendering
     GtkTheme light_theme = {0};
     GtkTheme dark_theme = {0};
-    theme_load_with_ini(&light_theme, "light", "cairo", NULL);
-    theme_load_with_ini(&dark_theme, "dark", "cairo", NULL);
+    assert(theme_load_with_ini(&light_theme, "light", NULL) == 1);
+    assert(theme_load_with_ini(&dark_theme, "dark", NULL) == 1);
 
     alttab_init(NULL, &at, &light_theme);
     assert(at.theme == &light_theme);
@@ -168,27 +168,27 @@ int main(void) {
     unsigned char *at_data = cairo_image_surface_get_data(at.surface);
     int at_stride = cairo_image_surface_get_stride(at.surface);
     unsigned int center_px = ((unsigned int *)(at_data + (at.height / 2) * at_stride))[at.width - 6];
-    assert(((center_px >> 16) & 0xFFu) == 0x22);
-    assert(((center_px >> 8) & 0xFFu) == 0x22);
-    assert((center_px & 0xFFu) == 0x22);
+    assert(((center_px >> 16) & 0xFFu) == (unsigned int)(dark_theme.bg_surface.r * 255.0 + 0.5));
+    assert(((center_px >> 8) & 0xFFu) == (unsigned int)(dark_theme.bg_surface.g * 255.0 + 0.5));
+    assert((center_px & 0xFFu) == (unsigned int)(dark_theme.bg_surface.b * 255.0 + 0.5));
 
     alttab_set_theme(&at, &light_theme);
     assert(at.theme == &light_theme);
     alttab_render(NULL, &at);
     cairo_surface_flush(at.surface);
     center_px = ((unsigned int *)(at_data + (at.height / 2) * at_stride))[at.width - 6];
-    assert(((center_px >> 16) & 0xFFu) == 0xf5);
-    assert(((center_px >> 8) & 0xFFu) == 0xf5);
-    assert((center_px & 0xFFu) == 0xf5);
+    assert(((center_px >> 16) & 0xFFu) == (unsigned int)(light_theme.bg_surface.r * 255.0 + 0.5));
+    assert(((center_px >> 8) & 0xFFu) == (unsigned int)(light_theme.bg_surface.g * 255.0 + 0.5));
+    assert((center_px & 0xFFu) == (unsigned int)(light_theme.bg_surface.b * 255.0 + 0.5));
 
     alttab_set_theme(&at, NULL);
     assert(at.theme == NULL);
     alttab_render(NULL, &at);
     cairo_surface_flush(at.surface);
     center_px = ((unsigned int *)(at_data + (at.height / 2) * at_stride))[at.width - 6];
-    assert(((center_px >> 16) & 0xFFu) == 0xf5);
-    assert(((center_px >> 8) & 0xFFu) == 0xf5);
-    assert((center_px & 0xFFu) == 0xf5);
+    assert(((center_px >> 16) & 0xFFu) == (unsigned int)(light_theme.bg_surface.r * 255.0 + 0.5));
+    assert(((center_px >> 8) & 0xFFu) == (unsigned int)(light_theme.bg_surface.g * 255.0 + 0.5));
+    assert((center_px & 0xFFu) == (unsigned int)(light_theme.bg_surface.b * 255.0 + 0.5));
 
     alttab_cleanup(&at);
 

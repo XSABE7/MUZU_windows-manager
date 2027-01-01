@@ -109,11 +109,6 @@ int wm_selection_acquire_ex(Display *dpy, Window root, Window owner, Atom wm_sn_
     return 0;
 }
 
-int wm_selection_acquire(Display *dpy, Window root, Window owner, Atom wm_sn_atom,
-                         int replace_flag, unsigned long long timeout_ms) {
-    return wm_selection_acquire_ex(dpy, root, owner, wm_sn_atom, replace_flag, timeout_ms, NULL);
-}
-
 void wm_selection_broadcast_manager(Display *dpy, Window root, Window owner,
                                     Atom wm_sn_atom, Time ts) {
     if (!dpy || root == None || owner == None || wm_sn_atom == None) return;

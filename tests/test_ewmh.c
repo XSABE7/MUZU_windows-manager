@@ -34,7 +34,6 @@ int main(void) {
     LayoutConfig cfg = {
         .screen_width = 1920,
         .screen_height = 1080,
-        .master_count = 1,
         .top_inset = 32,
         .bottom_inset = 48,
         .current_workspace = 0
@@ -85,7 +84,7 @@ int main(void) {
     assert(c->y == 32 && c->height == 1000);
 
     // Test 5: Null-safe EWMH property sync & _NET_ACTIVE_WINDOW resolution
-    ewmh_sync_client_state(NULL, None, 1, 0, 0);
+    ewmh_sync_client_state_ex(NULL, None, 1, 0, 0, 0);
     assert(ewmh_resolve_active_window(NULL) == None);
     c->is_minimized = 0;
     c->ws_hidden = 0;
@@ -132,15 +131,13 @@ int main(void) {
     c->mode = CLIENT_TILED;
     assert(ewmh_allows_client_configure(c) == 0);
 
-    // Test 8: Fullscreen ignores border_width and fills exact monitor size
+    // Test 8: Fullscreen fills exact monitor size
     LayoutConfig fs_bcfg = {
         .screen_width = 1920,
         .screen_height = 1080,
-        .master_count = 1,
         .top_inset = 32,
         .bottom_inset = 48,
-        .current_workspace = 0,
-        .border_width = 4
+        .current_workspace = 0
     };
     c->mode = CLIENT_FLOATING;
     c->is_maximized = 0;
@@ -154,8 +151,7 @@ int main(void) {
     assert(c->x == 0 && c->y == 0 && c->width == 1920 && c->height == 1080);
     ewmh_apply_fullscreen(NULL, c, &fs_bcfg, 0);
 
-    // Test 8b: Framed fullscreen preserves outer frame geometry
-    c->frame = 7777;
+    // Test 8b: Unreparented fullscreen preserves original geometry
     c->mode = CLIENT_FLOATING;
     c->is_maximized = 0;
     c->is_fullscreen = 0;
@@ -169,12 +165,11 @@ int main(void) {
     ewmh_apply_fullscreen(NULL, c, &fs_bcfg, 0);
     assert(c->is_fullscreen == 0);
     assert(c->x == 50 && c->y == 60 && c->width == 500 && c->height == 428);
-    c->frame = None;
 
     // Test 9: Null-safe EWMH extended helpers & directional _NET_WM_MOVERESIZE geometry
     ewmh_sync_client_state_ex(NULL, None, 1, 1, 0, 1);
     ewmh_set_frame_extents(NULL, None, 0, 0, 0, 0);
-    ewmh_set_allowed_actions(NULL, None, 1);
+    ewmh_set_allowed_actions_ex(NULL, None, 1);
     ewmh_set_wm_state(NULL, None, 1);
     assert(ewmh_window_has_maximized_state(NULL, None) == 0);
 
@@ -421,28 +416,6 @@ int main(void) {
     int idx_neg[4] = { -1, 0, 0, 0 };
     assert(ewmh_compute_fullscreen_monitors_rect(fm_mons, 3, idx_neg, &fx, &fy, &fw, &fh) == 0);
     assert(ewmh_compute_fullscreen_monitors_rect(NULL, 3, idx_single, &fx, &fy, &fw, &fh) == 0);
-
-    // Test 18: _NET_WM_STATE_SHADED eligibility (floating SSD only)
-    Client sc = {0};
-    sc.mode = CLIENT_FLOATING;
-    sc.frame = 555;
-    sc.frame_th = 28;
-    assert(ewmh_client_can_shade(&sc) == 1);
-    sc.mode = CLIENT_TILED;
-    assert(ewmh_client_can_shade(&sc) == 0);
-    sc.mode = CLIENT_FLOATING;
-    sc.frame = None;
-    assert(ewmh_client_can_shade(&sc) == 0);
-    sc.frame = 555;
-    sc.frame_th = 0;
-    assert(ewmh_client_can_shade(&sc) == 0);
-    sc.frame_th = 28;
-    sc.is_fullscreen = 1;
-    assert(ewmh_client_can_shade(&sc) == 0);
-    sc.is_fullscreen = 0;
-    sc.is_minimized = 1;
-    assert(ewmh_client_can_shade(&sc) == 0);
-    assert(ewmh_client_can_shade(NULL) == 0);
 
     // Test 19: _NET_RESTACK_WINDOW detail validation
     assert(ewmh_restack_mode_valid(Above) == 1);

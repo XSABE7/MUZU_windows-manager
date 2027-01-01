@@ -492,7 +492,6 @@ void ewmh_sync_client_state_all(Display *dpy, const Client *c) {
     if (c->skip_taskbar) atoms[count++] = at->net_wm_state_skip_taskbar;
     if (c->skip_pager) atoms[count++] = at->net_wm_state_skip_pager;
     if (c->is_modal) atoms[count++] = at->net_wm_state_modal;
-    if (c->is_shaded) atoms[count++] = at->net_wm_state_shaded;
 
     if (count == 0) {
         XDeleteProperty(dpy, c->win, at->net_wm_state);
@@ -613,10 +612,6 @@ void ewmh_sync_client_state_ex(Display *dpy, Window win, int is_fullscreen, int 
     }
 }
 
-void ewmh_sync_client_state(Display *dpy, Window win, int is_fullscreen, int is_maximized, int is_minimized) {
-    ewmh_sync_client_state_ex(dpy, win, is_fullscreen, is_maximized, is_minimized, 0);
-}
-
 void ewmh_set_frame_extents(Display *dpy, Window win, int left, int right, int top, int bottom) {
     if (!dpy || win == None) return;
     const EwmhAtoms *at = ewmh_atoms(dpy);
@@ -630,11 +625,11 @@ void ewmh_set_frame_extents(Display *dpy, Window win, int left, int right, int t
                     (unsigned char *)extents, 4);
 }
 
-void ewmh_set_allowed_actions_mwm(Display *dpy, Window win, int can_fullscreen, int can_shade,
+void ewmh_set_allowed_actions_mwm(Display *dpy, Window win, int can_fullscreen,
                                   unsigned int mwm_funcs) {
     if (!dpy || win == None) return;
     const EwmhAtoms *at = ewmh_atoms(dpy);
-    Atom atoms[12];
+    Atom atoms[11];
     int count = 0;
     if (mwm_funcs & MWM_ALLOW_MOVE) atoms[count++] = at->net_action_move;
     if (mwm_funcs & MWM_ALLOW_MIN) atoms[count++] = at->net_action_min;
@@ -651,19 +646,12 @@ void ewmh_set_allowed_actions_mwm(Display *dpy, Window win, int can_fullscreen, 
         }
         atoms[count++] = at->net_action_fs;
     }
-    if (can_shade) {
-        atoms[count++] = at->net_action_shade;
-    }
     XChangeProperty(dpy, win, at->net_allowed_actions, XA_ATOM, 32, PropModeReplace,
                     (unsigned char *)atoms, count);
 }
 
-void ewmh_set_allowed_actions_ex(Display *dpy, Window win, int can_fullscreen, int can_shade) {
-    ewmh_set_allowed_actions_mwm(dpy, win, can_fullscreen, can_shade, MWM_ALLOW_ALL);
-}
-
-void ewmh_set_allowed_actions(Display *dpy, Window win, int can_fullscreen) {
-    ewmh_set_allowed_actions_ex(dpy, win, can_fullscreen, 0);
+void ewmh_set_allowed_actions_ex(Display *dpy, Window win, int can_fullscreen) {
+    ewmh_set_allowed_actions_mwm(dpy, win, can_fullscreen, MWM_ALLOW_ALL);
 }
 
 int ewmh_parse_bypass_compositor(long val) {
@@ -694,12 +682,6 @@ int ewmh_compute_fullscreen_monitors_rect(const Monitor *mons, int mon_count,
     if (out_w) *out_w = x2 - x1;
     if (out_h) *out_h = y2 - y1;
     return 1;
-}
-
-int ewmh_client_can_shade(const Client *c) {
-    if (!c) return 0;
-    return (c->mode == CLIENT_FLOATING && c->frame != None && c->frame_th > 0 &&
-            !c->is_fullscreen && !c->is_minimized) ? 1 : 0;
 }
 
 int ewmh_should_show_desktop_hide(const Client *c, int current_ws) {
@@ -821,10 +803,6 @@ void ewmh_apply_fullscreen(Display *dpy, Client *c, LayoutConfig *cfg, int enabl
             unsigned int fh = (unsigned int)((c->height > 0) ? c->height : 1);
             XSetWindowBorderWidth(dpy, outer, 0);
             XMoveResizeWindow(dpy, outer, c->x, c->y, fw, fh);
-            if (c->frame != None) {
-                XMoveResizeWindow(dpy, c->win, 0, 0, fw, fh);
-                ewmh_set_frame_extents(dpy, c->win, 0, 0, 0, 0);
-            }
             XRaiseWindow(dpy, outer);
             ewmh_sync_client_state_all(dpy, c);
         }
@@ -840,15 +818,10 @@ void ewmh_apply_fullscreen(Display *dpy, Client *c, LayoutConfig *cfg, int enabl
 
         if (dpy && c->win != None) {
             Window outer = client_outer_win(c);
-            int bw = (cfg->border_width > 0) ? cfg->border_width : 0;
             unsigned int fw = (unsigned int)((c->width > 0) ? c->width : 1);
             unsigned int fh = (unsigned int)((c->height > 0) ? c->height : 1);
-            XSetWindowBorderWidth(dpy, outer, (unsigned int)bw);
+            XSetWindowBorderWidth(dpy, outer, 0);
             XMoveResizeWindow(dpy, outer, c->x, c->y, fw, fh);
-            if (c->frame != None) {
-                XMoveResizeWindow(dpy, c->win, 0, 0, fw, fh);
-                ewmh_set_frame_extents(dpy, c->win, 0, 0, 0, 0);
-            }
             ewmh_sync_client_state_all(dpy, c);
         }
     }

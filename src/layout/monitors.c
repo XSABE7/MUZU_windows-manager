@@ -328,7 +328,7 @@ void monitor_apply_struts(Monitor *mons, int count, const StrutList *struts, int
     }
 }
 
-void monitor_to_layout_config(const Monitor *mon, int master_count, int current_workspace, LayoutConfig *out_cfg) {
+void monitor_to_layout_config(const Monitor *mon, int current_workspace, LayoutConfig *out_cfg) {
     if (!mon || !out_cfg) return;
     out_cfg->mon_x = mon->x;
     out_cfg->mon_y = mon->y;
@@ -338,9 +338,7 @@ void monitor_to_layout_config(const Monitor *mon, int master_count, int current_
     out_cfg->right_inset = mon->right_inset;
     out_cfg->top_inset = mon->top_inset;
     out_cfg->bottom_inset = mon->bottom_inset;
-    out_cfg->master_count = master_count;
     out_cfg->current_workspace = current_workspace;
-    out_cfg->border_width = 0;
 }
 
 void monitor_calculate_global_workarea(const Monitor *mons, int count, const StrutList *struts,

@@ -694,11 +694,6 @@ void client_get_size_limits_ex(Display *dpy, Window win, int work_w, int work_h,
                                 out);
 }
 
-void client_get_size_limits(Display *dpy, Window win, int work_w, int work_h,
-                            int top_inset_h, SizeLimits *out) {
-    client_get_size_limits_ex(dpy, win, work_w, work_h, top_inset_h, 100, 100, out);
-}
-
 void client_set_opacity(Display *dpy, Window win, unsigned int opacity) {
     if (!dpy || win == None) return;
     const ClientPropsAtoms *at = cp_atoms(dpy);

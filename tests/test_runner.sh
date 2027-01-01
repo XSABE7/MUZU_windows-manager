@@ -12,7 +12,7 @@ echo "1. Running Unit Tests..."
 make -s tests muzuwm
 ./test_atoms
 ./test_struts
-./test_snap_preview
+xvfb-run -a ./test_snap_preview
 ./test_layout
 ./test_client_props
 ./test_ewmh
@@ -20,15 +20,13 @@ make -s tests muzuwm
 ./test_workspace
 ./test_config_rules
 ./test_config_gen
-./test_theme
+xvfb-run -a ./test_theme
 ./test_text_render
-./test_beb4u
-./test_menu
-./test_alttab
+xvfb-run -a ./test_menu
+xvfb-run -a ./test_alttab
 ./test_bsp
 ./test_wm_sync
 ./test_moveresize
-./test_shape
 ./test_startup_notify
 ./test_ping
 ./test_wm_selection

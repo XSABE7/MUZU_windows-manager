@@ -21,7 +21,7 @@ static const GtkTheme *alttab_effective_theme(const AltTab *at, GtkTheme *fallba
     if (at && at->theme) {
         return at->theme;
     }
-    theme_load(fallback_buf, "light", "cairo");
+    theme_load(fallback_buf, "light");
     return fallback_buf;
 }
 
@@ -428,8 +428,8 @@ void alttab_render(Display *dpy, AltTab *at) {
             }
             cairo_restore(cr);
         } else {
-            cairo_set_source_rgba(cr, theme->panel_bg.r, theme->panel_bg.g,
-                                  theme->panel_bg.b, is_selected ? 1.0 : 0.85);
+            cairo_set_source_rgba(cr, theme->bg_surface.r, theme->bg_surface.g,
+                                  theme->bg_surface.b, is_selected ? 1.0 : 0.85);
             draw_rounded_rect(cr, icon_x, icon_y, icon_size, icon_size, card_r);
             cairo_fill_preserve(cr);
             cairo_set_source_rgba(cr, theme->border_color.r, theme->border_color.g,

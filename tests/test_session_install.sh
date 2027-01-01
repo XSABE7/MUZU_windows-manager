@@ -3,6 +3,7 @@
 # MODIFINE AND PR ARE OPEN WITH APPOVE BY peachyX86SABE7 ONLY
 
 set -e
+unset XDG_CONFIG_HOME
 
 echo "Testing session script syntax..."
 sh -n bin/muzu-session
@@ -18,6 +19,16 @@ echo "Checking config existence..."
 test -f config/muzuwm.conf
 grep -q "enable_alttab" config/muzuwm.conf
 test -f config/picom.conf
+if command -v picom >/dev/null 2>&1 && command -v Xvfb >/dev/null 2>&1 && command -v timeout >/dev/null 2>&1; then
+    echo "Smoke-checking config/picom.conf syntax with picom..."
+    Xvfb :95 -screen 0 640x480x24 >/dev/null 2>&1 &
+    XVFB_PID=$!
+    sleep 0.2
+    PICOM_ERR=$(DISPLAY=:95 timeout 1 picom --config config/picom.conf --backend dummy --log-level warn 2>&1 || true)
+    kill "$XVFB_PID" 2>/dev/null || true
+    wait "$XVFB_PID" 2>/dev/null || true
+    ! echo "$PICOM_ERR" | grep -qiE "parse_config|invalid option|failed to get configuration|unknown option|syntax error|unexpected"
+fi
 test ! -e config/rofi/config.rasi
 test ! -e config/panel/tint2rc
 ! grep -qE "tint2|rofi|plank" bin/muzu-session
@@ -50,9 +61,6 @@ test ! -e "$DEST/usr/bin/muzuwm-updater"
 test -f "$DEST/usr/share/xsessions/muzuwm.desktop"
 test -f "$DEST/usr/share/xdg-desktop-portal/muzuwm-portals.conf"
 test -d "$DEST/etc/muzuwm"
-test -f "$DEST/etc/muzuwm/VERSION"
-cmp -s VERSION "$DEST/etc/muzuwm/VERSION"
-test -f "$DEST/etc/muzuwm/b4u.conf"
 test -f "$DEST/etc/muzuwm/shortcuts.conf"
 test -f "$DEST/etc/muzuwm/picom.conf"
 test ! -e "$DEST/etc/muzuwm/tint2rc"

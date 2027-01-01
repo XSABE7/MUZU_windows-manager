@@ -107,9 +107,6 @@ int ewmh_is_sticky_desktop_value(long raw);
 // Check whether win has _NET_WM_DESKTOP == 0xFFFFFFFF prior to mapping
 int ewmh_window_has_sticky_desktop(Display *dpy, Window win);
 
-// Publish _NET_WM_STATE on a client window reflecting fullscreen/maximized/hidden flags
-void ewmh_sync_client_state(Display *dpy, Window win, int is_fullscreen, int is_maximized, int is_minimized);
-
 // Publish _NET_WM_STATE including _NET_WM_STATE_FOCUSED
 void ewmh_sync_client_state_ex(Display *dpy, Window win, int is_fullscreen, int is_maximized,
                                int is_minimized, int is_focused);
@@ -118,13 +115,10 @@ void ewmh_sync_client_state_ex(Display *dpy, Window win, int is_fullscreen, int 
 void ewmh_set_frame_extents(Display *dpy, Window win, int left, int right, int top, int bottom);
 
 // Publish _NET_WM_ALLOWED_ACTIONS on a client window
-void ewmh_set_allowed_actions(Display *dpy, Window win, int can_fullscreen);
-
-// Publish _NET_WM_ALLOWED_ACTIONS including _NET_WM_ACTION_SHADE when can_shade != 0
-void ewmh_set_allowed_actions_ex(Display *dpy, Window win, int can_fullscreen, int can_shade);
+void ewmh_set_allowed_actions_ex(Display *dpy, Window win, int can_fullscreen);
 
 // Publish _NET_WM_ALLOWED_ACTIONS respecting MWM_ALLOW_* flags
-void ewmh_set_allowed_actions_mwm(Display *dpy, Window win, int can_fullscreen, int can_shade,
+void ewmh_set_allowed_actions_mwm(Display *dpy, Window win, int can_fullscreen,
                                   unsigned int mwm_funcs);
 
 // Parse _NET_WM_BYPASS_COMPOSITOR value: 0=none, 1=bypass, 2=force composite (invalid -> 0)
@@ -134,9 +128,6 @@ int ewmh_parse_bypass_compositor(long val);
 int ewmh_compute_fullscreen_monitors_rect(const Monitor *mons, int mon_count,
                                           const int indices[4],
                                           int *out_x, int *out_y, int *out_w, int *out_h);
-
-// Returns 1 if client is eligible for _NET_WM_STATE_SHADED (floating SSD, non-fullscreen, non-minimized)
-int ewmh_client_can_shade(const Client *c);
 
 // Returns 1 if client should be hidden when entering _NET_SHOWING_DESKTOP
 int ewmh_should_show_desktop_hide(const Client *c, int current_ws);

@@ -79,14 +79,6 @@ void workspace_publish_ewmh(Display *dpy, Window root, int num_ws, int current_w
     }
 }
 
-void workspace_set_client_desktop(Display *dpy, Window win, int ws) {
-    if (!dpy || win == None) return;
-    const WorkspaceAtoms *at = ws_atoms(dpy);
-    unsigned long val = (unsigned long)(ws >= 0 ? ws : 0);
-    XChangeProperty(dpy, win, at->net_wm_desktop, XA_CARDINAL, 32,
-                    PropModeReplace, (unsigned char *)&val, 1);
-}
-
 void workspace_set_client_sticky(Display *dpy, Window win, int is_sticky, int fallback_ws) {
     if (!dpy || win == None) return;
     const WorkspaceAtoms *at = ws_atoms(dpy);
@@ -116,22 +108,14 @@ void workspace_set_slide_hint(Display *dpy, Window win, const char *hint) {
 }
 
 static void map_client_windows(Display *dpy, Client *c) {
-    if (!dpy || !c) return;
-    if (c->frame != None && c->win != None) {
-        XMapWindow(dpy, c->win);
-    }
-    Window target = client_outer_win(c);
-    if (target == None) return;
-    XMapWindow(dpy, target);
+    if (!dpy || !c || c->win == None) return;
+    XMapWindow(dpy, c->win);
 }
 
 static void unmap_client_windows(Display *dpy, Client *c) {
-    Window target = client_outer_win(c);
-    if (!dpy || target == None) return;
-    if (c->frame == None) {
-        c->ignore_unmap++;
-    }
-    XUnmapWindow(dpy, target);
+    if (!dpy || !c || c->win == None) return;
+    c->ignore_unmap++;
+    XUnmapWindow(dpy, c->win);
 }
 
 int workspace_switch(Display *dpy, Window root, Client *clients, LayoutConfig *cfg,

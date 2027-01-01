@@ -101,8 +101,8 @@ int main(void) {
     // Test 9: Theme storage via snap_preview_apply_theme with NULL dpy
     GtkTheme light_theme = {0};
     GtkTheme dark_theme = {0};
-    theme_load_with_ini(&light_theme, "light", "cairo", NULL);
-    theme_load_with_ini(&dark_theme, "dark", "cairo", NULL);
+    assert(theme_load_with_ini(&light_theme, "light", NULL) == 1);
+    assert(theme_load_with_ini(&dark_theme, "dark", NULL) == 1);
 
     SnapPreview themed_sp;
     snap_preview_init(NULL, None, &themed_sp);

@@ -56,3 +56,4 @@ test_xi2
 bin/__pycache__/
 tests/__pycache__
 Python/__pycache__
+src/config/config_templates.h

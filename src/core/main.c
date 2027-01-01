@@ -19,9 +19,7 @@
 #include <X11/keysym.h>
 #include <X11/Xatom.h>
 #include <X11/extensions/Xrandr.h>
-#ifdef HAVE_GTK3
 #include <gtk/gtk.h>
-#endif
 #include "wm_state.h"
 #include "atoms.h"
 #include "actions.h"
@@ -30,7 +28,6 @@
 #include "wm_sync.h"
 #include "ewmh.h"
 #include "frame.h"
-#include "shape.h"
 #include "config_gen.h"
 #include "theme.h"
 #include "ping.h"
@@ -145,8 +142,7 @@ static void discover_existing_windows(WmState *st, int adopt_unmapped) {
     }
     Atom wm_state_atom = adopt_unmapped ? XInternAtom(st->dpy, "WM_STATE", False) : None;
     for (unsigned int i = 0; i < nchildren; i++) {
-        if (children[i] == st->wm_check_win || children[i] == st->desktop_menu.win ||
-            children[i] == st->window_menu.win ||
+        if (children[i] == st->wm_check_win ||
             children[i] == st->snap_preview.win ||
             (st->alttab.win != None && children[i] == st->alttab.win)) {
             continue;
@@ -178,10 +174,6 @@ static unsigned long long main_monotonic_ms(void) {
 
 static void shutdown_wm(WmState *st) {
     wm_cancel_active_drag(st);
-    if ((st->desktop_menu.is_visible && !st->desktop_menu.gtk_menu) ||
-        (st->window_menu.is_visible && !st->window_menu.gtk_menu)) {
-        XUngrabPointer(st->dpy, CurrentTime);
-    }
     if (st->alttab.is_visible) {
         XUngrabKeyboard(st->dpy, CurrentTime);
     }
@@ -193,16 +185,6 @@ static void shutdown_wm(WmState *st) {
     }
 
     menu_cleanup(&st->desktop_menu);
-    if (st->desktop_menu.win != None) {
-        XDestroyWindow(st->dpy, st->desktop_menu.win);
-        st->desktop_menu.win = None;
-    }
-
-    menu_cleanup(&st->window_menu);
-    if (st->window_menu.win != None) {
-        XDestroyWindow(st->dpy, st->window_menu.win);
-        st->window_menu.win = None;
-    }
 
     snap_preview_destroy(st->dpy, &st->snap_preview);
 
@@ -238,9 +220,6 @@ static void shutdown_wm(WmState *st) {
     session_shutdown(&st->session);
     XSync(st->dpy, True);
     XCloseDisplay(st->dpy);
-#ifndef HAVE_PANGO
-    cairo_debug_reset_static_data();
-#endif
 }
 
 static void write_restart_state_err(const char *msg, const char *path) {
@@ -274,14 +253,13 @@ static int save_restart_state(const WmState *st, char *out_path, size_t out_size
     fprintf(f, "MUZUWM_RESTART_V2\n");
     fprintf(f, "WS %d\n", st->cfg.current_workspace);
     for (const Client *c = st->clients; c; c = c->next) {
-        fprintf(f, "C 0x%lx %d %d %u %u %u %u %u %u %u %d %d %d %d %d %d %d %d %d %d %d %d %llu\n",
+        fprintf(f, "C 0x%lx %d %d %u %u %u %u %u %u %d %d %d %d %d %d %d %d %d %d %d %d %llu\n",
                 (unsigned long)c->win,
                 c->workspace,
                 (c->mode == CLIENT_TILED) ? 1 : 0,
                 c->is_sticky ? 1U : 0U,
                 c->is_above ? 1U : 0U,
                 c->is_below ? 1U : 0U,
-                c->is_shaded ? 1U : 0U,
                 c->is_minimized ? 1U : 0U,
                 c->is_maximized ? 1U : 0U,
                 c->is_fullscreen ? 1U : 0U,
@@ -333,24 +311,26 @@ static void load_and_apply_restart_state(WmState *st, const char *path) {
     int saved_ws = -1;
     while (fgets(line, sizeof(line), f)) {
         if (strncmp(line, "WS ", 3) == 0) {
-            int ws = atoi(line + 3);
-            if (ws >= 0 && ws < st->num_workspaces) {
-                saved_ws = ws;
+            char *end = NULL;
+            long ws = strtol(line + 3, &end, 10);
+            if (end != line + 3 && (*end == '\n' || *end == '\r' || *end == '\0') &&
+                ws >= 0 && ws < st->num_workspaces) {
+                saved_ws = (int)ws;
             }
         } else if (strncmp(line, "C ", 2) == 0) {
             unsigned long wid = 0;
             int ws = 0, tiled = 0;
-            unsigned int sticky = 0, above = 0, below = 0, shaded = 0;
+            unsigned int sticky = 0, above = 0, below = 0;
             unsigned int minimized = 0, maximized = 0, fullscreen = 0;
             int x = 0, y = 0, w = 0, h = 0, sx = 0, sy = 0, sw = 0, sh = 0;
             int fsx = 0, fsy = 0, fsw = 0, fsh = 0;
             unsigned long long fseq = 0;
             if (sscanf(line + 2,
-                       "0x%lx %d %d %u %u %u %u %u %u %u %d %d %d %d %d %d %d %d %d %d %d %d %llu",
-                       &wid, &ws, &tiled, &sticky, &above, &below, &shaded,
+                       "0x%lx %d %d %u %u %u %u %u %u %d %d %d %d %d %d %d %d %d %d %d %d %llu",
+                       &wid, &ws, &tiled, &sticky, &above, &below,
                        &minimized, &maximized, &fullscreen,
                        &x, &y, &w, &h, &sx, &sy, &sw, &sh,
-                       &fsx, &fsy, &fsw, &fsh, &fseq) != 23) {
+                       &fsx, &fsy, &fsw, &fsh, &fseq) != 22) {
                 continue;
             }
             Client *c = client_find(st->clients, (Window)wid);
@@ -376,7 +356,6 @@ static void load_and_apply_restart_state(WmState *st, const char *path) {
             c->saved_fs_h = clamp_restart_int(fsh, 0, 16384);
             c->is_fullscreen = fullscreen ? 1U : 0U;
             c->is_maximized = (!fullscreen && maximized) ? 1U : 0U;
-            c->is_shaded = (!fullscreen && !maximized && shaded) ? 1U : 0U;
             c->is_minimized = minimized ? 1U : 0U;
             workspace_set_client_sticky(st->dpy, c->win, c->is_sticky, c->workspace);
             ewmh_set_wm_state(st->dpy, c->win, c->is_minimized ? IconicState : NormalState);
@@ -401,15 +380,10 @@ static void load_and_apply_restart_state(WmState *st, const char *path) {
         int should_hide_ws = (!c->is_sticky && c->workspace != st->cfg.current_workspace);
         c->ws_hidden = should_hide_ws ? 1U : 0U;
         if (c->is_fullscreen) {
-            if (c->frame != None) {
-                wm_client_destroy_deco_frame(st, c, 0);
-            }
             LayoutConfig mon_cfg;
             wm_monitor_layout_for_client(st, c, &mon_cfg);
-            XMoveResizeWindow(st->dpy, client_outer_win(c),
+            XMoveResizeWindow(st->dpy, c->win,
                               c->x, c->y, (unsigned int)c->width, (unsigned int)c->height);
-        } else {
-            wm_sync_client_deco_frame(st, c, 0);
         }
         if (c->mode == CLIENT_TILED && !c->is_minimized && !c->is_fullscreen && !c->is_maximized) {
             int mon_idx = wm_client_monitor_idx(st, c);
@@ -425,11 +399,10 @@ static void load_and_apply_restart_state(WmState *st, const char *path) {
         Window outer = client_outer_win(c);
         if (c->is_minimized || c->ws_hidden) {
             if (outer != None) {
-                if (c->frame == None) c->ignore_unmap++;
+                c->ignore_unmap++;
                 XUnmapWindow(st->dpy, outer);
             }
         } else if (outer != None) {
-            if (c->frame != None) XMapWindow(st->dpy, c->win);
             XMapWindow(st->dpy, outer);
         }
         wm_client_sync_geometry(st, c);
@@ -792,7 +765,6 @@ int main(int argc, char **argv) {
     XSetErrorHandler(x_error_handler);
 
     st->has_xsync = wm_sync_init(st->dpy, &st->xsync_event_base, &st->xsync_error_base);
-    st->has_xshape = wm_shape_init(st->dpy, &st->xshape_event_base, &st->xshape_error_base);
     xi2_init(st->dpy, st->root, &st->xi2);
 
     wm_atoms_init(st->dpy, &st->atoms);
@@ -806,23 +778,24 @@ int main(int argc, char **argv) {
     st->cfg.mon_y = st->monitors[0].y;
     st->cfg.screen_width = st->monitors[0].width > 0 ? st->monitors[0].width : st->total_screen_w;
     st->cfg.screen_height = st->monitors[0].height > 0 ? st->monitors[0].height : st->total_screen_h;
-    st->cfg.master_count = 1;
     st->cfg.current_workspace = 0;
 
     config_rules_ensure_files();
     char theme_mode[32];
-    char theme_backend[32];
     config_get_theme_mode(theme_mode, sizeof(theme_mode));
-    config_get_theme_backend(theme_backend, sizeof(theme_backend));
-    theme_load(&st->theme, theme_mode, theme_backend);
+    if (!theme_load(&st->theme, theme_mode)) {
+        fprintf(stderr, "muzuwm: failed to initialize GTK3 theme backend\n");
+        XSetErrorHandler(x_error_handler);
+        shutdown_wm(st);
+        free(st);
+        return 1;
+    }
     XSetErrorHandler(x_error_handler);
-    beb4u_load(st->dpy, &st->beb4u);
     st->focus_follows_mouse_enabled = config_is_focus_follows_mouse_enabled();
     st->desktop_menu_enabled = config_is_desktop_menu_enabled();
     st->min_window_w = config_get_min_window_width();
     st->min_window_h = config_get_min_window_height();
     st->window_gap = config_get_window_gap();
-    st->cfg.border_width = beb4u_effective_border_width(&st->beb4u, NULL);
 
     snap_preview_init(st->dpy, st->root, &st->snap_preview);
     snap_preview_apply_theme(st->dpy, &st->snap_preview, &st->theme);
@@ -833,18 +806,8 @@ int main(int argc, char **argv) {
     menu_add_item(&st->desktop_menu, "Settings", DESKTOP_ACTION_SETTINGS);
     menu_add_separator(&st->desktop_menu);
     menu_add_item(&st->desktop_menu, "Log Out", DESKTOP_ACTION_LOGOUT);
-    menu_init(st->dpy, &st->window_menu, &st->theme, wm_window_menu_callback, st);
-    menu_add_item(&st->window_menu, "Minimize", WIN_ACTION_MINIMIZE);
-    menu_add_item(&st->window_menu, "Maximize", WIN_ACTION_MAXIMIZE);
-    menu_add_item(&st->window_menu, "Shade", WIN_ACTION_SHADE);
-    menu_add_item(&st->window_menu, "Always on Top", WIN_ACTION_ABOVE);
-    menu_add_item(&st->window_menu, "Always on Bottom", WIN_ACTION_BELOW);
-    menu_add_item(&st->window_menu, "Sticky", WIN_ACTION_STICKY);
-    menu_add_separator(&st->window_menu);
-    menu_add_item(&st->window_menu, "Close", WIN_ACTION_CLOSE);
     alttab_init(st->dpy, &st->alttab, &st->theme);
 
-    st->cfg.master_count = config_get_master_count();
     st->new_window_behavior = config_get_new_window_behavior();
     wm_apply_global_keyboard_layout(st, 1);
     st->num_workspaces = config_get_workspace_count();
@@ -881,20 +844,12 @@ int main(int argc, char **argv) {
             XNextEvent(st->dpy, &ev);
             wm_handle_event(st, &ev);
         }
-#ifdef HAVE_GTK3
-        if (st->theme.use_gtk3) {
-            while (gtk_events_pending()) {
-                gtk_main_iteration_do(FALSE);
-            }
-            if (!st->desktop_menu.is_visible && st->desktop_menu.gtk_menu != NULL) {
-                menu_hide(st->dpy, &st->desktop_menu);
-            }
-            if (!st->window_menu.is_visible && st->window_menu.gtk_menu != NULL) {
-                menu_hide(st->dpy, &st->window_menu);
-                st->window_menu_target = None;
-            }
+        while (gtk_events_pending()) {
+            gtk_main_iteration_do(FALSE);
         }
-#endif
+        if (!st->desktop_menu.is_visible && st->desktop_menu.gtk_menu != NULL) {
+            menu_hide(st->dpy, &st->desktop_menu);
+        }
         if (!running || st->should_quit) break;
         wm_flush_pending_reloads(st);
         unsigned long long now_ms = main_monotonic_ms();
@@ -914,13 +869,10 @@ int main(int argc, char **argv) {
         if (XPending(st->dpy) > 0) {
             continue;
         }
-#ifdef HAVE_GTK3
-        if (((st->desktop_menu.is_visible && st->desktop_menu.gtk_menu != NULL) ||
-             (st->window_menu.is_visible && st->window_menu.gtk_menu != NULL)) &&
+        if ((st->desktop_menu.is_visible && st->desktop_menu.gtk_menu != NULL) &&
             (timeout_ms < 0 || timeout_ms > 16)) {
             timeout_ms = 16;
         }
-#endif
         struct pollfd pfds[4 + IPC_MAX_SUBSCRIBERS];
         int sub_slots[IPC_MAX_SUBSCRIBERS];
         int sub_pfds[IPC_MAX_SUBSCRIBERS];
