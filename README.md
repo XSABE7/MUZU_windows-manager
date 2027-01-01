@@ -6,7 +6,7 @@
 
 **A lightweight, hardened hybrid X11 window manager combining floating usability with dynamic BSP tiling.**
 
-> **Current Version:** `0.5.17 (Cheetah project)` · **Branch:** `unstable`
+> **Current Version:** `0.5.18 (Cheetah project)` · **Branch:** `unstable`
 
 > [!WARNING]
 > **Unstable Branch:** This branch receives active development changes and testing updates—it **may not be as stable as the `Stable` branch** and may contain bugs or breaking changes. For daily use, please switch to the **`Stable`** branch.
@@ -33,7 +33,7 @@ MUZUwm gives you the best of both worlds in a small, hardened codebase:
 
 ## MUZUwm vs. Openbox (and Traditional WMs)
 
-| Feature | Openbox | Pure Tiling WMs (e.g., `bspwm`) | **MUZUwm (`0.5.17`)** |
+| Feature | Openbox | Pure Tiling WMs (e.g., `bspwm`) | **MUZUwm (`0.5.18`)** |
 | :--- | :--- | :--- | :--- |
 | **Window Layout** | Pure floating only | Pure tiling (manual rules for float) | **Hybrid Floating + BSP Tiling** (per-monitor / per-workspace) |
 | **Edge / Corner Snap & Drag-to-Tile** | Manual XML keybinds | No built-in edge snap | **Live snap & BSP drop preview** |

@@ -2,6 +2,35 @@
 
 All notable changes to **MUZUwm** are documented in this file.
 
+## `0.5.18 (Cheetah project)` (2027-01-01)
+
+### Changed
+
+- **Strict GTK3 + PangoCairo Backend (Zero Fallback):**
+  - Made `gtk+-3.0` and `pangocairo` mandatory build dependencies in `Makefile`; removed `USE_GTK3`, `USE_PANGO`, `HAVE_GTK3`, and `HAVE_PANGO`.
+  - Removed `theme_backend` (`auto|cairo|gtk3`), the custom Cairo theme fallback palette (`src/ui/theme.c`), raw `cairo_show_text` rendering (Thai UTF-8 always shapes via PangoCairo in `src/ui/text_render.c`), and the custom Cairo menu renderer (`GtkMenu` only in `src/ui/menu.c`).
+  - Added startup fast-fail (`stderr` message + exit `1`) when `DISPLAY` or GTK3 theme loading fails.
+- **Frameless, Unreparented Windows:**
+  - Removed `beb4u` (`include/beb4u.h`, `src/ui/beb4u.c`, `config/b4u.conf`, `tests/test_beb4u.c`) and all `c->frame*` reparenting/chrome code (`client_outer_win(c) == c->win`, `border_width == 0`, `_NET_FRAME_EXTENTS == [0, 0, 0, 0]`, IPC `"frame": "0x0"`).
+  - Removed `b4u` from `Makefile`, `config_gen`, `bin/muzu`, `Python/muzuwm_settings.py`, `README.md`, `SECURITY.md`, `index.html`, and tests.
+- **Config, IPC & Session Updates:**
+  - Merged `Daily-mess` into `unstable` (including `get_tree`, `subscribe` event stream, in-place restart, `_NET_WM_PID`/`WM_WINDOW_ROLE`/`role:` rules, `MWM_FUNC_*`, `window_gap`, `--debug`, `XDG_CONFIG_HOME` support, XSMP/XI2 optional modules, and `config_templates.h` build-time codegen).
+  - Added `run-tty.sh` helper for testing MUZUwm on a real TTY Xorg session (`:1 vt3`).
+  - Updated `config/picom.conf` defaults (Hyprland-style rules, `vsync = false`, `detect-rounded-corners = false`, `animations = ()` on notifications) and defaulted `MUZU_ENABLE_COMPOSITOR=0` in `run-xephyr.sh`.
+
+### Fixed
+
+- **Desktop `GtkMenu` Not Showing on Real Right-Click (`src/ui/menu.c`, `src/eventcore/events_pointer.c`):**
+  - Released `st->dpy`'s implicit Button3 grab (`XUngrabPointer` + `XSync`) before `gtk_menu_popup_at_rect()` grabs on GDK's separate `Display*` connection.
+  - Passed the real `ev->xbutton.time` timestamp instead of `GDK_CURRENT_TIME` (`0`) so GTK3 keeps the menu open on release.
+  - Removed the leftover `XGrabPointer()` fallback in `show_desktop_menu_at()` that could lock pointer input if a menu popup failed.
+- **GTK3 Theme Sampling Safety (`src/ui/theme.c`):** Derived `accent_color`, `hover_bg`, and `hover_fg` from already-sampled GTK3 colors if a theme leaves alpha `<= 0.0`.
+- **Tests:** Added live Xvfb `GtkMenu` lifecycle and implicit-grab regression checks (`tests/test_menu.c`), Thai PangoCairo pixel check (`tests/test_text_render.c`), `xvfb-run -a` wrapping for UI tests (`tests/test_runner.sh`), and full `[0, 0, 0, 0]` `_NET_FRAME_EXTENTS` assertions (`tests/test_integration_xvfb.sh`).
+
+### Removed
+
+- Deleted dead `window_menu` infrastructure, dead Cairo menu math/`DOCK_ACTION_*` enums, unused `had_gtk_menu`/`XUngrabPointer()` cleanup, unused `include/shape.h`/`src/client/shape.c`/`tests/test_shape.c`, write-only `master_count`/`config_get_master_count()`, always-`0` `LayoutConfig.border_width`, permanent no-op shading plumbing (`c->is_shaded`, `wm_set_client_shaded()`, `ewmh_client_can_shade()`), unused `_NET_WM_STATE_SHADED`/`_NET_WM_ACTION_SHADE` from `_NET_SUPPORTED`, duplicate `GtkTheme.panel_bg`, 3 dead `DESKTOP_ACTION_*` enum values, 3 zero-caller functions (`snap_preview_update`, `strut_apply_workarea`, `workspace_set_client_desktop`), and 5 test-only legacy wrappers.
+
 ## `0.5.17 (Cheetah project)` (2026-12-29)
 
 ### Added

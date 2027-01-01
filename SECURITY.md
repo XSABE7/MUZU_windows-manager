@@ -6,9 +6,9 @@ Security fixes and advisories apply to the current **`Stable`** branch release o
 
 | Version / Branch | Supported | Notes |
 | :--- | :--- | :--- |
-| `0.5.17` (`Stable`) | :white_check_mark: Yes | Current supported release (`0.5.17 (Cheetah project)`) |
+| `0.5.18` (`unstable`) | :white_check_mark: Yes | Current development release (`0.5.18 (Cheetah project)`) |
 | `unstable` / `Daily-mess` | :warning: Best-effort | Pre-release development branches; fixes land during active development |
-| `0.5.16` and earlier | :x: No | Older releases — please upgrade to `0.5.17` |
+| `0.5.17` and earlier | :x: No | Older releases — please upgrade to `0.5.18` |
 
 To check your installed version, run:
 
@@ -61,7 +61,7 @@ To help reproduce and triage the issue quickly, please include:
 
 ---
 
-## Built-in Security Practices (`0.5.17`)
+## Built-in Security Practices (`0.5.18`)
 
 * **Backup Archive Hardening (`Python/muzuwm_settings.py`):** Restricts backup members to an allowlist, rejects path traversal/symlinks/special entries, and enforces per-file and total size limits.
 * **Prefix Validation (`bin/muzu`):** Validates install prefixes and rejects unsafe characters or paths before uninstall operations.
