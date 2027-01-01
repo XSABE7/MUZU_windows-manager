@@ -20,6 +20,8 @@
 #include "session.h"
 #include "xi2.h"
 #include "ipc.h"
+#include "obrender/render.h"
+#include "obrender/theme.h"
 
 #define ROOT_EVENT_MASK (SubstructureRedirectMask | SubstructureNotifyMask | \
                          StructureNotifyMask | ButtonPressMask | KeyPressMask | PropertyChangeMask)
@@ -58,12 +60,18 @@ typedef struct WmState {
     Menu desktop_menu;
     AltTab alttab;
     GtkTheme theme;
+    RrInstance *rr_inst;
+    RrTheme *ob_theme;
+    RrFont *ob_font_active;
+    RrFont *ob_font_inactive;
+    char title_layout[16];
     ShortcutConfig sc;
     WindowRuleList rules;
     int alttab_enabled;
 
     int focus_follows_mouse_enabled;
     int desktop_menu_enabled;
+    int ssd_enabled;
     int min_window_w;
     int min_window_h;
     int window_gap;

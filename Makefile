@@ -9,10 +9,11 @@ XSESSIONSDIR ?= $(DATADIR)/xsessions
 CC ?= gcc
 MUZUWM_VERSION := $(shell tr -d '\r\n"'\''\\$$' < VERSION)
 CFLAGS ?= -Wall -Wextra -Wformat -Wformat-security -pedantic -std=c11 -O2 -fstack-protector-strong -fstack-clash-protection -D_FORTIFY_SOURCE=2
-$(if $(shell pkg-config --exists gtk+-3.0 pangocairo && echo 1),,$(error gtk+-3.0 and pangocairo are required))
-CFLAGS += -Iinclude -DMUZUWM_VERSION='"$(MUZUWM_VERSION)"' $(shell pkg-config --cflags cairo x11 xrandr xext gtk+-3.0 pangocairo)
+$(if $(shell pkg-config --exists gtk+-3.0 pangocairo glib-2.0 pangoxft xft && echo 1),,$(error gtk+-3.0, pangocairo, glib-2.0, pangoxft, and xft are required))
+CFLAGS += -Iinclude -Isrc -DMUZUWM_VERSION='"$(MUZUWM_VERSION)"' -DMUZUWM_THEMES_DIR='"$(PREFIX)/share/muzuwm/themes"' $(shell pkg-config --cflags cairo x11 xrandr xext gtk+-3.0 pangocairo glib-2.0 pangoxft xft)
+OBRENDER_CFLAGS = -Wall -std=gnu11 -O2 -Wno-pedantic -Wno-unused-parameter -Wno-sign-compare -Wno-cast-function-type -Wno-deprecated-declarations -fstack-protector-strong -D_FORTIFY_SOURCE=2 -Iinclude -Isrc -Isrc/obrender -DDEFAULT_THEME='"Clearlooks-3.4"' -DMUZUWM_THEMES_DIR='"$(PREFIX)/share/muzuwm/themes"' $(shell pkg-config --cflags x11 glib-2.0 pangoxft xft)
 LDFLAGS ?= -Wl,-z,relro,-z,now,-z,noexecstack
-LIBS = $(shell pkg-config --libs cairo x11 xrandr xext gtk+-3.0 pangocairo)
+LIBS = $(shell pkg-config --libs cairo x11 xrandr xext gtk+-3.0 pangocairo glib-2.0 pangoxft xft)
 
 define opt_pkg
 USE_$(1) ?= auto
@@ -31,22 +32,39 @@ $(eval $(call opt_pkg,XINERAMA,xinerama))
 $(eval $(call opt_pkg,SM,sm ice))
 $(eval $(call opt_pkg,XI2,xi))
 
+OBRENDER_SRCS = \
+	src/obrender/color.c src/obrender/gradient.c src/obrender/render.c src/obrender/font.c \
+	src/obrender/mask.c src/obrender/button.c src/obrender/instance.c src/obrender/theme.c
+OBRENDER_OBJS = $(OBRENDER_SRCS:.c=.o)
+
 SRCS = \
 	src/core/wm.c src/core/atoms.c src/core/wm_sync.c src/core/startup_notify.c src/core/ping.c src/core/wm_selection.c src/core/colormap.c src/core/session.c src/core/xi2.c src/core/ipc.c src/core/main.c \
 	src/eventcore/events.c src/eventcore/events_keys.c src/eventcore/events_pointer.c src/eventcore/events_property.c src/eventcore/events_ewmh.c \
 	src/actions/actions.c src/actions/actions_layout.c src/actions/actions_stack.c src/actions/actions_client.c \
-	src/client/client_props.c src/client/ewmh.c src/client/frame.c src/client/moveresize.c \
+	src/client/client_props.c src/client/ewmh.c src/client/frame.c src/client/framerender.c src/client/moveresize.c \
 	src/layout/bsp.c src/layout/monitors.c src/layout/workspace.c src/layout/struts.c \
 	src/ui/theme.c src/ui/text_render.c src/ui/menu.c src/ui/alttab.c src/ui/snap_preview.c \
 	src/config/config_rules.c src/config/config_gen.c
-OBJS = $(SRCS:.c=.o)
+OBJS = $(SRCS:.c=.o) $(OBRENDER_OBJS)
 
 all: muzuwm
 
-tests: test_atoms test_struts test_snap_preview test_layout test_client_props test_ewmh test_monitors test_workspace test_config_rules test_config_gen test_theme test_text_render test_menu test_alttab test_bsp test_wm_sync test_moveresize test_startup_notify test_ping test_wm_selection test_colormap test_session test_xi2 test_ipc
+tests: test_atoms test_struts test_snap_preview test_layout test_client_props test_ewmh test_monitors test_workspace test_config_rules test_config_gen test_theme test_text_render test_menu test_alttab test_bsp test_wm_sync test_moveresize test_startup_notify test_ping test_wm_selection test_colormap test_session test_xi2 test_ipc test_obrender test_frame test_framerender
+
+src/obrender/%.o: src/obrender/%.c
+	$(CC) $(OBRENDER_CFLAGS) -MMD -MP -c $< -o $@
 
 %.o: %.c
 	$(CC) $(CFLAGS) -MMD -MP -c $< -o $@
+
+test_obrender: tests/test_obrender.c $(OBRENDER_OBJS)
+	$(CC) $(CFLAGS) $(LDFLAGS) $^ -o $@ $(LIBS)
+
+test_frame: tests/test_frame.c src/client/frame.c src/core/wm.c $(OBRENDER_OBJS)
+	$(CC) $(CFLAGS) $(LDFLAGS) $^ -o $@ $(LIBS)
+
+test_framerender: tests/test_framerender.c src/client/framerender.c src/client/frame.c src/core/wm.c $(OBRENDER_OBJS)
+	$(CC) $(CFLAGS) $(LDFLAGS) $^ -o $@ $(LIBS)
 
 test_atoms: tests/test_atoms.c src/core/atoms.c
 	$(CC) $(CFLAGS) $(LDFLAGS) $^ -o $@ $(LIBS)
@@ -138,7 +156,7 @@ asan: LIBS += -fsanitize=address,undefined
 asan: clean all
 
 clean:
-	rm -f src/*.o src/*.d src/*/*.o src/*/*.d src/config/config_templates.h test_atoms test_struts test_snap_preview test_layout test_client_props test_ewmh test_monitors test_workspace test_config_rules test_config_gen test_theme test_text_render test_menu test_alttab test_bsp test_wm_sync test_moveresize test_startup_notify test_ping test_wm_selection test_colormap test_session test_xi2 test_ipc muzuwm
+	rm -f src/*.o src/*.d src/*/*.o src/*/*.d src/config/config_templates.h test_atoms test_struts test_snap_preview test_layout test_client_props test_ewmh test_monitors test_workspace test_config_rules test_config_gen test_theme test_text_render test_menu test_alttab test_bsp test_wm_sync test_moveresize test_startup_notify test_ping test_wm_selection test_colormap test_session test_xi2 test_ipc test_obrender test_frame test_framerender muzuwm
 
 install: muzuwm
 	install -d "$(DESTDIR)$(BINDIR)"
@@ -158,6 +176,8 @@ install: muzuwm
 	install -m 644 config/muzuwm.conf "$(DESTDIR)/etc/muzuwm/muzuwm.conf"
 	install -m 644 config/shortcuts.conf "$(DESTDIR)/etc/muzuwm/shortcuts.conf"
 	install -m 644 config/picom.conf "$(DESTDIR)/etc/muzuwm/picom.conf"
+	install -d "$(DESTDIR)$(PREFIX)/share/muzuwm/themes"
+	cp -r themes/* "$(DESTDIR)$(PREFIX)/share/muzuwm/themes/"
 
 uninstall:
 	rm -f -- "$(DESTDIR)$(BINDIR)/muzuwm"
@@ -169,6 +189,7 @@ uninstall:
 	rm -f -- "$(DESTDIR)$(BINDIR)/muzuwm-updater"
 	rm -f -- "$(DESTDIR)$(XSESSIONSDIR)/muzuwm.desktop"
 	rm -f -- "$(DESTDIR)$(PREFIX)/share/xdg-desktop-portal/muzuwm-portals.conf"
+	rm -rf -- "$(DESTDIR)$(PREFIX)/share/muzuwm/themes"
 	rm -rf -- "$(DESTDIR)/etc/muzuwm"
 
 .PHONY: all tests clean asan install uninstall

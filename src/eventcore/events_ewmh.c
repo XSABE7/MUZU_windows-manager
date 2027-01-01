@@ -232,7 +232,20 @@ void ev_handle_client_message(WmState *st, XEvent *ev) {
         Window target = cm->window;
         if (target == None) return;
         Client *c = client_find_by_any(st->clients, target);
-        ewmh_set_frame_extents(st->dpy, c ? c->win : target, 0, 0, 0, 0);
+        int fl = 0, fr = 0, ft = 0, fb = 0;
+        if (c && c->frame != None) {
+            fl = c->frame_l; fr = c->frame_r; ft = c->frame_t; fb = c->frame_b;
+        } else if (!c && st->ssd_enabled && st->ob_theme) {
+            int csd = client_is_csd(st->dpy, target);
+            int decor = client_get_motif_decorations(st->dpy, target);
+            int splash = (client_get_window_type(st->dpy, target) == WIN_TYPE_SPLASH);
+            int shaped = client_is_shaped(st->dpy, target);
+            if (client_should_decorate(csd, splash, 0, decor, shaped)) {
+                int can_rsz = client_supports_resize(st->dpy, target);
+                frame_compute_extents(st->ob_theme, can_rsz, 0, 0, 1, &fl, &fr, &ft, &fb);
+            }
+        }
+        ewmh_set_frame_extents(st->dpy, c ? c->win : target, fl, fr, ft, fb);
     } else if (cm->message_type == st->atoms.net_close_window) {
         Client *c = client_find_by_any(st->clients, cm->window);
         if (c) wm_close_client(st, c);
@@ -259,7 +272,7 @@ void ev_handle_client_message(WmState *st, XEvent *ev) {
                 if (c->ws_hidden) {
                     c->ws_hidden = 0;
                     if (!c->is_minimized) {
-                        if (c->win != None) XMapWindow(st->dpy, c->win);
+                        if (c->win != None) XMapWindow(st->dpy, client_outer_win(c));
                         wm_restack_layers(st);
                     }
                 }

@@ -321,7 +321,7 @@ void wm_set_showing_desktop(WmState *st, int want) {
             c->hidden_by_show_desktop = 0;
             if (!c->is_minimized && !c->ws_hidden &&
                 (c->is_sticky || c->workspace == st->cfg.current_workspace)) {
-                if (c->win != None) XMapWindow(st->dpy, c->win);
+                if (c->win != None) XMapWindow(st->dpy, client_outer_win(c));
                 if (!restore_focus) restore_focus = c;
             }
             ewmh_sync_client_state_all(st->dpy, c);

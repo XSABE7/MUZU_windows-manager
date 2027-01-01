@@ -91,6 +91,8 @@ unsigned int client_parse_motif_functions(const unsigned long *hints, unsigned l
 
 // Query _MOTIF_WM_HINTS functions bitmask on win
 unsigned int client_get_motif_functions(Display *dpy, Window win);
+int client_get_motif_decorations(Display *dpy, Window win);
+int client_should_decorate(int is_csd, int is_splash, int is_borderless, int mwm_decor, int is_shaped);
 
 // Read _NET_WM_PID (CARDINAL 32) from win; returns 0 if absent
 unsigned long client_get_pid(Display *dpy, Window win, Atom pid_atom);
@@ -153,5 +155,8 @@ void client_get_focus_model(Display *dpy, Window win, int *out_set_input, int *o
 
 // Send ICCCM WM_TAKE_FOCUS ClientMessage to win
 int client_send_take_focus(Display *dpy, Window win, Time timestamp);
+
+// Return 1 if win has a non-rectangular XShape bounding shape, else 0
+int client_is_shaped(Display *dpy, Window win);
 
 #endif // CLIENT_PROPS_H

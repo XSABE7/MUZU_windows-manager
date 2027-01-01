@@ -40,6 +40,9 @@ class TestMuzuwmSettings(unittest.TestCase):
 
     def test_default_settings_schema(self):
         self.assertEqual(mod.DEFAULT_SETTINGS["theme_mode"], "light")
+        self.assertEqual(mod.DEFAULT_SETTINGS["enable_ssd"], "1")
+        self.assertEqual(mod.DEFAULT_SETTINGS["ob_theme"], "Clearlooks-3.4")
+        self.assertEqual(mod.DEFAULT_SETTINGS["title_layout"], "NLIMC")
         self.assertNotIn("theme_backend", mod.DEFAULT_SETTINGS)
         self.assertEqual(mod.DEFAULT_SETTINGS["new_window_behavior"], "float")
         self.assertNotIn("desktop_shell", mod.DEFAULT_SETTINGS)
@@ -47,6 +50,30 @@ class TestMuzuwmSettings(unittest.TestCase):
         self.assertNotIn("focus_border_color", mod.DEFAULT_SETTINGS)
         self.assertNotIn("unfocus_border_color", mod.DEFAULT_SETTINGS)
         self.assertNotIn("border_width", mod.DEFAULT_SETTINGS)
+
+    def test_no_auto_theme_mode(self):
+        with open(MOD_PATH, "r", encoding="utf-8") as fh:
+            src = fh.read()
+        self.assertNotIn('("auto", "Auto")', src)
+        self.assertNotIn('mode == "auto"', src)
+
+    def test_ob_theme_discovery_and_title_layout_validation(self):
+        themes = mod.ConfigManager.list_ob_themes()
+        self.assertIn("Clearlooks-3.4", themes)
+        self.assertIn("Onyx", themes)
+        self.assertGreaterEqual(len(themes), 11)
+        with tempfile.TemporaryDirectory() as tmp:
+            custom_dir = os.path.join(tmp, "MyCustomOb", "openbox-3")
+            os.makedirs(custom_dir)
+            with open(os.path.join(custom_dir, "themerc"), "w", encoding="utf-8") as fh:
+                fh.write("border.width: 1\n")
+            found = mod.ConfigManager.list_ob_themes(extra_dirs=[tmp], current_theme="MissingButKept")
+            self.assertIn("MyCustomOb", found)
+            self.assertIn("MissingButKept", found)
+        self.assertEqual(mod.ConfigManager.validate_title_layout("cmiln"), "CMILN")
+        self.assertEqual(mod.ConfigManager.validate_title_layout("N L I X M C"), "NLIMC")
+        with self.assertRaises(ValueError):
+            mod.ConfigManager.validate_title_layout("XYZ")
 
     def test_category_aliases(self):
         self.assertEqual(mod.resolve_initial_page(None), "wm_behavior")
@@ -151,11 +178,17 @@ class TestMuzuwmSettings(unittest.TestCase):
                     "new_window_behavior": "tile",
                     "enable_xdg_autostart": "1",
                     "theme_mode": "dark",
+                    "enable_ssd": "0",
+                    "ob_theme": "Onyx",
+                    "title_layout": "CMILN",
                 })
                 loaded = mod.ConfigManager.load_settings()
                 self.assertEqual(loaded["new_window_behavior"], "tile")
                 self.assertEqual(loaded["enable_xdg_autostart"], "1")
                 self.assertEqual(loaded["theme_mode"], "dark")
+                self.assertEqual(loaded["enable_ssd"], "0")
+                self.assertEqual(loaded["ob_theme"], "Onyx")
+                self.assertEqual(loaded["title_layout"], "CMILN")
                 self.assertEqual(loaded["enable_polkit"], "1")
 
                 self.assertEqual(mod.ConfigManager.validate_hex_color("#4A4A4A"), "#4a4a4a")

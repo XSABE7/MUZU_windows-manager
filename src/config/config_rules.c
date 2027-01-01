@@ -138,6 +138,10 @@ int config_is_desktop_menu_enabled(void) {
     return parse_bool_setting("enable_desktop_menu", 1);
 }
 
+int config_is_ssd_enabled(void) {
+    return parse_bool_setting("enable_ssd", 1);
+}
+
 static int config_get_min_window_dim(const char *key, int fallback) {
     char value[32];
     if (!config_get_setting(key, value, sizeof(value))) return fallback;
@@ -223,8 +227,34 @@ static void read_enum_setting(const char *key, const char * const *allowed,
 }
 
 void config_get_theme_mode(char *out, size_t out_len) {
-    static const char * const modes[] = { "light", "dark", "auto" };
-    read_enum_setting("theme_mode", modes, 3, "light", out, out_len);
+    static const char * const modes[] = { "light", "dark" };
+    read_enum_setting("theme_mode", modes, 2, "light", out, out_len);
+}
+
+void config_get_ob_theme(char *out, size_t out_len) {
+    if (!out || out_len == 0) return;
+    char val[128];
+    if (config_get_setting("ob_theme", val, sizeof(val))) {
+        char *t = str_trim_inplace(val);
+        if (t[0] != '\0' && strstr(t, "..") == NULL) {
+            snprintf(out, out_len, "%s", t);
+            return;
+        }
+    }
+    snprintf(out, out_len, "%s", "Clearlooks-3.4");
+}
+
+void config_get_title_layout(char *out, size_t out_len) {
+    if (!out || out_len == 0) return;
+    char val[32];
+    if (config_get_setting("title_layout", val, sizeof(val))) {
+        char *t = str_trim_inplace(val);
+        if (t[0] != '\0') {
+            snprintf(out, out_len, "%s", t);
+            return;
+        }
+    }
+    snprintf(out, out_len, "%s", "NLIMC");
 }
 
 static int is_safe_xkb_chars(const char *s, int allow_colon) {

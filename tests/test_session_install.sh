@@ -63,6 +63,8 @@ test -f "$DEST/usr/share/xdg-desktop-portal/muzuwm-portals.conf"
 test -d "$DEST/etc/muzuwm"
 test -f "$DEST/etc/muzuwm/shortcuts.conf"
 test -f "$DEST/etc/muzuwm/picom.conf"
+test -f "$DEST/usr/share/muzuwm/themes/Clearlooks-3.4/openbox-3/themerc"
+test "$(find "$DEST/usr/share/muzuwm/themes" -name themerc | wc -l)" -eq 11
 test ! -e "$DEST/etc/muzuwm/tint2rc"
 test ! -e "$DEST/etc/muzuwm/rofi"
 
@@ -93,6 +95,7 @@ chmod +x "$DEST/usr/bin/mzml"
 make uninstall DESTDIR="$DEST" PREFIX=/usr
 test ! -e "$DEST/usr/bin/mzml"
 test ! -e "$DEST/usr/share/xdg-desktop-portal/muzuwm-portals.conf"
+test ! -e "$DEST/usr/share/muzuwm/themes"
 
 echo "Testing session script compositor launch, toggle, override, and duplicate guard..."
 STUB_DIR=$(mktemp -d)
@@ -239,7 +242,7 @@ int main(void) {
     return 0;
 }
 EOF
-${CC:-gcc} -Iinclude $(pkg-config --cflags cairo x11 xrandr xext) "$LDIR/print_launcher.c" -o "$LDIR/print_launcher"
+${CC:-gcc} -Iinclude -Isrc $(pkg-config --cflags cairo x11 xrandr xext glib-2.0 pangoxft xft) "$LDIR/print_launcher.c" -o "$LDIR/print_launcher"
 LAUNCHER_CMD=$("$LDIR/print_launcher")
 printf '#!/bin/sh\nprintf "rofi %%s\\n" "$*" >> "%s/launcher.log"\n' "$LDIR" > "$LDIR/bin/rofi"
 printf '#!/bin/sh\nprintf "appfinder %%s\\n" "$*" >> "%s/launcher.log"\n' "$LDIR" > "$LDIR/bin/xfce4-appfinder"

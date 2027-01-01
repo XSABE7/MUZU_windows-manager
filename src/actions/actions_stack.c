@@ -9,6 +9,7 @@
 #include <X11/Xutil.h>
 #include "actions_internal.h"
 #include "frame.h"
+#include "framerender.h"
 #include "moveresize.h"
 #include "client_props.h"
 #include "ewmh.h"
@@ -35,6 +36,9 @@ void wm_sync_focus_state(WmState *st, Client *c) {
         if (was_focused != curr->is_focused || had_attention != has_attention) {
             if (was_focused != curr->is_focused) {
                 wm_update_client_focus_button_grabs(d, curr);
+                if (curr->frame != None) {
+                    frame_render(st, curr);
+                }
             }
             ewmh_sync_client_state_all(d, curr);
         }
@@ -269,8 +273,12 @@ void wm_activate_client(WmState *st, Client *target_c) {
                                      target_c->mwm_funcs);
         ewmh_sync_client_state_all(st->dpy, target_c);
         if (target_c->win != None) {
-            workspace_set_slide_hint(st->dpy, target_c->win, NULL);
-            XMapWindow(st->dpy, target_c->win);
+            Window outer = client_outer_win(target_c);
+            workspace_set_slide_hint(st->dpy, outer, NULL);
+            XMapWindow(st->dpy, outer);
+            if (target_c->frame != None) {
+                frame_render(st, target_c);
+            }
         }
         wm_raise_client_with_transients(st, target_c);
         wm_set_focused_client(st, target_c);

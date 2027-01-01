@@ -9,6 +9,7 @@
 #include <X11/Xlib.h>
 #include <X11/Xatom.h>
 #include <X11/Xutil.h>
+#include <X11/extensions/shape.h>
 #include "client_props.h"
 
 typedef struct {
@@ -258,6 +259,19 @@ void client_get_title(Display *dpy, Window win, char *out_buf, size_t maxlen) {
     client_sanitize_title(out_buf, maxlen, NULL);
 }
 
+int client_is_shaped(Display *dpy, Window win) {
+    if (!dpy || win == None) return 0;
+    int bs = 0, cs = 0, bx = 0, by = 0, cx = 0, cy = 0;
+    unsigned int bw_s = 0, bh_s = 0, cw_s = 0, ch_s = 0;
+    int sh_ev = 0, sh_err = 0;
+    if (XShapeQueryExtension(dpy, &sh_ev, &sh_err) &&
+        XShapeQueryExtents(dpy, win, &bs, &bx, &by, &bw_s, &bh_s,
+                           &cs, &cx, &cy, &cw_s, &ch_s) && bs) {
+        return 1;
+    }
+    return 0;
+}
+
 WindowType client_classify_window_type_atoms(const Atom *types, unsigned long nitems,
                                              Atom a_desktop, Atom a_dock, Atom a_toolbar,
                                              Atom a_menu, Atom a_utility, Atom a_splash,
@@ -428,6 +442,33 @@ unsigned int client_get_motif_functions(Display *dpy, Window win) {
         XFree(prop);
     }
     return allowed;
+}
+
+int client_get_motif_decorations(Display *dpy, Window win) {
+    if (!dpy || win == None) return 1;
+    const ClientPropsAtoms *at = cp_atoms(dpy);
+    Atom actual_type = None;
+    int actual_format = 0;
+    unsigned long nitems = 0, bytes_after = 0;
+    unsigned char *prop = NULL;
+    int decor = 1;
+    if (XGetWindowProperty(dpy, win, at->motif_hints, 0, 5L, False,
+                           AnyPropertyType, &actual_type, &actual_format,
+                           &nitems, &bytes_after, &prop) == Success && prop) {
+        if (nitems >= 3 && actual_format == 32) {
+            const unsigned long *hints = (const unsigned long *)prop;
+            if ((hints[0] & (1UL << 1)) && hints[2] == 0) {
+                decor = 0;
+            }
+        }
+        XFree(prop);
+    }
+    return decor;
+}
+
+int client_should_decorate(int is_csd, int is_splash, int is_borderless, int mwm_decor, int is_shaped) {
+    if (is_csd || is_splash || is_borderless || !mwm_decor || is_shaped) return 0;
+    return 1;
 }
 
 unsigned long client_get_pid(Display *dpy, Window win, Atom pid_atom) {

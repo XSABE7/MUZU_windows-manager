@@ -396,7 +396,7 @@ static void run_move_loop(MoveResizeData *passdata, int *out_release_x, int *out
                 }
                 c->is_maximized = passdata->cancel_maximized ? 1U : 0U;
                 ewmh_sync_client_state_all(dpy, c);
-                XMoveWindow(dpy, c->win, c->x, c->y);
+                XMoveWindow(dpy, client_outer_win(c), c->x, c->y);
             }
         } else if (ev.type == ButtonRelease) {
             st->last_x_time = ev.xbutton.time;
@@ -438,7 +438,7 @@ static void run_move_loop(MoveResizeData *passdata, int *out_release_x, int *out
 
             c->x = clamp_coord((long)passdata->ox + (long)dx);
             c->y = clamp_coord((long)passdata->oy + (long)dy);
-            XMoveWindow(dpy, c->win, c->x, c->y);
+            XMoveWindow(dpy, client_outer_win(c), c->x, c->y);
 
             update_move_snap_preview(passdata, ev.xmotion.x_root, ev.xmotion.y_root);
         } else if (ev.type == DestroyNotify &&

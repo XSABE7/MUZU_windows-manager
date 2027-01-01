@@ -9,6 +9,7 @@
 #include "events_internal.h"
 #include "actions.h"
 #include "frame.h"
+#include "framerender.h"
 #include "moveresize.h"
 #include "client_props.h"
 #include "ewmh.h"
@@ -33,6 +34,14 @@ static void show_desktop_menu_at(WmState *st, int x_root, int y_root, Time event
     int mx_end = (st->monitor_count > 0) ? (st->monitors[m].x + st->monitors[m].width) : st->total_screen_w;
     int my_end = (st->monitor_count > 0) ? (st->monitors[m].y + st->monitors[m].height) : st->total_screen_h;
     menu_show(st->dpy, &st->desktop_menu, x_root, y_root, mx_end, my_end, event_time);
+}
+
+static int frame_btn_is_allowed(const Client *c, int btn) {
+    if (!c) return 0;
+    if (btn == FRAME_BTN_ICONIFY) return (c->mwm_funcs & MWM_ALLOW_MIN) != 0;
+    if (btn == FRAME_BTN_MAX) return c->can_fullscreen && (c->mwm_funcs & MWM_ALLOW_MAX) != 0;
+    if (btn == FRAME_BTN_CLOSE) return (c->mwm_funcs & MWM_ALLOW_CLOSE) != 0;
+    return 0;
 }
 
 void ev_handle_button_press(WmState *st, XEvent *ev) {
@@ -87,16 +96,64 @@ void ev_handle_button_press(WmState *st, XEvent *ev) {
 
     if (ev->xbutton.window == c->win) {
         XAllowEvents(st->dpy, ReplayPointer, ev->xbutton.time);
+        return;
+    }
+
+    if (c->frame != None && ev->xbutton.button == Button1) {
+        int btn = frame_hit_button(c, ev->xbutton.window);
+        if (btn != FRAME_BTN_NONE) {
+            if (frame_btn_is_allowed(c, btn)) {
+                c->pressed_btn = (unsigned int)btn;
+                frame_render_button(st, c, btn);
+            }
+            return;
+        }
+        int rdir = frame_hit_resize_dir(c, ev->xbutton.window, ev->xbutton.x_root, ev->xbutton.y_root);
+        if (rdir >= 0 && ewmh_can_drag_client(c)) {
+            wm_start_client_drag(st, c, 1, rdir, ev->xbutton.x_root, ev->xbutton.y_root);
+            return;
+        }
+        if (ev->xbutton.window == c->title_win || ev->xbutton.window == c->label ||
+            ev->xbutton.window == c->icon) {
+            Time dt = (c->last_tb_click_time != CurrentTime && ev->xbutton.time != CurrentTime)
+                          ? (ev->xbutton.time - c->last_tb_click_time)
+                          : 9999UL;
+            c->last_tb_click_time = ev->xbutton.time;
+            if (dt <= 350UL && c->can_fullscreen && !c->is_fullscreen) {
+                c->last_tb_click_time = CurrentTime;
+                wm_toggle_maximize_client(st, c);
+                return;
+            }
+            if (ewmh_can_drag_client(c)) {
+                muzu_client_move(st, c, ev);
+            }
+            return;
+        }
     }
 }
 
 void ev_handle_leave_notify(WmState *st, XEvent *ev) {
     wm_update_x_time(st, ev->xcrossing.time);
+    Client *c = client_find_by_any(st->clients, ev->xcrossing.window);
+    if (c && c->frame != None) {
+        int btn = frame_hit_button(c, ev->xcrossing.window);
+        if (btn != FRAME_BTN_NONE && (int)c->hover_btn == btn) {
+            c->hover_btn = FRAME_BTN_NONE;
+            frame_render_button(st, c, btn);
+        }
+    }
 }
 
 void ev_handle_enter_notify(WmState *st, XEvent *ev) {
     wm_update_x_time(st, ev->xcrossing.time);
     Client *c = client_find_by_any(st->clients, ev->xcrossing.window);
+    if (c && c->frame != None) {
+        int btn = frame_hit_button(c, ev->xcrossing.window);
+        if (btn != FRAME_BTN_NONE) {
+            c->hover_btn = (unsigned int)btn;
+            frame_render_button(st, c, btn);
+        }
+    }
     if (wm_should_focus_on_enter(st->focus_follows_mouse_enabled,
                                  ev->xcrossing.mode,
                                  ev->xcrossing.detail,
@@ -272,7 +329,7 @@ void ev_handle_motion_notify(WmState *st, XEvent *ev) {
             }
             dc->x = ev_clamp_int_range((long)st->drag.orig_x + (long)dx, -32768, 32768);
             dc->y = ev_clamp_int_range((long)st->drag.orig_y + (long)dy, -32768, 32768);
-            XMoveWindow(st->dpy, dc->win, dc->x, dc->y);
+            XMoveWindow(st->dpy, client_outer_win(dc), dc->x, dc->y);
 
             st->drag.drop_target_win = None;
             st->drag.drop_presel = (int)BSP_PRESEL_NONE;
@@ -340,6 +397,29 @@ void ev_handle_motion_notify(WmState *st, XEvent *ev) {
 void ev_handle_button_release(WmState *st, XEvent *ev) {
     wm_update_x_time(st, ev->xbutton.time);
     if (st->desktop_menu.is_visible) return;
+
+    if (!st->drag.client && ev->xbutton.button == Button1) {
+        for (Client *pc = st->clients; pc; pc = pc->next) {
+            if (pc->pressed_btn == FRAME_BTN_NONE) continue;
+            int pbtn = (int)pc->pressed_btn;
+            pc->pressed_btn = FRAME_BTN_NONE;
+            frame_render_button(st, pc, pbtn);
+            int rel_btn = frame_hit_button(pc, ev->xbutton.window);
+            XWindowAttributes bwa;
+            int in_bounds = (ev->xbutton.window != None &&
+                             XGetWindowAttributes(st->dpy, ev->xbutton.window, &bwa) &&
+                             ev->xbutton.x >= 0 && ev->xbutton.y >= 0 &&
+                             ev->xbutton.x < bwa.width && ev->xbutton.y < bwa.height);
+            if (rel_btn == pbtn && (int)pc->hover_btn == pbtn && in_bounds &&
+                frame_btn_is_allowed(pc, pbtn)) {
+                if (pbtn == FRAME_BTN_CLOSE) wm_close_client(st, pc);
+                else if (pbtn == FRAME_BTN_ICONIFY) wm_minimize_client(st, pc);
+                else if (pbtn == FRAME_BTN_MAX) wm_toggle_maximize_client(st, pc);
+            }
+            return;
+        }
+    }
+
     if (!st->drag.client) return;
 
     XUngrabPointer(st->dpy, CurrentTime);

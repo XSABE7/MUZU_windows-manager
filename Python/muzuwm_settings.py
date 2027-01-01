@@ -21,6 +21,7 @@ import time
 
 _XKB_TOKEN_RE = re.compile(r"^[A-Za-z0-9][A-Za-z0-9_,:+-]{0,127}$")
 _HEX_COLOR_RE = re.compile(r"^#[0-9A-Fa-f]{6}$")
+_VALID_TITLE_LAYOUT_CHARS = frozenset("NLIMC")
 _ALLOWED_BACKUP_FILES = frozenset({
     "settings.conf",
     "shortcuts.conf",
@@ -244,6 +245,51 @@ class ConfigManager:
         if not _HEX_COLOR_RE.match(s):
             raise ValueError(f"Expected #RRGGBB color, got {s!r}")
         return s.lower()
+
+    @staticmethod
+    def list_ob_themes(extra_dirs=None, current_theme=None):
+        """Return sorted Openbox theme names containing openbox-3/themerc."""
+        repo_root = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+        xdg_data_home = os.environ.get("XDG_DATA_HOME", "")
+        if not xdg_data_home.startswith("/"):
+            xdg_data_home = os.path.expanduser("~/.local/share")
+        xdg_data_dirs = os.environ.get("XDG_DATA_DIRS", "/usr/local/share:/usr/share")
+        search_dirs = list(extra_dirs or []) + [
+            os.path.expanduser("~/.themes"),
+            os.path.join(xdg_data_home, "themes"),
+            os.path.join(repo_root, "themes"),
+            "/usr/local/share/muzuwm/themes",
+            "/usr/share/muzuwm/themes",
+        ]
+        for d in xdg_data_dirs.split(":"):
+            if d.startswith("/"):
+                search_dirs.append(os.path.join(d, "themes"))
+        found = set()
+        for base in search_dirs:
+            if not base or not os.path.isdir(base):
+                continue
+            try:
+                entries = os.listdir(base)
+            except OSError:
+                continue
+            for name in entries:
+                if not name or ".." in name or name.startswith("."):
+                    continue
+                if os.path.isfile(os.path.join(base, name, "openbox-3", "themerc")):
+                    found.add(name)
+        if current_theme and ".." not in current_theme:
+            found.add(current_theme)
+        if not found:
+            found.add(DEFAULT_SETTINGS.get("ob_theme", "Clearlooks-3.4"))
+        return sorted(found, key=lambda s: s.lower())
+
+    @staticmethod
+    def validate_title_layout(value):
+        s = ConfigManager._sanitize_single_line(value).upper()
+        cleaned = "".join(ch for ch in s if ch in _VALID_TITLE_LAYOUT_CHARS)
+        if not cleaned:
+            raise ValueError("Titlebar layout must contain at least one of N, L, I, M, C (e.g. NLIMC).")
+        return cleaned
 
     @staticmethod
     def validate_xkb_token(value, allow_empty=False):
@@ -483,8 +529,8 @@ TREE_NODES = [
     ("wm_behavior", "Behavior", "new window behavior float tile focus follows mouse minimum size bsp", "wm_group"),
     ("wm_rules", "Window Rules", "rules conf class instance title sticky above below border center", "wm_group"),
     ("shortcuts", "Keybindings", "shortcuts keybindings hotkeys bsp mleft mright focus swap rotate flip balance equalize super ctrl alt shift monitor", "wm_group"),
-    ("appearance_group", "Appearance", "appearance theme light dark auto gtk3 wallpaper background", None),
-    ("theme", "Theme", "theme mode light dark auto gtk3 appearance", "appearance_group"),
+    ("appearance_group", "Appearance", "appearance theme light dark gtk3 openbox ob ssd borderless decoration titlebar wallpaper background", None),
+    ("theme", "Theme", "theme mode light dark gtk3 openbox ob ob_theme title_layout titlebar ssd borderless decoration appearance", "appearance_group"),
     ("wallpaper", "Wallpaper", "wallpaper background image feh xwallpaper png jpg", "appearance_group"),
     ("backup", "Backup & Restore", "backup restore export import archive tar gz settings rules wallpaper reset", None),
 ]
@@ -690,10 +736,23 @@ def build_and_run_gui(initial_category=None):
             gtk_settings = Gtk.Settings.get_default()
             if gtk_settings is None:
                 return
-            if mode == "auto" and hasattr(gtk_settings, "reset_property"):
-                gtk_settings.reset_property("gtk-application-prefer-dark-theme")
-            else:
-                gtk_settings.set_property("gtk-application-prefer-dark-theme", mode == "dark")
+            gtk_settings.set_property("gtk-application-prefer-dark-theme", mode == "dark")
+
+        def _sync_ssd_sensitivity(self, enabled):
+            for key in ("ob_theme", "title_layout"):
+                item = self.widgets.get(key)
+                if item is not None:
+                    item[1].set_sensitive(bool(enabled))
+            if hasattr(self, "title_layout_preset_box"):
+                self.title_layout_preset_box.set_sensitive(bool(enabled))
+
+        def _on_ssd_toggled(self, chk):
+            self._sync_ssd_sensitivity(chk.get_active())
+
+        def _on_set_title_layout_preset(self, preset):
+            item = self.widgets.get("title_layout")
+            if item is not None:
+                item[1].set_text(preset)
 
         def _on_theme_mode_changed(self, combo):
             self._mark_dirty()
@@ -851,22 +910,67 @@ def build_and_run_gui(initial_category=None):
             self._add_reset_footer(vbox, "rules")
             self.stack.add_named(frame, "wm_rules")
 
-            # 6. Theme (Appearance -> Theme)
-            frame, vbox = self._make_page_frame("Theme settings")
+            # 6. Theme (Appearance -> Theme + Openbox SSD / Borderless)
+            frame, vbox = self._make_page_frame("Theme & window decorations")
             grid = self._make_grid()
             mode_combo = self._add_combo(grid, 0, "theme_mode", "Theme mode:", [
                 ("light", "Light"),
                 ("dark", "Dark"),
-                ("auto", "Auto"),
             ])
             mode_combo.connect("changed", self._on_theme_mode_changed)
             vbox.pack_start(grid, False, False, 0)
             theme_note = Gtk.Label(
-                label="Theme mode adjusts GTK preference immediately and updates WM panels/menus on Apply."
+                label="Theme mode switches GTK preference immediately and updates WM menus/overlays on Apply."
             )
             theme_note.set_halign(Gtk.Align.START)
             theme_note.set_line_wrap(True)
-            vbox.pack_start(theme_note, False, False, 4)
+            vbox.pack_start(theme_note, False, False, 2)
+
+            sep = Gtk.Separator(orientation=Gtk.Orientation.HORIZONTAL)
+            vbox.pack_start(sep, False, False, 4)
+
+            ssd_title = Gtk.Label()
+            ssd_title.set_markup("<b>Window Decorations (Openbox SSD / Borderless)</b>")
+            ssd_title.set_halign(Gtk.Align.START)
+            vbox.pack_start(ssd_title, False, False, 0)
+
+            ssd_chk = self._add_check(
+                vbox,
+                "enable_ssd",
+                "Enable Openbox titlebars & borders (uncheck for borderless mode)",
+            )
+            ssd_chk.connect("toggled", self._on_ssd_toggled)
+
+            ob_grid = self._make_grid()
+            cur_ob = self.settings.get("ob_theme", DEFAULT_SETTINGS.get("ob_theme", "Clearlooks-3.4"))
+            ob_opts = [(name, name) for name in ConfigManager.list_ob_themes(current_theme=cur_ob)]
+            self._add_combo(ob_grid, 0, "ob_theme", "Openbox theme:", ob_opts)
+            self._add_entry(ob_grid, 1, "title_layout", "Titlebar layout:", 14)
+            vbox.pack_start(ob_grid, False, False, 0)
+
+            preset_box = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL, spacing=6)
+            preset_lbl = Gtk.Label(label="Presets:")
+            preset_box.pack_start(preset_lbl, False, False, 0)
+            for label_txt, layout_val in (
+                ("Right (NLIMC)", "NLIMC"),
+                ("Left (CMILN)", "CMILN"),
+                ("Minimal (LC)", "LC"),
+            ):
+                pbtn = Gtk.Button(label=label_txt)
+                pbtn.connect("clicked", lambda _w, v=layout_val: self._on_set_title_layout_preset(v))
+                preset_box.pack_start(pbtn, False, False, 0)
+            self.title_layout_preset_box = preset_box
+            vbox.pack_start(preset_box, False, False, 0)
+
+            ob_note = Gtk.Label(
+                label="Layout letters: N = Icon, L = Title, I = Minimize, M = Maximize, C = Close.\n"
+                      "Uncheck above to run fully borderless (useful when using another decorator or CSD-only apps)."
+            )
+            ob_note.set_halign(Gtk.Align.START)
+            ob_note.set_line_wrap(True)
+            vbox.pack_start(ob_note, False, False, 2)
+
+            self._sync_ssd_sensitivity(self.settings.get("enable_ssd", "1") == "1")
             self._add_reset_footer(vbox, "settings")
             self.stack.add_named(frame, "theme")
 
@@ -1087,6 +1191,7 @@ def build_and_run_gui(initial_category=None):
             self.settings = ConfigManager.load_settings()
             self._apply_dict_to_widgets(self.widgets, self.settings, DEFAULT_SETTINGS)
             self._apply_gtk_theme_mode(self.settings.get("theme_mode", "light"))
+            self._sync_ssd_sensitivity(self.settings.get("enable_ssd", "1") == "1")
             if not self.pending_wallpaper_src:
                 self._refresh_wallpaper_preview(None if self.pending_wallpaper_clear else WALLPAPER_FILE)
 
@@ -1297,6 +1402,9 @@ def build_and_run_gui(initial_category=None):
         def _collect_settings(self):
             updates = self._collect_widget_map(self.widgets)
             updates["keyboard_layouts"] = ConfigManager.validate_xkb_token(updates["keyboard_layouts"])
+            if updates.get("theme_mode") not in ("light", "dark"):
+                updates["theme_mode"] = "light"
+            updates["title_layout"] = ConfigManager.validate_title_layout(updates.get("title_layout", "NLIMC"))
             return updates
 
         def _apply_changes(self):

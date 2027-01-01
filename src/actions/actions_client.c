@@ -8,11 +8,13 @@
 #include <time.h>
 #include <X11/Xlib.h>
 #include <X11/Xutil.h>
+#include <X11/extensions/shape.h>
 #include <stdio.h>
 #include "actions_internal.h"
 #include "ping.h"
 #include "colormap.h"
 #include "frame.h"
+#include "framerender.h"
 #include "moveresize.h"
 #include "client_props.h"
 #include "ewmh.h"
@@ -42,7 +44,9 @@ void wm_set_client_sticky(WmState *st, Client *c, int want, int *out_reflow, int
         if (c->ws_hidden) {
             c->ws_hidden = 0;
             if (!c->is_minimized) {
-                if (c->win != None) XMapWindow(st->dpy, c->win);
+                Window outer = client_outer_win(c);
+                if (outer != None) XMapWindow(st->dpy, outer);
+                if (c->frame != None) frame_render(st, c);
                 if (out_restack) *out_restack = 1;
             }
         }
@@ -115,8 +119,7 @@ void wm_apply_fullscreen_monitors(WmState *st, Client *c, const int indices[4]) 
         c->y = fy;
         c->width = fw;
         c->height = fh;
-        Window outer = client_outer_win(c);
-        XMoveResizeWindow(st->dpy, outer, fx, fy, (unsigned int)fw, (unsigned int)fh);
+        wm_client_sync_geometry(st, c);
         wm_send_synthetic_configure_notify(st, c);
     }
 }
@@ -180,6 +183,11 @@ void wm_toggle_maximize_client(WmState *st, Client *c) {
     LayoutConfig mon_cfg;
     wm_monitor_layout_for_client(st, c, &mon_cfg);
     client_toggle_maximize(st->dpy, c, &mon_cfg);
+    if (c->frame != None) {
+        frame_layout_subwindows(st, c);
+        ewmh_set_frame_extents(st->dpy, c->win, c->frame_l, c->frame_r, c->frame_t, c->frame_b);
+        frame_render(st, c);
+    }
     if (c->is_maximized) {
         wm_bsp_remove_client(st, c);
     } else {
@@ -208,12 +216,17 @@ void wm_apply_fullscreen_client(WmState *st, Client *c, int want) {
     }
     if (want) {
         ewmh_apply_fullscreen(st->dpy, c, &mon_cfg, 1);
+        frame_set_fullscreen(st, c, 1);
+        ewmh_set_frame_extents(st->dpy, c->win, 0, 0, 0, 0);
         wm_bsp_remove_client(st, c);
         wm_send_synthetic_configure_notify(st, c);
     } else {
         ewmh_apply_fullscreen(st->dpy, c, &mon_cfg, 0);
+        frame_set_fullscreen(st, c, 0);
+        ewmh_set_frame_extents(st->dpy, c->win, c->frame_l, c->frame_r, c->frame_t, c->frame_b);
         wm_bsp_insert_if_eligible(st, c);
         wm_client_sync_geometry(st, c);
+        frame_render(st, c);
         wm_send_synthetic_configure_notify(st, c);
         wm_reflow_all(st);
     }
@@ -350,6 +363,8 @@ void wm_client_manage(WmState *st, Window w) {
     client_get_string_prop(d, w, st->atoms.wm_client_machine, c->machine, sizeof(c->machine));
     client_get_string_prop(d, w, st->atoms.wm_window_role, c->role, sizeof(c->role));
     c->mwm_funcs = client_get_motif_functions(d, w);
+    int mwm_decor = client_get_motif_decorations(d, w);
+    int is_shaped = client_is_shaped(d, w);
     ewmh_set_wm_state(d, w, NormalState);
     if (st->has_xsync) {
         wm_sync_client_attach(d, c, st->atoms.net_wm_sync_request_counter);
@@ -495,11 +510,36 @@ void wm_client_manage(WmState *st, Window w) {
     c->supports_ping = wm_ping_client_supports(d, w, st->atoms.net_wm_ping) ? 1U : 0U;
     wm_colormap_read_client(st, c);
     XSetWindowBorderWidth(d, w, 0);
-    ewmh_set_frame_extents(d, w, 0, 0, 0, 0);
+    int should_dec = st->ssd_enabled && (st->ob_theme != NULL) &&
+                     client_should_decorate((int)c->is_csd, (int)c->is_splash,
+                                            (int)c->is_borderless, mwm_decor, is_shaped);
+    c->is_undecorated = should_dec ? 0U : 1U;
+    if (should_dec) {
+        int fl = 0, fr = 0, ft = 0, fb = 0;
+        frame_compute_extents(st->ob_theme, (int)c->can_resize, 0, 0, 1, &fl, &fr, &ft, &fb);
+        int ox = c->x, oy = c->y, ow = c->width, oh = c->height;
+        frame_inner_to_outer(c->x, c->y, c->width, c->height, fl, fr, ft, fb, &ox, &oy, &ow, &oh);
+        if (ox < mon_cfg.mon_x + mon_cfg.left_inset) ox = mon_cfg.mon_x + mon_cfg.left_inset;
+        if (oy < mon_cfg.mon_y + mon_cfg.top_inset) oy = mon_cfg.mon_y + mon_cfg.top_inset;
+        c->x = ox;
+        c->y = oy;
+        c->width = ow;
+        c->height = oh;
+        frame_create(st, c);
+        if (!want_fs && c->frame != None) {
+            ewmh_set_frame_extents(d, w, c->frame_l, c->frame_r, c->frame_t, c->frame_b);
+        } else {
+            ewmh_set_frame_extents(d, w, 0, 0, 0, 0);
+        }
+    } else {
+        ewmh_set_frame_extents(d, w, 0, 0, 0, 0);
+    }
     workspace_set_client_sticky(d, w, c->is_sticky, c->workspace);
     if (c->ws_hidden) {
         if (want_fs) {
             ewmh_apply_fullscreen(d, c, &mon_cfg, 1);
+            frame_set_fullscreen(st, c, 1);
+            ewmh_set_frame_extents(d, w, 0, 0, 0, 0);
         } else {
             wm_bsp_insert_if_eligible(st, c);
             wm_client_sync_geometry(st, c);
@@ -514,13 +554,23 @@ void wm_client_manage(WmState *st, Window w) {
             wm_apply_fullscreen_client(st, c, 1);
         } else if (want_max) {
             client_toggle_maximize(d, c, &mon_cfg);
+            if (c->frame != None) {
+                frame_layout_subwindows(st, c);
+                ewmh_set_frame_extents(d, w, c->frame_l, c->frame_r, c->frame_t, c->frame_b);
+            }
         } else if (c->mode == CLIENT_TILED) {
             wm_bsp_insert_if_eligible(st, c);
             wm_reflow_all(st);
         } else {
             wm_client_sync_geometry(st, c);
         }
-        XMapWindow(d, w);
+        if (c->frame != None) {
+            XMapWindow(d, w);
+            XMapWindow(d, c->frame);
+            frame_render(st, c);
+        } else {
+            XMapWindow(d, w);
+        }
         if (want_focus) {
             int was_focused = c->is_focused;
             wm_set_focused_client(st, c);
@@ -559,6 +609,9 @@ void wm_client_teardown_ex(WmState *st, Window w, int remap_client) {
     wm_bsp_remove_client(st, c);
     wm_sync_client_detach(st->dpy, c);
     wm_colormap_free_client(c);
+    if (c->frame != None) {
+        frame_destroy(st, c, remap_client > 0);
+    }
     client_remove(&st->clients, win);
     wm_update_ewmh_client_list(st);
     {

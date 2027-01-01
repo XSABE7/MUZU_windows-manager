@@ -109,13 +109,13 @@ void workspace_set_slide_hint(Display *dpy, Window win, const char *hint) {
 
 static void map_client_windows(Display *dpy, Client *c) {
     if (!dpy || !c || c->win == None) return;
-    XMapWindow(dpy, c->win);
+    XMapWindow(dpy, client_outer_win(c));
 }
 
 static void unmap_client_windows(Display *dpy, Client *c) {
     if (!dpy || !c || c->win == None) return;
     c->ignore_unmap++;
-    XUnmapWindow(dpy, c->win);
+    XUnmapWindow(dpy, client_outer_win(c));
 }
 
 int workspace_switch(Display *dpy, Window root, Client *clients, LayoutConfig *cfg,

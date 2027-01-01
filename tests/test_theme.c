@@ -18,56 +18,19 @@ static void write_temp_ini(char *tmpl, const char *content) {
     fclose(f);
 }
 
-static void test_theme_auto_ini_detection(void) {
+static void test_theme_mode_resolution(void) {
+    assert(theme_resolve_is_dark("light", NULL) == 0);
+    assert(theme_resolve_is_dark("dark", NULL) == 1);
+    assert(theme_resolve_is_dark("DARK", NULL) == 1);
+    assert(theme_resolve_is_dark("auto", NULL) == 0);
+    assert(theme_resolve_is_dark("", NULL) == 0);
+    assert(theme_resolve_is_dark(NULL, NULL) == 0);
+    assert(theme_resolve_is_dark("midnight", NULL) == 0);
+
     char p1[] = "/tmp/muzuwm_test_ini_XXXXXX";
     write_temp_ini(p1, "[Settings]\ngtk-application-prefer-dark-theme=1\n");
-    assert(theme_resolve_is_dark("auto", p1) == 1);
+    assert(theme_resolve_is_dark("auto", p1) == 0);
     unlink(p1);
-
-    char p2[] = "/tmp/muzuwm_test_ini_XXXXXX";
-    write_temp_ini(p2, "[Settings]\ngtk-theme-name=Adwaita-dark\n");
-    assert(theme_resolve_is_dark("auto", p2) == 1);
-    unlink(p2);
-
-    char p3[] = "/tmp/muzuwm_test_ini_XXXXXX";
-    write_temp_ini(p3, "[Settings]\ngtk-theme-name = Yaru-DARK\n");
-    assert(theme_resolve_is_dark("auto", p3) == 1);
-    unlink(p3);
-
-    char p4[] = "/tmp/muzuwm_test_ini_XXXXXX";
-    write_temp_ini(p4, "[Settings]\ngtk-theme-name=Adwaita\ngtk-application-prefer-dark-theme=0\n");
-    assert(theme_resolve_is_dark("auto", p4) == 0);
-    unlink(p4);
-}
-
-static void test_theme_auto_missing_ini_defaults_light(void) {
-    assert(theme_resolve_is_dark("auto", NULL) == 0);
-    assert(theme_resolve_is_dark("auto", "/tmp/muzuwm_nonexistent_settings_99999.ini") == 0);
-
-    char p_empty[] = "/tmp/muzuwm_test_ini_empty_XXXXXX";
-    write_temp_ini(p_empty, "");
-    assert(theme_resolve_is_dark("auto", p_empty) == 0);
-    unlink(p_empty);
-
-    char p_malformed[] = "/tmp/muzuwm_test_ini_bad_XXXXXX";
-    write_temp_ini(p_malformed,
-                   "[[[not a section\n"
-                   "no_equals_sign\n"
-                   "=\n"
-                   "[OtherSection]\n"
-                   "gtk-application-prefer-dark-theme=1\n"
-                   "gtk-theme-name=Something-dark\n");
-    assert(theme_resolve_is_dark("auto", p_malformed) == 0);
-    unlink(p_malformed);
-
-    char p_long[] = "/tmp/muzuwm_test_ini_long_XXXXXX";
-    char long_buf[700];
-    memset(long_buf, 'x', 540);
-    long_buf[0] = '#';
-    snprintf(long_buf + 540, sizeof(long_buf) - 540, "gtk-application-prefer-dark-theme=1\n");
-    write_temp_ini(p_long, long_buf);
-    assert(theme_resolve_is_dark("auto", p_long) == 0);
-    unlink(p_long);
 }
 
 static void test_theme_color_to_hex(void) {
@@ -119,8 +82,7 @@ static void test_theme_gtk3_load(void) {
 }
 
 int main(void) {
-    test_theme_auto_ini_detection();
-    test_theme_auto_missing_ini_defaults_light();
+    test_theme_mode_resolution();
     test_theme_color_to_hex();
     test_theme_gtk3_load();
     printf("All theme tests passed!\n");

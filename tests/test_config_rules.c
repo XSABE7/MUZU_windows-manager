@@ -250,10 +250,11 @@ int main(void) {
 
     f = fopen(settings_path, "w");
     assert(f != NULL);
-    fprintf(f, "theme_mode=AUTO\n");
+    fprintf(f, "theme_mode=AUTO\nenable_ssd=0\n");
     fclose(f);
     config_get_theme_mode(theme_buf, sizeof(theme_buf));
-    assert(strcmp(theme_buf, "auto") == 0);
+    assert(strcmp(theme_buf, "light") == 0);
+    assert(config_is_ssd_enabled() == 0);
 
     f = fopen(settings_path, "w");
     assert(f != NULL);
@@ -261,8 +262,35 @@ int main(void) {
     fclose(f);
     config_get_theme_mode(theme_buf, sizeof(theme_buf));
     assert(strcmp(theme_buf, "light") == 0);
+    assert(config_is_ssd_enabled() == 1);
     assert(config_get_min_window_width() == 250);
     assert(config_get_min_window_height() == 180);
+
+    // ob_theme and title_layout defaults, round-trip, and traversal guard
+    char ob_buf[128];
+    char lay_buf[32];
+    config_get_ob_theme(ob_buf, sizeof(ob_buf));
+    assert(strcmp(ob_buf, "Clearlooks-3.4") == 0);
+    config_get_title_layout(lay_buf, sizeof(lay_buf));
+    assert(strcmp(lay_buf, "NLIMC") == 0);
+
+    f = fopen(settings_path, "w");
+    assert(f != NULL);
+    fprintf(f, "ob_theme=Onyx\ntitle_layout=CIML\n");
+    fclose(f);
+    config_get_ob_theme(ob_buf, sizeof(ob_buf));
+    assert(strcmp(ob_buf, "Onyx") == 0);
+    config_get_title_layout(lay_buf, sizeof(lay_buf));
+    assert(strcmp(lay_buf, "CIML") == 0);
+
+    f = fopen(settings_path, "w");
+    assert(f != NULL);
+    fprintf(f, "ob_theme=../../etc/passwd\ntitle_layout=   \n");
+    fclose(f);
+    config_get_ob_theme(ob_buf, sizeof(ob_buf));
+    assert(strcmp(ob_buf, "Clearlooks-3.4") == 0);
+    config_get_title_layout(lay_buf, sizeof(lay_buf));
+    assert(strcmp(lay_buf, "NLIMC") == 0);
 
     f = fopen(settings_path, "w");
     assert(f != NULL);

@@ -10,6 +10,7 @@
 #include "events_internal.h"
 #include "actions.h"
 #include "frame.h"
+#include "framerender.h"
 #include "client_props.h"
 #include "ewmh.h"
 #include "wm_sync.h"
@@ -45,11 +46,17 @@ static void handle_map_request(WmState *st, XEvent *ev) {
 void ev_get_client_frame_extents_cached(const WmState *st, const Client *c,
                                             int *out_l, int *out_r, int *out_t, int *out_b) {
     (void)st;
-    (void)c;
-    if (out_l) *out_l = 0;
-    if (out_r) *out_r = 0;
-    if (out_t) *out_t = 0;
-    if (out_b) *out_b = 0;
+    if (!c || c->frame == None) {
+        if (out_l) *out_l = 0;
+        if (out_r) *out_r = 0;
+        if (out_t) *out_t = 0;
+        if (out_b) *out_b = 0;
+        return;
+    }
+    if (out_l) *out_l = c->frame_l;
+    if (out_r) *out_r = c->frame_r;
+    if (out_t) *out_t = c->frame_t;
+    if (out_b) *out_b = c->frame_b;
 }
 
 void ev_compute_client_size_limits_and_workarea(WmState *st, const Client *c,
@@ -170,7 +177,13 @@ static void handle_unmap_or_destroy(WmState *st, XEvent *ev) {
     Client *c = client_find_by_any(st->clients, w);
     if (c) {
         if (ev->type == UnmapNotify) {
-            if (!ev->xunmap.send_event && ev->xunmap.event != c->win) {
+            if (w != c->win) {
+                return;
+            }
+            if (!ev->xunmap.send_event &&
+                ev->xunmap.event != c->win &&
+                ev->xunmap.event != c->plate &&
+                ev->xunmap.event != st->root) {
                 return;
             }
             if (!ev->xunmap.send_event && c->ignore_unmap > 0) {
@@ -181,6 +194,8 @@ static void handle_unmap_or_destroy(WmState *st, XEvent *ev) {
                 (!c->is_sticky && c->workspace != st->cfg.current_workspace)) {
                 return;
             }
+        } else if (ev->type == DestroyNotify && w != c->win) {
+            return;
         }
         wm_client_teardown(st, c->win);
         if (st->alttab.is_visible) {
@@ -207,6 +222,12 @@ static void handle_expose(WmState *st, XEvent *ev) {
     if (st->alttab.is_visible && ev->xexpose.window == st->alttab.win) {
         alttab_render(st->dpy, &st->alttab);
         return;
+    }
+    if (ev->xexpose.count == 0) {
+        Client *c = client_find_by_any(st->clients, ev->xexpose.window);
+        if (c && c->frame != None && ev->xexpose.window != c->win) {
+            frame_render(st, c);
+        }
     }
 }
 
@@ -361,13 +382,13 @@ void wm_handle_event(WmState *st, XEvent *ev) {
             XReparentEvent *re = &ev->xreparent;
             if (re->send_event) break;
             Client *c = client_find(st->clients, re->window);
-            if (c && re->parent != st->root) {
+            if (c && re->parent != st->root && re->parent != c->plate) {
                 Window qroot = None, qparent = None, *qkids = NULL;
                 unsigned int nqkids = 0;
                 int still_foreign = 1;
                 if (XQueryTree(st->dpy, c->win, &qroot, &qparent, &qkids, &nqkids)) {
                     if (qkids) XFree(qkids);
-                    if (qparent == st->root) {
+                    if (qparent == st->root || qparent == c->plate) {
                         still_foreign = 0;
                     }
                 }

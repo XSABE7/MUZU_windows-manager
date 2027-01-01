@@ -7,6 +7,7 @@
 #include "events_internal.h"
 #include "actions.h"
 #include "frame.h"
+#include "framerender.h"
 #include "client_props.h"
 #include "ewmh.h"
 #include "workspace.h"
@@ -47,8 +48,9 @@ static void apply_settings_reload(WmState *st) {
                 if (curr->workspace == st->cfg.current_workspace && curr->ws_hidden) {
                     curr->ws_hidden = 0;
                     if (!curr->is_minimized && !curr->hidden_by_show_desktop && curr->win != None) {
-                        workspace_set_slide_hint(st->dpy, curr->win, NULL);
-                        XMapWindow(st->dpy, curr->win);
+                        Window outer = client_outer_win(curr);
+                        workspace_set_slide_hint(st->dpy, outer, NULL);
+                        XMapWindow(st->dpy, outer);
                     }
                 }
             } else if (curr->is_sticky &&
@@ -165,6 +167,7 @@ void ev_handle_property_notify(WmState *st, XEvent *ev) {
         if (c) {
             if (atom == XA_WM_NAME || atom == st->atoms.net_wm_name) {
                 client_get_title(st->dpy, c->win, c->title, sizeof(c->title));
+                if (c->frame != None) frame_render_title(st, c);
                 char esc_title[sizeof(c->title) * 6 + 1];
                 ipc_json_escape(c->title, esc_title, sizeof(esc_title));
                 char payload[sizeof(esc_title) + 64];
@@ -177,6 +180,7 @@ void ev_handle_property_notify(WmState *st, XEvent *ev) {
                     c->icon_surface = NULL;
                 }
                 c->icon_surface = alttab_load_icon(st->dpy, c->win, ALTTAB_ICON_SIZE);
+                if (c->frame != None) frame_render(st, c);
             } else if (w == c->win && atom == st->atoms.net_wm_pid) {
                 c->pid = client_get_pid(st->dpy, c->win, st->atoms.net_wm_pid);
             } else if (w == c->win && atom == st->atoms.wm_client_machine) {
@@ -188,6 +192,11 @@ void ev_handle_property_notify(WmState *st, XEvent *ev) {
             } else if (atom == XA_WM_NORMAL_HINTS) {
                 c->can_fullscreen = client_supports_fullscreen(st->dpy, c->win);
                 c->can_resize = client_supports_resize(st->dpy, c->win);
+                if (c->frame != None) {
+                    frame_layout_subwindows(st, c);
+                    ewmh_set_frame_extents(st->dpy, c->win, c->frame_l, c->frame_r, c->frame_t, c->frame_b);
+                    frame_render(st, c);
+                }
             } else if (w == c->win && atom == st->atoms.net_wm_bypass_compositor) {
                 wm_sync_bypass_compositor(st, c);
             } else if (w == c->win && atom == st->atoms.wm_protocols) {
@@ -237,6 +246,41 @@ void ev_handle_property_notify(WmState *st, XEvent *ev) {
                        (atom == st->atoms.motif_wm_hints || atom == st->atoms.gtk_frame_extents)) {
                 c->is_csd = client_is_csd(st->dpy, c->win);
                 c->mwm_funcs = client_get_motif_functions(st->dpy, c->win);
+                int mwm_decor = client_get_motif_decorations(st->dpy, c->win);
+                int shaped = client_is_shaped(st->dpy, c->win);
+                int want_dec = st->ssd_enabled && (st->ob_theme != NULL) &&
+                               client_should_decorate((int)c->is_csd, (int)c->is_splash,
+                                                      (int)c->is_borderless, mwm_decor, shaped);
+                c->is_undecorated = want_dec ? 0U : 1U;
+                if (!want_dec && c->frame != None) {
+                    if (c->mode == CLIENT_FLOATING && !c->is_fullscreen && !c->is_maximized) {
+                        int ix = c->x, iy = c->y, iw = c->width, ih = c->height;
+                        frame_outer_to_inner(c->x, c->y, c->width, c->height,
+                                             c->frame_l, c->frame_r, c->frame_t, c->frame_b,
+                                             &ix, &iy, &iw, &ih);
+                        c->x = ix; c->y = iy; c->width = iw; c->height = ih;
+                    }
+                    frame_destroy(st, c, !client_is_hidden(c));
+                    ewmh_set_frame_extents(st->dpy, c->win, 0, 0, 0, 0);
+                } else if (want_dec && c->frame == None && !c->is_fullscreen) {
+                    if (c->mode == CLIENT_FLOATING && !c->is_maximized) {
+                        int fl = 0, fr = 0, ft = 0, fb = 0;
+                        frame_compute_extents(st->ob_theme, (int)c->can_resize, 0, 0, 1,
+                                              &fl, &fr, &ft, &fb);
+                        int ox = c->x, oy = c->y, ow = c->width, oh = c->height;
+                        frame_inner_to_outer(c->x, c->y, c->width, c->height,
+                                             fl, fr, ft, fb, &ox, &oy, &ow, &oh);
+                        c->x = ox; c->y = oy; c->width = ow; c->height = oh;
+                    }
+                    frame_create(st, c);
+                    if (c->frame != None) {
+                        ewmh_set_frame_extents(st->dpy, c->win, c->frame_l, c->frame_r, c->frame_t, c->frame_b);
+                        if (!client_is_hidden(c)) XMapWindow(st->dpy, c->frame);
+                        frame_render(st, c);
+                    }
+                } else if (c->frame != None) {
+                    frame_render(st, c);
+                }
                 wm_client_sync_geometry(st, c);
                 ewmh_set_allowed_actions_mwm(st->dpy, c->win, (int)c->can_fullscreen, c->mwm_funcs);
             } else if (w == c->win && atom == st->atoms.net_wm_sync_request_counter &&

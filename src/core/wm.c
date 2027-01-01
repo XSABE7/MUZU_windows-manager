@@ -102,7 +102,16 @@ Client *client_find(Client *head, Window win) {
 }
 
 Client *client_find_by_any(Client *head, Window win) {
-    return client_find(head, win);
+    if (win == None) return NULL;
+    for (Client *curr = head; curr; curr = curr->next) {
+        if (curr->win == win || curr->frame == win || curr->plate == win ||
+            curr->title_win == win || curr->label == win || curr->icon == win ||
+            curr->btn_iconify == win || curr->btn_max == win || curr->btn_close == win ||
+            curr->handle == win || curr->left_grip == win || curr->right_grip == win) {
+            return curr;
+        }
+    }
+    return NULL;
 }
 
 Client *client_find_by_slot(Client *head, int slot) {

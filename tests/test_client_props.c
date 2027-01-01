@@ -328,6 +328,15 @@ int main(void) {
     assert(client_parse_motif_functions(mwm_all_except_max, 5) == (MWM_ALLOW_ALL & ~MWM_ALLOW_MAX));
     assert(client_get_motif_functions(NULL, None) == MWM_ALLOW_ALL);
 
+    // Test 16: Motif decorations & client_should_decorate()
+    assert(client_get_motif_decorations(NULL, None) == 1);
+    assert(client_should_decorate(0, 0, 0, 1, 0) == 1);
+    assert(client_should_decorate(1, 0, 0, 1, 0) == 0); // CSD
+    assert(client_should_decorate(0, 1, 0, 1, 0) == 0); // splash
+    assert(client_should_decorate(0, 0, 1, 1, 0) == 0); // borderless rule
+    assert(client_should_decorate(0, 0, 0, 0, 0) == 0); // MWM decor=0
+    assert(client_should_decorate(0, 0, 0, 1, 1) == 0); // shaped
+
     printf("test_client_props passed!\n");
     return 0;
 }

@@ -12,7 +12,10 @@
 #include <X11/XKBlib.h>
 #include <X11/cursorfont.h>
 #include "actions_internal.h"
+#include "client_props.h"
 #include "ewmh.h"
+#include "frame.h"
+#include "framerender.h"
 #include "moveresize.h"
 #include "theme.h"
 #include "workspace.h"
@@ -67,6 +70,7 @@ void wm_load_appearance_settings(WmState *st) {
     if (!st) return;
     st->focus_follows_mouse_enabled = config_is_focus_follows_mouse_enabled();
     st->desktop_menu_enabled = config_is_desktop_menu_enabled();
+    st->ssd_enabled = config_is_ssd_enabled();
     st->min_window_w = config_get_min_window_width();
     st->min_window_h = config_get_min_window_height();
     st->window_gap = config_get_window_gap();
@@ -82,6 +86,72 @@ void wm_load_appearance_settings(WmState *st) {
     menu_set_theme(&st->desktop_menu, &st->theme);
     alttab_set_theme(&st->alttab, &st->theme);
     snap_preview_apply_theme(st->dpy, &st->snap_preview, &st->theme);
+
+    if (st->rr_inst) {
+        char ob_name[128];
+        config_get_ob_theme(ob_name, sizeof(ob_name));
+        config_get_title_layout(st->title_layout, sizeof(st->title_layout));
+        RrTheme *reloaded_ob = RrThemeNew(st->rr_inst, ob_name, FALSE,
+                                          st->ob_font_active, st->ob_font_inactive,
+                                          st->ob_font_active, st->ob_font_inactive,
+                                          st->ob_font_active, st->ob_font_inactive);
+        if (reloaded_ob) {
+            if (st->ob_theme) RrThemeFree(st->ob_theme);
+            st->ob_theme = reloaded_ob;
+        } else if (st->debug_enabled) {
+            fprintf(stderr, "muzuwm: debug: Openbox theme '%s' reload failed, keeping previous theme\n", ob_name);
+        }
+        for (Client *c = st->clients; c; c = c->next) {
+            int mwm_decor = client_get_motif_decorations(st->dpy, c->win);
+            int shaped = client_is_shaped(st->dpy, c->win);
+            int want_dec = st->ssd_enabled && (st->ob_theme != NULL) &&
+                           client_should_decorate((int)c->is_csd, (int)c->is_splash,
+                                                  (int)c->is_borderless, mwm_decor, shaped);
+            c->is_undecorated = want_dec ? 0U : 1U;
+            if (!want_dec && c->frame != None) {
+                if (c->mode == CLIENT_FLOATING && !c->is_fullscreen && !c->is_maximized) {
+                    int ix = c->x, iy = c->y, iw = c->width, ih = c->height;
+                    frame_outer_to_inner(c->x, c->y, c->width, c->height,
+                                         c->frame_l, c->frame_r, c->frame_t, c->frame_b,
+                                         &ix, &iy, &iw, &ih);
+                    c->x = ix; c->y = iy; c->width = iw; c->height = ih;
+                }
+                frame_destroy(st, c, !client_is_hidden(c));
+                ewmh_set_frame_extents(st->dpy, c->win, 0, 0, 0, 0);
+                wm_client_sync_geometry(st, c);
+                wm_send_synthetic_configure_notify(st, c);
+            } else if (want_dec && c->frame == None && !c->is_fullscreen) {
+                if (c->mode == CLIENT_FLOATING && !c->is_maximized) {
+                    int fl = 0, fr = 0, ft = 0, fb = 0;
+                    frame_compute_extents(st->ob_theme, (int)c->can_resize, 0, 0, 1,
+                                          &fl, &fr, &ft, &fb);
+                    int ox = c->x, oy = c->y, ow = c->width, oh = c->height;
+                    frame_inner_to_outer(c->x, c->y, c->width, c->height,
+                                         fl, fr, ft, fb, &ox, &oy, &ow, &oh);
+                    c->x = ox; c->y = oy; c->width = ow; c->height = oh;
+                }
+                frame_create(st, c);
+                if (c->frame != None) {
+                    ewmh_set_frame_extents(st->dpy, c->win, c->frame_l, c->frame_r, c->frame_t, c->frame_b);
+                    if (!client_is_hidden(c)) XMapWindow(st->dpy, c->frame);
+                    frame_render(st, c);
+                    wm_client_sync_geometry(st, c);
+                    wm_send_synthetic_configure_notify(st, c);
+                }
+            } else if (c->frame != None) {
+                int ol = c->frame_l, or_e = c->frame_r, ot = c->frame_t, ob = c->frame_b;
+                frame_layout_subwindows(st, c);
+                ewmh_set_frame_extents(st->dpy, c->win, c->frame_l, c->frame_r, c->frame_t, c->frame_b);
+                frame_render(st, c);
+                if (c->frame_l != ol || c->frame_r != or_e ||
+                    c->frame_t != ot || c->frame_b != ob) {
+                    wm_send_synthetic_configure_notify(st, c);
+                }
+            }
+        }
+        wm_reflow_all(st);
+        wm_restack_layers(st);
+    }
 }
 
 void wm_apply_global_keyboard_layout(WmState *st, int force) {

@@ -21,6 +21,9 @@ xvfb-run -a ./test_snap_preview
 ./test_config_rules
 ./test_config_gen
 xvfb-run -a ./test_theme
+xvfb-run -a ./test_obrender
+xvfb-run -a ./test_frame
+xvfb-run -a ./test_framerender
 ./test_text_render
 xvfb-run -a ./test_menu
 xvfb-run -a ./test_alttab

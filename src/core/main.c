@@ -28,6 +28,7 @@
 #include "wm_sync.h"
 #include "ewmh.h"
 #include "frame.h"
+#include "framerender.h"
 #include "config_gen.h"
 #include "theme.h"
 #include "ping.h"
@@ -218,6 +219,22 @@ static void shutdown_wm(WmState *st) {
     }
     sn_cleanup(st->dpy, st->root, &st->sn);
     session_shutdown(&st->session);
+    if (st->ob_theme) {
+        RrThemeFree(st->ob_theme);
+        st->ob_theme = NULL;
+    }
+    if (st->ob_font_active) {
+        RrFontClose(st->ob_font_active);
+        st->ob_font_active = NULL;
+    }
+    if (st->ob_font_inactive) {
+        RrFontClose(st->ob_font_inactive);
+        st->ob_font_inactive = NULL;
+    }
+    if (st->rr_inst) {
+        RrInstanceFree(st->rr_inst);
+        st->rr_inst = NULL;
+    }
     XSync(st->dpy, True);
     XCloseDisplay(st->dpy);
 }
@@ -380,10 +397,9 @@ static void load_and_apply_restart_state(WmState *st, const char *path) {
         int should_hide_ws = (!c->is_sticky && c->workspace != st->cfg.current_workspace);
         c->ws_hidden = should_hide_ws ? 1U : 0U;
         if (c->is_fullscreen) {
-            LayoutConfig mon_cfg;
-            wm_monitor_layout_for_client(st, c, &mon_cfg);
-            XMoveResizeWindow(st->dpy, c->win,
-                              c->x, c->y, (unsigned int)c->width, (unsigned int)c->height);
+            frame_set_fullscreen(st, c, 1);
+            ewmh_set_frame_extents(st->dpy, c->win, 0, 0, 0, 0);
+            wm_client_sync_geometry(st, c);
         }
         if (c->mode == CLIENT_TILED && !c->is_minimized && !c->is_fullscreen && !c->is_maximized) {
             int mon_idx = wm_client_monitor_idx(st, c);
@@ -791,8 +807,35 @@ int main(int argc, char **argv) {
         return 1;
     }
     XSetErrorHandler(x_error_handler);
+    {
+        st->rr_inst = RrInstanceNew(st->dpy, st->screen);
+        if (!st->rr_inst) {
+            fprintf(stderr, "muzuwm: failed to initialize obrender instance\n");
+            shutdown_wm(st);
+            free(st);
+            return 1;
+        }
+        const char *font_fam = (st->theme.font_family[0] != '\0') ? st->theme.font_family : "Sans";
+        int font_sz = (st->theme.font_size >= 4.0) ? (int)(st->theme.font_size + 0.5) : 10;
+        st->ob_font_active = RrFontOpen(st->rr_inst, font_fam, font_sz, RR_FONTWEIGHT_BOLD, RR_FONTSLANT_NORMAL);
+        st->ob_font_inactive = RrFontOpen(st->rr_inst, font_fam, font_sz, RR_FONTWEIGHT_NORMAL, RR_FONTSLANT_NORMAL);
+        char ob_name[128];
+        config_get_ob_theme(ob_name, sizeof(ob_name));
+        config_get_title_layout(st->title_layout, sizeof(st->title_layout));
+        st->ob_theme = RrThemeNew(st->rr_inst, ob_name, TRUE,
+                                  st->ob_font_active, st->ob_font_inactive,
+                                  st->ob_font_active, st->ob_font_inactive,
+                                  st->ob_font_active, st->ob_font_inactive);
+        if (!st->ob_theme) {
+            fprintf(stderr, "muzuwm: failed to load Openbox theme '%s' (and fallback 'Clearlooks-3.4')\n", ob_name);
+            shutdown_wm(st);
+            free(st);
+            return 1;
+        }
+    }
     st->focus_follows_mouse_enabled = config_is_focus_follows_mouse_enabled();
     st->desktop_menu_enabled = config_is_desktop_menu_enabled();
+    st->ssd_enabled = config_is_ssd_enabled();
     st->min_window_w = config_get_min_window_width();
     st->min_window_h = config_get_min_window_height();
     st->window_gap = config_get_window_gap();

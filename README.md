@@ -11,7 +11,7 @@
 > [!WARNING]
 > **Unstable Branch:** This branch receives active development changes and testing updates—it **may not be as stable as the `Stable` branch** and may contain bugs or breaking changes. For daily use, please switch to the **`Stable`** branch.
 
-MUZUwm (`XSABE7/MUZU_windows-manager`) is written in **C11** on top of Xlib, Xrandr, XSync (`libXext`), GTK3, PangoCairo, and optional Xinerama fallback. It is designed to be fast, minimal, modern, and easy to configure—serving both as a standalone X11 window manager (paired with tools like `rofi` or `tint2`) and as the core WM for the upcoming **Fluid LDE** desktop environment.
+MUZUwm (`XSABE7/MUZU_windows-manager`) is written in **C11** on top of Xlib, Xrandr, XSync (`libXext`), a ported core of Openbox's **`obrender`** (GPLv2+, `src/obrender/` + 11 Openbox themes under `themes/`), GTK3, PangoCairo, and PangoXft (full Thai UTF-8 shaping). It provides full reparenting Server-Side Decorations (SSD) for non-CSD apps (`ob_theme = Clearlooks-3.4`, `title_layout = NLIMC`), while leaving CSD (`_GTK_FRAME_EXTENTS`), Motif `decor=0`, splash, and shaped windows frameless. It is designed to be fast, minimal, modern, and easy to configure—serving as a standalone X11 window manager.
 
 ---
 

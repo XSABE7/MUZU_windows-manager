@@ -282,16 +282,12 @@ static int sample_gtk3_style(GtkTheme *t) {
 }
 
 int theme_resolve_is_dark(const char *mode, const char *gtk_settings_ini_path) {
+    (void)gtk_settings_ini_path;
     if (!mode || mode[0] == '\0' || strcasecmp(mode, "light") == 0) {
         return 0;
     }
     if (strcasecmp(mode, "dark") == 0) {
         return 1;
-    }
-    if (strcasecmp(mode, "auto") == 0) {
-        GtkIniInfo info;
-        parse_gtk_settings_ini(gtk_settings_ini_path, &info);
-        return (info.prefer_dark || info.has_dark_theme_name) ? 1 : 0;
     }
     return 0;
 }

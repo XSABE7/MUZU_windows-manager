@@ -49,10 +49,22 @@ typedef enum {
 
 typedef struct Client {
     Window win;
+    Window frame;
+    Window plate;
+    Window title_win;
+    Window label;
+    Window icon;
+    Window btn_iconify;
+    Window btn_max;
+    Window btn_close;
+    Window handle;
+    Window left_grip;
+    Window right_grip;
     Window transient_for;
     cairo_surface_t *icon_surface;
     struct Client *next;
     int x, y, width, height;
+    int frame_l, frame_r, frame_t, frame_b;
     int saved_x, saved_y, saved_width, saved_height;
     int saved_fs_x, saved_fs_y, saved_fs_w, saved_fs_h;
     int slot;
@@ -78,6 +90,10 @@ typedef struct Client {
     unsigned int demands_attention : 1;
     unsigned int is_urgent : 1;
     unsigned int is_borderless : 1;
+    unsigned int is_undecorated : 1;
+    unsigned int hover_btn : 3;
+    unsigned int pressed_btn : 3;
+    Time last_tb_click_time;
     unsigned int skip_taskbar : 1;
     unsigned int skip_pager : 1;
     unsigned int is_modal : 1;
@@ -165,7 +181,8 @@ Client *client_pick_mru_focus(Client *head, int current_ws, const Client *exclud
 int client_count_tiled(Client *head);
 
 static inline Window client_outer_win(const Client *c) {
-    return c ? c->win : None;
+    if (!c) return None;
+    return (c->frame != None) ? c->frame : c->win;
 }
 
 static inline int client_is_hidden(const Client *c) {
