@@ -262,7 +262,8 @@ static void test_render_picom_safety_and_ordering(void) {
     char out[32768];
     assert(anim_config_render_picom(&cfg, out, sizeof(out)) == 0);
 
-    assert(strstr(out, "inactive-opacity = 0.94;") != NULL);
+    assert(strstr(out, "opacity = 0.94;") != NULL);
+    assert(strstr(out, "inactive-opacity") == NULL);
     assert(strstr(out, "dim = 0.04;") == NULL);
     assert(strstr(out, "corner-radius = 12;") != NULL);
     assert(strstr(out, "shadow = true;") != NULL);

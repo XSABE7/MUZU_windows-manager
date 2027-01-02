@@ -625,511 +625,271 @@ static void emit_anim_sep(StrBuf *sb, int *first) {
     *first = 0;
 }
 
-static int emit_windows_in(StrBuf *sb, const AnimConfig *cfg, int *first) {
-    const AnimRule *r = &cfg->rules[ANIM_LEAF_WINDOWS_IN];
-    char curve[128], fade_c[128], dur[16], fdur[16];
-    if (!format_curve_expr(cfg, r->curve, curve, sizeof(curve)) ||
-        !format_curve_expr(cfg, resolve_companion_curve(cfg, "fadeCurve", r->curve),
-                           fade_c, sizeof(fade_c)) ||
-        !format_duration_sec(r->duration_ms, dur, sizeof(dur)) ||
-        !format_duration_sec(scaled_dur_ms(r->duration_ms, 2, 3), fdur, sizeof(fdur))) {
-        return -1;
-    }
+typedef struct {
+    const AnimRule *rule;
+    char curve[128];
+    char comp_curve[128];
+    char dur[16];
+    char comp_dur[16];
+} RuleTiming;
 
-    emit_anim_sep(sb, first);
-    if (strcmp(r->style, "popin") == 0) {
-        const char *start_scale =
-            (cfg->preset == ANIM_PRESET_SUBTLE) ? "0.94" :
-            (cfg->preset == ANIM_PRESET_SNAPPY) ? "0.90" : "0.84";
-        sb_printf(sb,
-            "            {\n"
-            "                triggers = [ \"open\", \"show\" ];\n"
-            "                scale-x = {\n"
-            "                    curve = \"%s\";\n"
-            "                    duration = %s;\n"
-            "                    start = %s;\n"
-            "                    end = 1.0;\n"
-            "                };\n"
-            "                scale-y = \"scale-x\";\n"
-            "                offset-x = \"(1 - scale-x) / 2 * window-width\";\n"
-            "                offset-y = \"(1 - scale-y) / 2 * window-height\";\n"
-            "                shadow-scale-x = \"scale-x\";\n"
-            "                shadow-scale-y = \"scale-y\";\n"
-            "                shadow-offset-x = \"offset-x\";\n"
-            "                shadow-offset-y = \"offset-y\";\n"
-            "                opacity = {\n"
-            "                    curve = \"%s\";\n"
-            "                    duration = %s;\n"
-            "                    start = 0;\n"
-            "                    end = \"window-raw-opacity\";\n"
-            "                };\n"
-            "            }",
-            curve, dur, start_scale, fade_c, fdur);
-    } else if (strcmp(r->style, "slide") == 0) {
-        int slide_px =
-            (cfg->preset == ANIM_PRESET_SUBTLE) ? 20 :
-            (cfg->preset == ANIM_PRESET_SNAPPY) ? 28 : 42;
-        sb_printf(sb,
-            "            {\n"
-            "                triggers = [ \"open\", \"show\" ];\n"
-            "                offset-y = {\n"
-            "                    curve = \"%s\";\n"
-            "                    duration = %s;\n"
-            "                    start = %d;\n"
-            "                    end = 0;\n"
-            "                };\n"
-            "                shadow-offset-y = \"offset-y\";\n"
-            "                opacity = {\n"
-            "                    curve = \"%s\";\n"
-            "                    duration = %s;\n"
-            "                    start = 0;\n"
-            "                    end = \"window-raw-opacity\";\n"
-            "                };\n"
-            "            }",
-            curve, dur, slide_px, fade_c, fdur);
-    } else if (strcmp(r->style, "fade") == 0) {
-        sb_printf(sb,
-            "            {\n"
-            "                triggers = [ \"open\", \"show\" ];\n"
-            "                opacity = {\n"
-            "                    curve = \"%s\";\n"
-            "                    duration = %s;\n"
-            "                    start = 0;\n"
-            "                    end = \"window-raw-opacity\";\n"
-            "                };\n"
-            "            }",
-            curve, dur);
-    } else {
-        return -1;
-    }
-    return 0;
+static int prepare_rule_timing(const AnimConfig *cfg, AnimLeaf leaf,
+                               const char *comp_name, int num, int den,
+                               RuleTiming *t) {
+    t->rule = &cfg->rules[leaf];
+    return format_curve_expr(cfg, t->rule->curve, t->curve, sizeof(t->curve)) &&
+           format_curve_expr(cfg, resolve_companion_curve(cfg, comp_name, t->rule->curve),
+                             t->comp_curve, sizeof(t->comp_curve)) &&
+           format_duration_sec(t->rule->duration_ms, t->dur, sizeof(t->dur)) &&
+           format_duration_sec(scaled_dur_ms(t->rule->duration_ms, num, den),
+                               t->comp_dur, sizeof(t->comp_dur));
 }
 
-static int emit_windows_out(StrBuf *sb, const AnimConfig *cfg, int *first) {
-    const AnimRule *r = &cfg->rules[ANIM_LEAF_WINDOWS_OUT];
-    char curve[128], fade_c[128], dur[16], fdur[16];
-    if (!format_curve_expr(cfg, r->curve, curve, sizeof(curve)) ||
-        !format_curve_expr(cfg, resolve_companion_curve(cfg, "linear", r->curve),
-                           fade_c, sizeof(fade_c)) ||
-        !format_duration_sec(r->duration_ms, dur, sizeof(dur)) ||
-        !format_duration_sec(scaled_dur_ms(r->duration_ms, 5, 6), fdur, sizeof(fdur))) {
-        return -1;
-    }
-
-    emit_anim_sep(sb, first);
-    if (strcmp(r->style, "popin") == 0) {
-        const char *end_scale =
-            (cfg->preset == ANIM_PRESET_SUBTLE) ? "0.95" :
-            (cfg->preset == ANIM_PRESET_SNAPPY) ? "0.92" : "0.88";
-        sb_printf(sb,
-            "            {\n"
-            "                triggers = [ \"close\", \"hide\" ];\n"
-            "                scale-x = {\n"
-            "                    curve = \"%s\";\n"
-            "                    duration = %s;\n"
-            "                    start = 1.0;\n"
-            "                    end = %s;\n"
-            "                };\n"
-            "                scale-y = \"scale-x\";\n"
-            "                offset-x = \"(1 - scale-x) / 2 * window-width\";\n"
-            "                offset-y = \"(1 - scale-y) / 2 * window-height\";\n"
-            "                shadow-scale-x = \"scale-x\";\n"
-            "                shadow-scale-y = \"scale-y\";\n"
-            "                shadow-offset-x = \"offset-x\";\n"
-            "                shadow-offset-y = \"offset-y\";\n"
-            "                opacity = {\n"
-            "                    curve = \"%s\";\n"
-            "                    duration = %s;\n"
-            "                    start = \"window-raw-opacity-before\";\n"
-            "                    end = 0;\n"
-            "                };\n"
-            "            }",
-            curve, dur, end_scale, fade_c, fdur);
-    } else if (strcmp(r->style, "slide") == 0) {
-        int slide_px =
-            (cfg->preset == ANIM_PRESET_SUBTLE) ? 20 :
-            (cfg->preset == ANIM_PRESET_SNAPPY) ? 28 : 42;
-        sb_printf(sb,
-            "            {\n"
-            "                triggers = [ \"close\", \"hide\" ];\n"
-            "                offset-y = {\n"
-            "                    curve = \"%s\";\n"
-            "                    duration = %s;\n"
-            "                    start = 0;\n"
-            "                    end = %d;\n"
-            "                };\n"
-            "                shadow-offset-y = \"offset-y\";\n"
-            "                opacity = {\n"
-            "                    curve = \"%s\";\n"
-            "                    duration = %s;\n"
-            "                    start = \"window-raw-opacity-before\";\n"
-            "                    end = 0;\n"
-            "                };\n"
-            "            }",
-            curve, dur, slide_px, fade_c, fdur);
-    } else if (strcmp(r->style, "fade") == 0) {
-        sb_printf(sb,
-            "            {\n"
-            "                triggers = [ \"close\", \"hide\" ];\n"
-            "                opacity = {\n"
-            "                    curve = \"%s\";\n"
-            "                    duration = %s;\n"
-            "                    start = \"window-raw-opacity-before\";\n"
-            "                    end = 0;\n"
-            "                };\n"
-            "            }",
-            curve, dur);
-    } else {
-        return -1;
-    }
-    return 0;
+static const char *preset_str(AnimPreset p, const char *hyp,
+                              const char *sub, const char *snap) {
+    if (p == ANIM_PRESET_SUBTLE) return sub;
+    if (p == ANIM_PRESET_SNAPPY) return snap;
+    return hyp;
 }
 
-static int emit_windows_move(StrBuf *sb, const AnimConfig *cfg, int *first) {
-    const AnimRule *r = &cfg->rules[ANIM_LEAF_WINDOWS_MOVE];
-    char curve[128], lin_c[128], dur[16], bdur[16];
-    int blend_ms = scaled_dur_ms(r->duration_ms, 7, 10);
-    if (!format_curve_expr(cfg, r->curve, curve, sizeof(curve)) ||
-        !format_curve_expr(cfg, resolve_companion_curve(cfg, "linear", r->curve),
-                           lin_c, sizeof(lin_c)) ||
-        !format_duration_sec(r->duration_ms, dur, sizeof(dur)) ||
-        !format_duration_sec(blend_ms, bdur, sizeof(bdur))) {
-        return -1;
-    }
+static int preset_int(AnimPreset p, int hyp, int sub, int snap) {
+    if (p == ANIM_PRESET_SUBTLE) return sub;
+    if (p == ANIM_PRESET_SNAPPY) return snap;
+    return hyp;
+}
 
-    if (strcmp(r->style, "morph") != 0) return -1;
-    emit_anim_sep(sb, first);
+static void emit_curve_prop(StrBuf *sb, const char *prop, const char *curve,
+                            const char *dur, const char *start, const char *end) {
     sb_printf(sb,
-        "            {\n"
-        "                triggers = [ \"geometry\" ];\n"
-        "                scale-x = {\n"
+        "                %s = {\n"
         "                    curve = \"%s\";\n"
         "                    duration = %s;\n"
-        "                    start = \"window-width-before / window-width\";\n"
-        "                    end = 1;\n"
-        "                };\n"
-        "                scale-y = {\n"
-        "                    curve = \"%s\";\n"
-        "                    duration = %s;\n"
-        "                    start = \"window-height-before / window-height\";\n"
-        "                    end = 1;\n"
-        "                };\n"
-        "                offset-x = {\n"
-        "                    curve = \"%s\";\n"
-        "                    duration = %s;\n"
-        "                    start = \"window-x-before - window-x\";\n"
-        "                    end = 0;\n"
-        "                };\n"
-        "                offset-y = {\n"
-        "                    curve = \"%s\";\n"
-        "                    duration = %s;\n"
-        "                    start = \"window-y-before - window-y\";\n"
-        "                    end = 0;\n"
-        "                };\n"
+        "                    start = %s;\n"
+        "                    end = %s;\n"
+        "                };\n",
+        prop, curve, dur, start, end);
+}
+
+static void emit_curve_prop_int(StrBuf *sb, const char *prop, const char *curve,
+                                const char *dur, int start, int end) {
+    char sbuf[16], ebuf[16];
+    snprintf(sbuf, sizeof(sbuf), "%d", start);
+    snprintf(ebuf, sizeof(ebuf), "%d", end);
+    emit_curve_prop(sb, prop, curve, dur, sbuf, ebuf);
+}
+
+static void emit_centered_scale(StrBuf *sb, const char *curve, const char *dur,
+                                const char *start, const char *end) {
+    emit_curve_prop(sb, "scale-x", curve, dur, start, end);
+    sb_puts(sb,
+        "                scale-y = \"scale-x\";\n"
+        "                offset-x = \"(1 - scale-x) / 2 * window-width\";\n"
+        "                offset-y = \"(1 - scale-y) / 2 * window-height\";\n"
         "                shadow-scale-x = \"scale-x\";\n"
         "                shadow-scale-y = \"scale-y\";\n"
         "                shadow-offset-x = \"offset-x\";\n"
-        "                shadow-offset-y = \"offset-y\";\n"
-        "                saved-image-blend = {\n"
-        "                    curve = \"%s\";\n"
-        "                    duration = %s;\n"
-        "                    start = 1;\n"
-        "                    end = 0;\n"
-        "                };\n"
-        "            }",
-        curve, dur, curve, dur, curve, dur, curve, dur, lin_c, bdur);
+        "                shadow-offset-y = \"offset-y\";\n");
+}
+
+static void emit_opacity(StrBuf *sb, const char *curve, const char *dur,
+                         const char *start, const char *end) {
+    emit_curve_prop(sb, "opacity", curve, dur, start, end);
+}
+
+static void emit_anim_entry_open(StrBuf *sb, int *first, const char *triggers) {
+    emit_anim_sep(sb, first);
+    sb_printf(sb,
+        "            {\n"
+        "                triggers = %s;\n",
+        triggers);
+}
+
+static void emit_rule_open(StrBuf *sb, const char *match) {
+    sb_printf(sb, "    {\n        match = \"%s\";\n", match);
+}
+
+static void emit_rule_disabled(StrBuf *sb, const char *match) {
+    emit_rule_open(sb, match);
+    sb_puts(sb, "        animations = ();\n    },\n");
+}
+
+static int emit_scaled_or_slide_entry(StrBuf *sb, const RuleTiming *t, int *first,
+                                      int is_in, const char *scale_style,
+                                      const char *scale_val, int slide_px) {
+    const char *triggers = is_in ? "[ \"open\", \"show\" ]" : "[ \"close\", \"hide\" ]";
+    const char *op_start = is_in ? "0" : "\"window-raw-opacity-before\"";
+    const char *op_end   = is_in ? "\"window-raw-opacity\"" : "0";
+    const char *style    = t->rule->style;
+
+    emit_anim_entry_open(sb, first, triggers);
+    if (strcmp(style, scale_style) == 0) {
+        emit_centered_scale(sb, t->curve, t->dur,
+                            is_in ? scale_val : "1.0",
+                            is_in ? "1.0" : scale_val);
+        emit_opacity(sb, t->comp_curve, t->comp_dur, op_start, op_end);
+    } else if (strcmp(style, "slide") == 0) {
+        emit_curve_prop_int(sb, "offset-y", t->curve, t->dur,
+                            is_in ? slide_px : 0, is_in ? 0 : slide_px);
+        sb_puts(sb, "                shadow-offset-y = \"offset-y\";\n");
+        emit_opacity(sb, t->comp_curve, t->comp_dur, op_start, op_end);
+    } else if (strcmp(style, "fade") == 0) {
+        emit_opacity(sb, t->curve, t->dur, op_start, op_end);
+    } else {
+        return -1;
+    }
+    sb_puts(sb, "            }");
+    return 0;
+}
+
+static int emit_windows_in(StrBuf *sb, const AnimConfig *cfg, int *first) {
+    RuleTiming t;
+    if (!prepare_rule_timing(cfg, ANIM_LEAF_WINDOWS_IN, "fadeCurve", 2, 3, &t)) {
+        return -1;
+    }
+    return emit_scaled_or_slide_entry(sb, &t, first, 1, "popin",
+        preset_str(cfg->preset, "0.84", "0.94", "0.90"),
+        preset_int(cfg->preset, 42, 20, 28));
+}
+
+static int emit_windows_out(StrBuf *sb, const AnimConfig *cfg, int *first) {
+    RuleTiming t;
+    if (!prepare_rule_timing(cfg, ANIM_LEAF_WINDOWS_OUT, "linear", 5, 6, &t)) {
+        return -1;
+    }
+    return emit_scaled_or_slide_entry(sb, &t, first, 0, "popin",
+        preset_str(cfg->preset, "0.88", "0.95", "0.92"),
+        preset_int(cfg->preset, 42, 20, 28));
+}
+
+static int emit_windows_move(StrBuf *sb, const AnimConfig *cfg, int *first) {
+    RuleTiming t;
+    if (!prepare_rule_timing(cfg, ANIM_LEAF_WINDOWS_MOVE, "linear", 7, 10, &t) ||
+        strcmp(t.rule->style, "morph") != 0) {
+        return -1;
+    }
+    emit_anim_entry_open(sb, first, "[ \"geometry\" ]");
+    emit_curve_prop(sb, "scale-x", t.curve, t.dur, "\"window-width-before / window-width\"", "1");
+    emit_curve_prop(sb, "scale-y", t.curve, t.dur, "\"window-height-before / window-height\"", "1");
+    emit_curve_prop(sb, "offset-x", t.curve, t.dur, "\"window-x-before - window-x\"", "0");
+    emit_curve_prop(sb, "offset-y", t.curve, t.dur, "\"window-y-before - window-y\"", "0");
+    sb_puts(sb,
+        "                shadow-scale-x = \"scale-x\";\n"
+        "                shadow-scale-y = \"scale-y\";\n"
+        "                shadow-offset-x = \"offset-x\";\n"
+        "                shadow-offset-y = \"offset-y\";\n");
+    emit_curve_prop(sb, "saved-image-blend", t.comp_curve, t.comp_dur, "1", "0");
+    sb_puts(sb, "            }");
     return 0;
 }
 
 static int emit_fade(StrBuf *sb, const AnimConfig *cfg, int *first) {
-    const AnimRule *r = &cfg->rules[ANIM_LEAF_FADE];
-    char curve[128], dur[16];
-    if (!format_curve_expr(cfg, r->curve, curve, sizeof(curve)) ||
-        !format_duration_sec(r->duration_ms, dur, sizeof(dur))) {
+    RuleTiming t;
+    if (!prepare_rule_timing(cfg, ANIM_LEAF_FADE, "linear", 1, 1, &t) ||
+        strcmp(t.rule->style, "fade") != 0) {
         return -1;
     }
-
-    if (strcmp(r->style, "fade") != 0) return -1;
-    emit_anim_sep(sb, first);
-    sb_printf(sb,
-        "            {\n"
-        "                triggers = [ \"increase-opacity\", \"decrease-opacity\" ];\n"
-        "                opacity = {\n"
-        "                    curve = \"%s\";\n"
-        "                    duration = %s;\n"
-        "                    start = \"window-raw-opacity-before\";\n"
-        "                    end = \"window-raw-opacity\";\n"
-        "                };\n"
-        "            }",
-        curve, dur);
+    emit_anim_entry_open(sb, first, "[ \"increase-opacity\", \"decrease-opacity\" ]");
+    emit_opacity(sb, t.curve, t.dur, "\"window-raw-opacity-before\"", "\"window-raw-opacity\"");
+    sb_puts(sb, "            }");
     return 0;
 }
 
 static int emit_minimize_rule(StrBuf *sb, const AnimConfig *cfg, int is_restore) {
     const char *match = is_restore ? "_MUZU_ANIM_HINT = 'restore'" : "_MUZU_ANIM_HINT = 'minimize'";
-    sb_printf(sb, "    {\n        match = \"%s\";\n", match);
     if (!leaf_active(cfg, ANIM_LEAF_MINIMIZE)) {
-        sb_puts(sb, "        animations = ();\n    },\n");
+        emit_rule_disabled(sb, match);
         return 0;
     }
-
-    const AnimRule *r = &cfg->rules[ANIM_LEAF_MINIMIZE];
-    char curve[128], op_c[128], dur[16], op_dur[16];
-    const char *op_name = is_restore ? "fadeCurve" : "linear";
-    if (!format_curve_expr(cfg, r->curve, curve, sizeof(curve)) ||
-        !format_curve_expr(cfg, resolve_companion_curve(cfg, op_name, r->curve),
-                           op_c, sizeof(op_c)) ||
-        !format_duration_sec(r->duration_ms, dur, sizeof(dur)) ||
-        !format_duration_sec(scaled_dur_ms(r->duration_ms, 4, 5), op_dur, sizeof(op_dur))) {
+    RuleTiming t;
+    if (!prepare_rule_timing(cfg, ANIM_LEAF_MINIMIZE,
+                             is_restore ? "fadeCurve" : "linear", 4, 5, &t)) {
         return -1;
     }
-
-    const char *triggers = is_restore ? "[ \"open\", \"show\" ]" : "[ \"close\", \"hide\" ]";
-    const char *op_start = is_restore ? "0" : "\"window-raw-opacity-before\"";
-    const char *op_end   = is_restore ? "\"window-raw-opacity\"" : "0";
-
-    if (strcmp(r->style, "shrink") == 0) {
-        const char *sc_small =
-            (cfg->preset == ANIM_PRESET_SUBTLE) ? "0.88" :
-            (cfg->preset == ANIM_PRESET_SNAPPY) ? "0.82" : "0.76";
-        sb_printf(sb,
-            "        animations = (\n"
-            "            {\n"
-            "                triggers = %s;\n"
-            "                scale-x = {\n"
-            "                    curve = \"%s\";\n"
-            "                    duration = %s;\n"
-            "                    start = %s;\n"
-            "                    end = %s;\n"
-            "                };\n"
-            "                scale-y = \"scale-x\";\n"
-            "                offset-x = \"(1 - scale-x) / 2 * window-width\";\n"
-            "                offset-y = \"(1 - scale-y) / 2 * window-height\";\n"
-            "                shadow-scale-x = \"scale-x\";\n"
-            "                shadow-scale-y = \"scale-y\";\n"
-            "                shadow-offset-x = \"offset-x\";\n"
-            "                shadow-offset-y = \"offset-y\";\n"
-            "                opacity = {\n"
-            "                    curve = \"%s\";\n"
-            "                    duration = %s;\n"
-            "                    start = %s;\n"
-            "                    end = %s;\n"
-            "                };\n"
-            "            }\n"
-            "        );\n"
-            "    },\n",
-            triggers, curve, dur,
-            is_restore ? sc_small : "1.0",
-            is_restore ? "1.0" : sc_small,
-            op_c, op_dur, op_start, op_end);
-    } else if (strcmp(r->style, "slide") == 0) {
-        int dy = (cfg->preset == ANIM_PRESET_SUBTLE) ? 120 :
-                 (cfg->preset == ANIM_PRESET_SNAPPY) ? 180 : 260;
-        sb_printf(sb,
-            "        animations = (\n"
-            "            {\n"
-            "                triggers = %s;\n"
-            "                offset-y = {\n"
-            "                    curve = \"%s\";\n"
-            "                    duration = %s;\n"
-            "                    start = %d;\n"
-            "                    end = %d;\n"
-            "                };\n"
-            "                shadow-offset-y = \"offset-y\";\n"
-            "                opacity = {\n"
-            "                    curve = \"%s\";\n"
-            "                    duration = %s;\n"
-            "                    start = %s;\n"
-            "                    end = %s;\n"
-            "                };\n"
-            "            }\n"
-            "        );\n"
-            "    },\n",
-            triggers, curve, dur,
-            is_restore ? dy : 0,
-            is_restore ? 0 : dy,
-            op_c, op_dur, op_start, op_end);
-    } else if (strcmp(r->style, "fade") == 0) {
-        sb_printf(sb,
-            "        animations = (\n"
-            "            {\n"
-            "                triggers = %s;\n"
-            "                opacity = {\n"
-            "                    curve = \"%s\";\n"
-            "                    duration = %s;\n"
-            "                    start = %s;\n"
-            "                    end = %s;\n"
-            "                };\n"
-            "            }\n"
-            "        );\n"
-            "    },\n",
-            triggers, curve, dur, op_start, op_end);
-    } else {
+    emit_rule_open(sb, match);
+    sb_puts(sb, "        animations = (\n");
+    int first = 1;
+    if (emit_scaled_or_slide_entry(sb, &t, &first, is_restore, "shrink",
+            preset_str(cfg->preset, "0.76", "0.88", "0.82"),
+            preset_int(cfg->preset, 260, 120, 180)) != 0) {
         return -1;
     }
+    sb_puts(sb, "\n        );\n    },\n");
     return 0;
 }
 
 static int emit_shade_rule(StrBuf *sb, const AnimConfig *cfg, int is_unshade) {
     const char *match = is_unshade ? "_MUZU_ANIM_HINT = 'unshade'" : "_MUZU_ANIM_HINT = 'shade'";
-    sb_printf(sb, "    {\n        match = \"%s\";\n", match);
     if (!leaf_active(cfg, ANIM_LEAF_SHADE)) {
-        sb_puts(sb, "        animations = ();\n    },\n");
+        emit_rule_disabled(sb, match);
         return 0;
     }
-
-    const AnimRule *r = &cfg->rules[ANIM_LEAF_SHADE];
-    char curve[128], lin_c[128], dur[16], bdur[16];
-    if (!format_curve_expr(cfg, r->curve, curve, sizeof(curve)) ||
-        !format_curve_expr(cfg, resolve_companion_curve(cfg, "linear", r->curve),
-                           lin_c, sizeof(lin_c)) ||
-        !format_duration_sec(r->duration_ms, dur, sizeof(dur)) ||
-        !format_duration_sec(scaled_dur_ms(r->duration_ms, 7, 10), bdur, sizeof(bdur))) {
+    RuleTiming t;
+    if (!prepare_rule_timing(cfg, ANIM_LEAF_SHADE, "linear", 7, 10, &t)) {
         return -1;
     }
-
-    if (strcmp(r->style, "collapse") == 0) {
-        sb_printf(sb,
-            "        animations = (\n"
-            "            {\n"
-            "                triggers = [ \"geometry\" ];\n"
-            "                scale-y = {\n"
-            "                    curve = \"%s\";\n"
-            "                    duration = %s;\n"
-            "                    start = \"window-height-before / window-height\";\n"
-            "                    end = 1;\n"
-            "                };\n"
-            "                shadow-scale-y = \"scale-y\";\n"
-            "                saved-image-blend = {\n"
-            "                    curve = \"%s\";\n"
-            "                    duration = %s;\n"
-            "                    start = 1;\n"
-            "                    end = 0;\n"
-            "                };\n"
-            "            }\n"
-            "        );\n"
-            "    },\n",
-            curve, dur, lin_c, bdur);
-    } else if (strcmp(r->style, "fade") == 0) {
-        sb_printf(sb,
-            "        animations = (\n"
-            "            {\n"
-            "                triggers = [ \"geometry\" ];\n"
-            "                opacity = {\n"
-            "                    curve = \"%s\";\n"
-            "                    duration = %s;\n"
-            "                    start = \"window-raw-opacity-before\";\n"
-            "                    end = \"window-raw-opacity\";\n"
-            "                };\n"
-            "                saved-image-blend = {\n"
-            "                    curve = \"%s\";\n"
-            "                    duration = %s;\n"
-            "                    start = 1;\n"
-            "                    end = 0;\n"
-            "                };\n"
-            "            }\n"
-            "        );\n"
-            "    },\n",
-            curve, dur, lin_c, bdur);
+    emit_rule_open(sb, match);
+    sb_puts(sb, "        animations = (\n");
+    int first = 1;
+    emit_anim_entry_open(sb, &first, "[ \"geometry\" ]");
+    if (strcmp(t.rule->style, "collapse") == 0) {
+        emit_curve_prop(sb, "scale-y", t.curve, t.dur,
+                        "\"window-height-before / window-height\"", "1");
+        sb_puts(sb, "                shadow-scale-y = \"scale-y\";\n");
+    } else if (strcmp(t.rule->style, "fade") == 0) {
+        emit_opacity(sb, t.curve, t.dur,
+                     "\"window-raw-opacity-before\"", "\"window-raw-opacity\"");
     } else {
         return -1;
     }
+    emit_curve_prop(sb, "saved-image-blend", t.comp_curve, t.comp_dur, "1", "0");
+    sb_puts(sb, "            }\n        );\n    },\n");
     return 0;
 }
 
 static int emit_ws_rule(StrBuf *sb, const AnimConfig *cfg,
                         const char *hint, int is_in, int dir_sign) {
-    sb_printf(sb, "    {\n        match = \"_MUZU_WS_SLIDE = '%s'\";\n", hint);
+    char match[64];
+    snprintf(match, sizeof(match), "_MUZU_WS_SLIDE = '%s'", hint);
     if (!leaf_active(cfg, ANIM_LEAF_WORKSPACES)) {
-        sb_puts(sb, "        animations = ();\n    },\n");
+        emit_rule_disabled(sb, match);
         return 0;
     }
-
-    const AnimRule *r = &cfg->rules[ANIM_LEAF_WORKSPACES];
-    char curve[128], op_c[128], dur[16], op_dur[16];
-    const char *op_name = is_in ? "fadeCurve" : "linear";
-    if (!format_curve_expr(cfg, r->curve, curve, sizeof(curve)) ||
-        !format_curve_expr(cfg, resolve_companion_curve(cfg, op_name, r->curve),
-                           op_c, sizeof(op_c)) ||
-        !format_duration_sec(r->duration_ms, dur, sizeof(dur)) ||
-        !format_duration_sec(scaled_dur_ms(r->duration_ms, 3, 4), op_dur, sizeof(op_dur))) {
+    RuleTiming t;
+    if (!prepare_rule_timing(cfg, ANIM_LEAF_WORKSPACES,
+                             is_in ? "fadeCurve" : "linear", 3, 4, &t)) {
         return -1;
     }
-
-    const char *triggers = is_in ? "[ \"open\", \"show\" ]" : "[ \"close\", \"hide\" ]";
-    const char *op_start = is_in ? "0" : "\"window-raw-opacity-before\"";
-    const char *op_end   = is_in ? "\"window-raw-opacity\"" : "0";
-    int dist = 0;
-
-    if (strcmp(r->style, "slide") == 0) {
-        dist = (cfg->preset == ANIM_PRESET_SUBTLE) ? 220 :
-               (cfg->preset == ANIM_PRESET_SNAPPY) ? 360 : 520;
-        int start_x = is_in ? (dir_sign * dist) : 0;
-        int end_x   = is_in ? 0 : (dir_sign * dist);
-        sb_printf(sb,
-            "        animations = (\n"
-            "            {\n"
-            "                triggers = %s;\n"
-            "                offset-x = {\n"
-            "                    curve = \"%s\";\n"
-            "                    duration = %s;\n"
-            "                    start = %d;\n"
-            "                    end = %d;\n"
-            "                };\n"
-            "                scale-x = {\n"
-            "                    curve = \"%s\";\n"
-            "                    duration = %s;\n"
-            "                    start = %s;\n"
-            "                    end = %s;\n"
-            "                };\n"
+    int is_slide = (strcmp(t.rule->style, "slide") == 0);
+    if (!is_slide && strcmp(t.rule->style, "slidefade") != 0) {
+        return -1;
+    }
+    int dist = is_slide ? preset_int(cfg->preset, 520, 220, 360)
+                        : preset_int(cfg->preset, 260, 140, 200);
+    emit_rule_open(sb, match);
+    sb_puts(sb, "        animations = (\n");
+    int first = 1;
+    emit_anim_entry_open(sb, &first,
+                         is_in ? "[ \"open\", \"show\" ]" : "[ \"close\", \"hide\" ]");
+    emit_curve_prop_int(sb, "offset-x", t.curve, t.dur,
+                        is_in ? (dir_sign * dist) : 0,
+                        is_in ? 0 : (dir_sign * dist));
+    if (is_slide) {
+        emit_curve_prop(sb, "scale-x", t.curve, t.dur,
+                        is_in ? "0.94" : "1.0", is_in ? "1.0" : "0.94");
+        sb_puts(sb,
             "                scale-y = \"scale-x\";\n"
             "                offset-y = \"(1 - scale-y) / 2 * window-height\";\n"
             "                shadow-scale-x = \"scale-x\";\n"
             "                shadow-scale-y = \"scale-y\";\n"
             "                shadow-offset-x = \"offset-x\";\n"
-            "                shadow-offset-y = \"offset-y\";\n"
-            "                opacity = {\n"
-            "                    curve = \"%s\";\n"
-            "                    duration = %s;\n"
-            "                    start = %s;\n"
-            "                    end = %s;\n"
-            "                };\n"
-            "            }\n"
-            "        );\n"
-            "    },\n",
-            triggers, curve, dur, start_x, end_x,
-            curve, dur, is_in ? "0.94" : "1.0", is_in ? "1.0" : "0.94",
-            op_c, op_dur, op_start, op_end);
-    } else if (strcmp(r->style, "slidefade") == 0) {
-        dist = (cfg->preset == ANIM_PRESET_SUBTLE) ? 140 :
-               (cfg->preset == ANIM_PRESET_SNAPPY) ? 200 : 260;
-        int start_x = is_in ? (dir_sign * dist) : 0;
-        int end_x   = is_in ? 0 : (dir_sign * dist);
-        sb_printf(sb,
-            "        animations = (\n"
-            "            {\n"
-            "                triggers = %s;\n"
-            "                offset-x = {\n"
-            "                    curve = \"%s\";\n"
-            "                    duration = %s;\n"
-            "                    start = %d;\n"
-            "                    end = %d;\n"
-            "                };\n"
-            "                shadow-offset-x = \"offset-x\";\n"
-            "                opacity = {\n"
-            "                    curve = \"%s\";\n"
-            "                    duration = %s;\n"
-            "                    start = %s;\n"
-            "                    end = %s;\n"
-            "                };\n"
-            "            }\n"
-            "        );\n"
-            "    },\n",
-            triggers, curve, dur, start_x, end_x,
-            op_c, op_dur, op_start, op_end);
+            "                shadow-offset-y = \"offset-y\";\n");
     } else {
-        return -1;
+        sb_puts(sb, "                shadow-offset-x = \"offset-x\";\n");
     }
+    emit_opacity(sb, t.comp_curve, t.comp_dur,
+                 is_in ? "0" : "\"window-raw-opacity-before\"",
+                 is_in ? "\"window-raw-opacity\"" : "0");
+    sb_puts(sb, "            }\n        );\n    },\n");
     return 0;
 }
 
@@ -1174,10 +934,10 @@ int anim_config_render_picom(const AnimConfig *cfg, char *out, size_t out_cap) {
         "fading = false;\n"
         "\n"
         "rules = (\n"
-        "    # 1. Unfocused normal windows use inactive-opacity so fade triggers on focus changes\n"
+        "    # 1. Unfocused normal windows use opacity so fade triggers on focus changes\n"
         "    {\n"
         "        match = \"window_type = 'normal' && !focused && !fullscreen && class_g != 'mpv' && class_g != 'vlc' && class_g != 'firefox' && class_g != 'fluid-bar' && class_g != 'fluid-desktop' && class_g != 'fluid-notify'\";\n"
-        "        inactive-opacity = 0.94;\n"
+        "        opacity = 0.94;\n"
         "    },\n"
         "\n"
         "    # 2. Normal/dialog app window animations\n"
