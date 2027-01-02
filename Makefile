@@ -10,7 +10,7 @@ CC ?= gcc
 MUZUWM_VERSION := $(shell tr -d '\r\n"'\''\\$$' < VERSION)
 CFLAGS ?= -Wall -Wextra -Wformat -Wformat-security -pedantic -std=c11 -O2 -fstack-protector-strong -fstack-clash-protection -D_FORTIFY_SOURCE=2
 $(if $(shell pkg-config --exists glib-2.0 gdk-pixbuf-2.0 pangoxft xft && echo 1),,$(error glib-2.0, gdk-pixbuf-2.0, pangoxft, and xft are required))
-CFLAGS += -Iinclude -Isrc -DMUZUWM_VERSION='"$(MUZUWM_VERSION)"' -DMUZUWM_THEMES_DIR='"$(PREFIX)/share/muzuwm/themes"' $(shell pkg-config --cflags x11 xrandr xext glib-2.0 pangoxft xft)
+CFLAGS += -Iinclude -Isrc -DMUZUWM_VERSION='"$(MUZUWM_VERSION)"' -DMUZUWM_THEMES_DIR='"$(PREFIX)/share/muzuwm/themes"' -DENABLE_NLS=1 -DMUZUWM_LOCALE_DIR='"$(DATADIR)/locale"' $(shell pkg-config --cflags x11 xrandr xext glib-2.0 pangoxft xft)
 OBRENDER_CFLAGS = -Wall -std=gnu11 -O2 -Wno-pedantic -Wno-unused-parameter -Wno-sign-compare -Wno-cast-function-type -Wno-deprecated-declarations -fstack-protector-strong -D_FORTIFY_SOURCE=2 -Iinclude -Isrc -Isrc/obrender -DDEFAULT_THEME='"Clearlooks-3.4"' -DMUZUWM_THEMES_DIR='"$(PREFIX)/share/muzuwm/themes"' $(shell pkg-config --cflags x11 glib-2.0 gdk-pixbuf-2.0 pangoxft xft)
 LDFLAGS ?= -Wl,-z,relro,-z,now,-z,noexecstack
 LIBS = $(shell pkg-config --libs x11 xrandr xext glib-2.0 gdk-pixbuf-2.0 pangoxft xft)
@@ -37,11 +37,14 @@ OBRENDER_SRCS = \
 	src/obrender/mask.c src/obrender/image.c src/obrender/button.c src/obrender/instance.c src/obrender/theme.c
 OBRENDER_OBJS = $(OBRENDER_SRCS:.c=.o)
 
-SETTINGS_SRCS = src/settings/muzuwm_settings.c src/config/config_rules.c src/config/config_gen.c
+PO_LANGS := $(shell grep -v '^[[:space:]]*\(#\|$$\)' po/LINGUAS 2>/dev/null)
+MO_FILES := $(foreach lang,$(PO_LANGS),po/$(lang)/LC_MESSAGES/muzuwm.mo)
+
+SETTINGS_SRCS = src/settings/muzuwm_settings.c src/config/config_rules.c src/config/config_gen.c src/core/i18n.c
 SETTINGS_OBJS = $(SETTINGS_SRCS:.c=.o)
 
 SRCS = \
-	src/core/wm.c src/core/atoms.c src/core/wm_sync.c src/core/startup_notify.c src/core/ping.c src/core/wm_selection.c src/core/colormap.c src/core/session.c src/core/xi2.c src/core/ipc.c src/core/main.c \
+	src/core/wm.c src/core/atoms.c src/core/wm_sync.c src/core/startup_notify.c src/core/ping.c src/core/wm_selection.c src/core/colormap.c src/core/session.c src/core/xi2.c src/core/ipc.c src/core/i18n.c src/core/main.c \
 	src/eventcore/events.c src/eventcore/events_keys.c src/eventcore/events_pointer.c src/eventcore/events_property.c src/eventcore/events_ewmh.c \
 	src/actions/actions.c src/actions/actions_layout.c src/actions/actions_stack.c src/actions/actions_client.c \
 	src/client/client_props.c src/client/ewmh.c src/client/frame.c src/client/framerender.c src/client/moveresize.c \
@@ -50,9 +53,9 @@ SRCS = \
 	src/config/config_rules.c src/config/config_gen.c
 OBJS = $(SRCS:.c=.o) $(OBRENDER_OBJS)
 
-all: muzuwm muzuwm-settings
+all: muzuwm muzuwm-settings po
 
-tests: test_atoms test_struts test_snap_preview test_layout test_client_props test_ewmh test_monitors test_workspace test_config_rules test_config_gen test_theme test_menu test_alttab test_bsp test_wm_sync test_moveresize test_startup_notify test_ping test_wm_selection test_colormap test_session test_xi2 test_ipc test_obrender test_frame test_framerender
+tests: test_atoms test_struts test_snap_preview test_layout test_client_props test_ewmh test_monitors test_workspace test_config_rules test_config_gen test_theme test_menu test_alttab test_bsp test_wm_sync test_moveresize test_startup_notify test_ping test_wm_selection test_colormap test_session test_xi2 test_ipc test_i18n test_obrender test_frame test_framerender
 
 src/obrender/%.o: src/obrender/%.c
 	$(CC) $(OBRENDER_CFLAGS) -MMD -MP -c $< -o $@
@@ -143,6 +146,25 @@ test_xi2: tests/test_xi2.c src/core/xi2.c
 test_ipc: tests/test_ipc.c src/core/ipc.c src/config/config_rules.c src/config/config_gen.c src/config/config_templates.h
 	$(CC) $(CFLAGS) $(LDFLAGS) $(filter-out %.h,$^) -o $@ $(LIBS)
 
+test_i18n: tests/test_i18n.c src/core/i18n.c po
+	$(CC) $(CFLAGS) $(LDFLAGS) tests/test_i18n.c src/core/i18n.c -o $@ $(LIBS)
+
+po: $(MO_FILES)
+
+po/%/LC_MESSAGES/muzuwm.mo: po/%.po
+	@mkdir -p $(dir $@)
+	msgfmt -o $@ $<
+
+pot:
+	xgettext --from-code=UTF-8 --keyword=_ --keyword=N_ -f po/POTFILES.in -o po/muzuwm.pot
+
+update-po: pot
+	@for lang in $(PO_LANGS); do \
+		if [ -f "po/$$lang.po" ]; then \
+			msgmerge -U "po/$$lang.po" po/muzuwm.pot; \
+		fi; \
+	done
+
 -include $(OBJS:.o=.d) $(SETTINGS_OBJS:.o=.d)
 
 src/core/main.o src/core/ipc.o: VERSION
@@ -159,9 +181,12 @@ asan: LIBS += -fsanitize=address,undefined
 asan: clean all
 
 clean:
-	rm -f src/*.o src/*.d src/*/*.o src/*/*.d src/config/config_templates.h test_atoms test_struts test_snap_preview test_layout test_client_props test_ewmh test_monitors test_workspace test_config_rules test_config_gen test_theme test_menu test_alttab test_bsp test_wm_sync test_moveresize test_startup_notify test_ping test_wm_selection test_colormap test_session test_xi2 test_ipc test_obrender test_frame test_framerender muzuwm muzuwm-settings
+	rm -f src/*.o src/*.d src/*/*.o src/*/*.d src/config/config_templates.h test_atoms test_struts test_snap_preview test_layout test_client_props test_ewmh test_monitors test_workspace test_config_rules test_config_gen test_theme test_menu test_alttab test_bsp test_wm_sync test_moveresize test_startup_notify test_ping test_wm_selection test_colormap test_session test_xi2 test_ipc test_i18n test_obrender test_frame test_framerender muzuwm muzuwm-settings $(MO_FILES)
+	@for lang in $(PO_LANGS); do \
+		rm -rf -- "po/$$lang"; \
+	done
 
-install: muzuwm muzuwm-settings
+install: muzuwm muzuwm-settings po
 	install -d "$(DESTDIR)$(BINDIR)"
 	install -m 755 muzuwm "$(DESTDIR)$(BINDIR)/muzuwm"
 	rm -f -- "$(DESTDIR)$(BINDIR)/mzml"
@@ -180,6 +205,12 @@ install: muzuwm muzuwm-settings
 	install -m 644 config/picom.conf "$(DESTDIR)/etc/muzuwm/picom.conf"
 	install -d "$(DESTDIR)$(PREFIX)/share/muzuwm/themes"
 	cp -r themes/* "$(DESTDIR)$(PREFIX)/share/muzuwm/themes/"
+	@for lang in $(PO_LANGS); do \
+		if [ -f "po/$$lang/LC_MESSAGES/muzuwm.mo" ]; then \
+			install -d "$(DESTDIR)$(DATADIR)/locale/$$lang/LC_MESSAGES"; \
+			install -m 644 "po/$$lang/LC_MESSAGES/muzuwm.mo" "$(DESTDIR)$(DATADIR)/locale/$$lang/LC_MESSAGES/muzuwm.mo"; \
+		fi; \
+	done
 
 uninstall:
 	rm -f -- "$(DESTDIR)$(BINDIR)/muzuwm"
@@ -193,6 +224,9 @@ uninstall:
 	rm -f -- "$(DESTDIR)$(PREFIX)/share/xdg-desktop-portal/muzuwm-portals.conf"
 	rm -rf -- "$(DESTDIR)$(PREFIX)/share/muzuwm/themes"
 	rm -rf -- "$(DESTDIR)/etc/muzuwm"
+	@for lang in $(PO_LANGS); do \
+		rm -f -- "$(DESTDIR)$(DATADIR)/locale/$$lang/LC_MESSAGES/muzuwm.mo"; \
+	done
 
-.PHONY: all tests clean asan install uninstall
+.PHONY: all tests clean asan install uninstall po pot update-po
 # dont forget this file and fix it if you add something new ok?

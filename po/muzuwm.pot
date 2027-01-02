@@ -1,0 +1,276 @@
+# SOME DESCRIPTIVE TITLE.
+# Copyright (C) YEAR THE PACKAGE'S COPYRIGHT HOLDER
+# This file is distributed under the same license as the PACKAGE package.
+# FIRST AUTHOR <EMAIL@ADDRESS>, YEAR.
+#
+#, fuzzy
+msgid ""
+msgstr ""
+"Project-Id-Version: PACKAGE VERSION\n"
+"Report-Msgid-Bugs-To: \n"
+"POT-Creation-Date: 2027-01-02 12:20+0700\n"
+"PO-Revision-Date: YEAR-MO-DA HO:MI+ZONE\n"
+"Last-Translator: FULL NAME <EMAIL@ADDRESS>\n"
+"Language-Team: LANGUAGE <LL@li.org>\n"
+"Language: \n"
+"MIME-Version: 1.0\n"
+"Content-Type: text/plain; charset=CHARSET\n"
+"Content-Transfer-Encoding: 8bit\n"
+
+#: src/core/main.c:626
+msgid "Terminal"
+msgstr ""
+
+#: src/core/main.c:627
+msgid "Internet"
+msgstr ""
+
+#: src/core/main.c:629
+msgid "Settings"
+msgstr ""
+
+#: src/core/main.c:631
+msgid "Log Out"
+msgstr ""
+
+#: src/settings/muzuwm_settings.c:151
+msgid "General"
+msgstr ""
+
+#: src/settings/muzuwm_settings.c:152 src/settings/muzuwm_settings.c:167
+msgid "Session"
+msgstr ""
+
+#: src/settings/muzuwm_settings.c:153 src/settings/muzuwm_settings.c:167
+msgid "Keyboard"
+msgstr ""
+
+#: src/settings/muzuwm_settings.c:154 src/settings/muzuwm_settings.c:167
+msgid "Workspaces"
+msgstr ""
+
+#: src/settings/muzuwm_settings.c:155
+msgid "Window Manager"
+msgstr ""
+
+#: src/settings/muzuwm_settings.c:156
+msgid "Behavior"
+msgstr ""
+
+#: src/settings/muzuwm_settings.c:157 src/settings/muzuwm_settings.c:168
+msgid "Window Rules"
+msgstr ""
+
+#: src/settings/muzuwm_settings.c:158 src/settings/muzuwm_settings.c:168
+msgid "Keybindings"
+msgstr ""
+
+#: src/settings/muzuwm_settings.c:159
+msgid "Appearance"
+msgstr ""
+
+#: src/settings/muzuwm_settings.c:160 src/settings/muzuwm_settings.c:168
+msgid "Theme"
+msgstr ""
+
+#: src/settings/muzuwm_settings.c:161 src/settings/muzuwm_settings.c:168
+msgid "Wallpaper"
+msgstr ""
+
+#: src/settings/muzuwm_settings.c:162 src/settings/muzuwm_settings.c:168
+msgid "Backup & Restore"
+msgstr ""
+
+#: src/settings/muzuwm_settings.c:167
+msgid "Window Manager Behavior"
+msgstr ""
+
+#: src/settings/muzuwm_settings.c:177
+msgid "OK"
+msgstr ""
+
+#: src/settings/muzuwm_settings.c:177
+msgid "Cancel"
+msgstr ""
+
+#: src/settings/muzuwm_settings.c:177
+msgid "Apply"
+msgstr ""
+
+#: src/settings/muzuwm_settings.c:338
+msgid "Compositor (picom)"
+msgstr ""
+
+#: src/settings/muzuwm_settings.c:339
+msgid "Polkit agent"
+msgstr ""
+
+#: src/settings/muzuwm_settings.c:340
+msgid "Clipboard daemon"
+msgstr ""
+
+#: src/settings/muzuwm_settings.c:341
+msgid "XDG autostart"
+msgstr ""
+
+#: src/settings/muzuwm_settings.c:343
+msgid "Keyboard layouts"
+msgstr ""
+
+#: src/settings/muzuwm_settings.c:344
+msgid "Layout switch option"
+msgstr ""
+
+#: src/settings/muzuwm_settings.c:346
+msgid "Workspace count"
+msgstr ""
+
+#: src/settings/muzuwm_settings.c:347
+msgid "Alt+Tab switcher"
+msgstr ""
+
+#: src/settings/muzuwm_settings.c:348
+msgid "Desktop right-click menu"
+msgstr ""
+
+#: src/settings/muzuwm_settings.c:350
+msgid "New window behavior"
+msgstr ""
+
+#: src/settings/muzuwm_settings.c:351
+msgid "Focus follows mouse"
+msgstr ""
+
+#: src/settings/muzuwm_settings.c:352
+msgid "Min window width"
+msgstr ""
+
+#: src/settings/muzuwm_settings.c:353
+msgid "Min window height"
+msgstr ""
+
+#: src/settings/muzuwm_settings.c:354
+msgid "Window gap (px)"
+msgstr ""
+
+#: src/settings/muzuwm_settings.c:356
+msgid "Palette mode"
+msgstr ""
+
+#: src/settings/muzuwm_settings.c:357
+msgid "Window borders (SSD)"
+msgstr ""
+
+#: src/settings/muzuwm_settings.c:358
+msgid "Openbox theme"
+msgstr ""
+
+#: src/settings/muzuwm_settings.c:359
+msgid "Title layout (NLIMCD)"
+msgstr ""
+
+#: src/settings/muzuwm_settings.c:393
+#, c-format
+msgid "Invalid value for %s"
+msgstr ""
+
+#: src/settings/muzuwm_settings.c:404
+#, c-format
+msgid "Save failed: %s"
+msgstr ""
+
+#: src/settings/muzuwm_settings.c:458
+msgid "Write error"
+msgstr ""
+
+#: src/settings/muzuwm_settings.c:463
+msgid "Rename failed"
+msgstr ""
+
+#: src/settings/muzuwm_settings.c:525
+msgid "Saved & reloaded"
+msgstr ""
+
+#: src/settings/muzuwm_settings.c:531
+msgid "Type a keyword to find"
+msgstr ""
+
+#: src/settings/muzuwm_settings.c:541
+#, c-format
+msgid "Found: %s"
+msgstr ""
+
+#: src/settings/muzuwm_settings.c:545
+#, c-format
+msgid "No match for '%s'"
+msgstr ""
+
+#: src/settings/muzuwm_settings.c:551
+msgid "Wallpaper cleared"
+msgstr ""
+
+#: src/settings/muzuwm_settings.c:553
+#, c-format
+msgid "Clear failed: %s"
+msgstr ""
+
+#: src/settings/muzuwm_settings.c:562
+msgid "Defaults restored & reloaded"
+msgstr ""
+
+#: src/settings/muzuwm_settings.c:564
+msgid "Reset failed"
+msgstr ""
+
+#: src/settings/muzuwm_settings.c:654
+msgid "[x] On"
+msgstr ""
+
+#: src/settings/muzuwm_settings.c:654
+msgid "[ ] Off"
+msgstr ""
+
+#: src/settings/muzuwm_settings.c:706
+#, c-format
+msgid "File: %s (%d entries, scroll wheel / Up / Down)"
+msgstr ""
+
+#: src/settings/muzuwm_settings.c:725
+#, c-format
+msgid "Current wallpaper: %s (%ld KB)"
+msgstr ""
+
+#: src/settings/muzuwm_settings.c:728
+#, c-format
+msgid "No wallpaper set (%s)"
+msgstr ""
+
+#: src/settings/muzuwm_settings.c:732
+msgid "Clear Wallpaper"
+msgstr ""
+
+#: src/settings/muzuwm_settings.c:739
+#, c-format
+msgid "Config directory: %s"
+msgstr ""
+
+#: src/settings/muzuwm_settings.c:743
+msgid "Reset restores default settings.conf, shortcuts.conf, and rules.conf."
+msgstr ""
+
+#: src/settings/muzuwm_settings.c:745
+msgid "Reset Defaults"
+msgstr ""
+
+#: src/settings/muzuwm_settings.c:808
+#, c-format
+msgid "Active obrender theme: %s"
+msgstr ""
+
+#: src/settings/muzuwm_settings.c:836
+msgid "Find"
+msgstr ""
+
+#: src/settings/muzuwm_settings.c:967
+msgid "MUZUwm Settings"
+msgstr ""

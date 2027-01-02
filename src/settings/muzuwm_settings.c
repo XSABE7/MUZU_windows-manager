@@ -20,6 +20,7 @@
 
 #include "config_gen.h"
 #include "config_rules.h"
+#include "i18n.h"
 #include "obrender/render.h"
 #include "obrender/theme.h"
 #include "str_util.h"
@@ -118,7 +119,7 @@ typedef struct {
     int dirty;
 
     char find_query[64];
-    char status[128];
+    char status[256];
 
     SettingItem items[MAX_SETTINGS];
     int item_count;
@@ -147,24 +148,24 @@ typedef struct {
 } SettingsApp;
 
 static const TreeNode TREE_NODES[] = {
-    { "general_group",    "General",          "general session polkit clipboard autostart compositor keyboard workspace", PAGE_SESSION,     -1, 1 },
-    { "session",          "Session",          "session compositor picom polkit clipboard xdg autostart",                  PAGE_SESSION,      0, 0 },
-    { "keyboard",         "Keyboard",         "keyboard layout xkb us th switch super space",                             PAGE_KEYBOARD,     0, 0 },
-    { "workspaces",       "Workspaces",       "workspace count alttab desktop menu right click",                          PAGE_WORKSPACES,   0, 0 },
-    { "wm_group",         "Window Manager",   "window manager behavior tiling rules keybindings shortcuts bsp float",     PAGE_WM_BEHAVIOR, -1, 1 },
-    { "wm_behavior",      "Behavior",         "new window behavior float tile focus follows mouse minimum size gap",      PAGE_WM_BEHAVIOR,  4, 0 },
-    { "wm_rules",         "Window Rules",     "rules conf class instance title sticky above below border center",         PAGE_WM_RULES,     4, 0 },
-    { "shortcuts",        "Keybindings",      "shortcuts keybindings hotkeys bsp mleft mright focus swap rotate flip",    PAGE_SHORTCUTS,    4, 0 },
-    { "appearance_group", "Appearance",       "appearance theme light dark openbox ob ssd borderless titlebar wallpaper", PAGE_THEME,       -1, 1 },
-    { "theme",            "Theme",            "theme mode light dark openbox ob ob_theme title_layout titlebar ssd",      PAGE_THEME,        8, 0 },
-    { "wallpaper",        "Wallpaper",        "wallpaper background image png jpg",                                       PAGE_WALLPAPER,    8, 0 },
-    { "backup",           "Backup & Restore", "backup restore reset defaults settings rules shortcuts",                   PAGE_BACKUP,      -1, 0 },
+    { "general_group",    N_("General"),          "general session polkit clipboard autostart compositor keyboard workspace", PAGE_SESSION,     -1, 1 },
+    { "session",          N_("Session"),          "session compositor picom polkit clipboard xdg autostart",                  PAGE_SESSION,      0, 0 },
+    { "keyboard",         N_("Keyboard"),         "keyboard layout xkb us th switch super space",                             PAGE_KEYBOARD,     0, 0 },
+    { "workspaces",       N_("Workspaces"),       "workspace count alttab desktop menu right click",                          PAGE_WORKSPACES,   0, 0 },
+    { "wm_group",         N_("Window Manager"),   "window manager behavior tiling rules keybindings shortcuts bsp float",     PAGE_WM_BEHAVIOR, -1, 1 },
+    { "wm_behavior",      N_("Behavior"),         "new window behavior float tile focus follows mouse minimum size gap",      PAGE_WM_BEHAVIOR,  4, 0 },
+    { "wm_rules",         N_("Window Rules"),     "rules conf class instance title sticky above below border center",         PAGE_WM_RULES,     4, 0 },
+    { "shortcuts",        N_("Keybindings"),      "shortcuts keybindings hotkeys bsp mleft mright focus swap rotate flip",    PAGE_SHORTCUTS,    4, 0 },
+    { "appearance_group", N_("Appearance"),       "appearance theme light dark openbox ob ssd borderless titlebar wallpaper", PAGE_THEME,       -1, 1 },
+    { "theme",            N_("Theme"),            "theme mode light dark openbox ob ob_theme title_layout titlebar ssd",      PAGE_THEME,        8, 0 },
+    { "wallpaper",        N_("Wallpaper"),        "wallpaper background image png jpg",                                       PAGE_WALLPAPER,    8, 0 },
+    { "backup",           N_("Backup & Restore"), "backup restore reset defaults settings rules shortcuts",                   PAGE_BACKUP,      -1, 0 },
 };
 #define TREE_NODE_COUNT ((int)(sizeof(TREE_NODES) / sizeof(TREE_NODES[0])))
 
 static const char *const PAGE_TITLES[PAGE_COUNT] = {
-    "Session", "Keyboard", "Workspaces", "Window Manager Behavior",
-    "Window Rules", "Keybindings", "Theme", "Wallpaper", "Backup & Restore"
+    N_("Session"), N_("Keyboard"), N_("Workspaces"), N_("Window Manager Behavior"),
+    N_("Window Rules"), N_("Keybindings"), N_("Theme"), N_("Wallpaper"), N_("Backup & Restore")
 };
 
 static const char *const OPT_BEHAVIOR[] = { "float", "tile" };
@@ -173,7 +174,7 @@ static const char *const OPT_LAYOUT_OPT[] = {
     "none", "super_space", "alt_shift", "caps_toggle", "ctrl_shift"
 };
 /* Exact visual order matching old Python UI: OK | Cancel | Apply */
-static const char *const BTN_LABELS[BTN_COUNT] = { "OK", "Cancel", "Apply" };
+static const char *const BTN_LABELS[BTN_COUNT] = { N_("OK"), N_("Cancel"), N_("Apply") };
 
 static PageId resolve_category_arg(const char *arg) {
     if (!arg || arg[0] == '\0') return PAGE_WM_BEHAVIOR;
@@ -334,28 +335,28 @@ static void load_settings(SettingsApp *app) {
     app->item_count = 0;
 
     // Session
-    add_item(app, PAGE_SESSION,    "enable_compositor",    "Compositor (picom)",       KIND_BOOL, "1", 0, 1, 1, NULL, 0);
-    add_item(app, PAGE_SESSION,    "enable_polkit",        "Polkit agent",             KIND_BOOL, "1", 0, 1, 1, NULL, 0);
-    add_item(app, PAGE_SESSION,    "enable_clipboard",     "Clipboard daemon",         KIND_BOOL, "1", 0, 1, 1, NULL, 0);
-    add_item(app, PAGE_SESSION,    "enable_xdg_autostart", "XDG autostart",            KIND_BOOL, "0", 0, 1, 1, NULL, 0);
+    add_item(app, PAGE_SESSION,    "enable_compositor",    _("Compositor (picom)"),       KIND_BOOL, "1", 0, 1, 1, NULL, 0);
+    add_item(app, PAGE_SESSION,    "enable_polkit",        _("Polkit agent"),             KIND_BOOL, "1", 0, 1, 1, NULL, 0);
+    add_item(app, PAGE_SESSION,    "enable_clipboard",     _("Clipboard daemon"),         KIND_BOOL, "1", 0, 1, 1, NULL, 0);
+    add_item(app, PAGE_SESSION,    "enable_xdg_autostart", _("XDG autostart"),            KIND_BOOL, "0", 0, 1, 1, NULL, 0);
     // Keyboard
-    add_item(app, PAGE_KEYBOARD,   "keyboard_layouts",     "Keyboard layouts",         KIND_TEXT, "us,th", 0, 0, 0, NULL, 0);
-    add_item(app, PAGE_KEYBOARD,   "layout_switch_option", "Layout switch option",     KIND_ENUM, "none", 0, 0, 0, OPT_LAYOUT_OPT, 5);
+    add_item(app, PAGE_KEYBOARD,   "keyboard_layouts",     _("Keyboard layouts"),         KIND_TEXT, "us,th", 0, 0, 0, NULL, 0);
+    add_item(app, PAGE_KEYBOARD,   "layout_switch_option", _("Layout switch option"),     KIND_ENUM, "none", 0, 0, 0, OPT_LAYOUT_OPT, 5);
     // Workspaces
-    add_item(app, PAGE_WORKSPACES, "workspace_count",      "Workspace count",          KIND_INT,  "4", 1, 12, 1, NULL, 0);
-    add_item(app, PAGE_WORKSPACES, "enable_alttab",        "Alt+Tab switcher",         KIND_BOOL, "1", 0, 1, 1, NULL, 0);
-    add_item(app, PAGE_WORKSPACES, "enable_desktop_menu",  "Desktop right-click menu", KIND_BOOL, "1", 0, 1, 1, NULL, 0);
+    add_item(app, PAGE_WORKSPACES, "workspace_count",      _("Workspace count"),          KIND_INT,  "4", 1, 12, 1, NULL, 0);
+    add_item(app, PAGE_WORKSPACES, "enable_alttab",        _("Alt+Tab switcher"),         KIND_BOOL, "1", 0, 1, 1, NULL, 0);
+    add_item(app, PAGE_WORKSPACES, "enable_desktop_menu",  _("Desktop right-click menu"), KIND_BOOL, "1", 0, 1, 1, NULL, 0);
     // Window Manager -> Behavior
-    add_item(app, PAGE_WM_BEHAVIOR, "new_window_behavior", "New window behavior",      KIND_ENUM, "float", 0, 0, 0, OPT_BEHAVIOR, 2);
-    add_item(app, PAGE_WM_BEHAVIOR, "focus_follows_mouse", "Focus follows mouse",      KIND_BOOL, "1", 0, 1, 1, NULL, 0);
-    add_item(app, PAGE_WM_BEHAVIOR, "min_window_width",    "Min window width",         KIND_INT,  "100", 50, 1920, 10, NULL, 0);
-    add_item(app, PAGE_WM_BEHAVIOR, "min_window_height",   "Min window height",        KIND_INT,  "100", 50, 1080, 10, NULL, 0);
-    add_item(app, PAGE_WM_BEHAVIOR, "window_gap",          "Window gap (px)",          KIND_INT,  "0", 0, 64, 2, NULL, 0);
+    add_item(app, PAGE_WM_BEHAVIOR, "new_window_behavior", _("New window behavior"),      KIND_ENUM, "float", 0, 0, 0, OPT_BEHAVIOR, 2);
+    add_item(app, PAGE_WM_BEHAVIOR, "focus_follows_mouse", _("Focus follows mouse"),      KIND_BOOL, "1", 0, 1, 1, NULL, 0);
+    add_item(app, PAGE_WM_BEHAVIOR, "min_window_width",    _("Min window width"),         KIND_INT,  "100", 50, 1920, 10, NULL, 0);
+    add_item(app, PAGE_WM_BEHAVIOR, "min_window_height",   _("Min window height"),        KIND_INT,  "100", 50, 1080, 10, NULL, 0);
+    add_item(app, PAGE_WM_BEHAVIOR, "window_gap",          _("Window gap (px)"),          KIND_INT,  "0", 0, 64, 2, NULL, 0);
     // Appearance -> Theme
-    add_item(app, PAGE_THEME,      "theme_mode",           "Palette mode",             KIND_ENUM, "light", 0, 0, 0, OPT_THEME_MODE, 2);
-    add_item(app, PAGE_THEME,      "enable_ssd",           "Window borders (SSD)",     KIND_BOOL, "1", 0, 1, 1, NULL, 0);
-    add_item(app, PAGE_THEME,      "ob_theme",             "Openbox theme",            KIND_ENUM, "Clearlooks-3.4", 0, 0, 0, app->theme_ptrs, app->theme_count);
-    add_item(app, PAGE_THEME,      "title_layout",         "Title layout (NLIMCD)",    KIND_TEXT, "NLIMC", 0, 0, 0, NULL, 0);
+    add_item(app, PAGE_THEME,      "theme_mode",           _("Palette mode"),             KIND_ENUM, "light", 0, 0, 0, OPT_THEME_MODE, 2);
+    add_item(app, PAGE_THEME,      "enable_ssd",           _("Window borders (SSD)"),     KIND_BOOL, "1", 0, 1, 1, NULL, 0);
+    add_item(app, PAGE_THEME,      "ob_theme",             _("Openbox theme"),            KIND_ENUM, "Clearlooks-3.4", 0, 0, 0, app->theme_ptrs, app->theme_count);
+    add_item(app, PAGE_THEME,      "title_layout",         _("Title layout (NLIMCD)"),    KIND_TEXT, "NLIMC", 0, 0, 0, NULL, 0);
 
     rebuild_page_items(app);
 }
@@ -389,7 +390,7 @@ static int save_settings(SettingsApp *app) {
     if (app->settings_path[0] == '\0') return 0;
     for (int i = 0; i < app->item_count; i++) {
         if (app->items[i].kind == KIND_TEXT && !validate_item_text(&app->items[i])) {
-            snprintf(app->status, sizeof(app->status), "Invalid value for %s", app->items[i].key);
+            snprintf(app->status, sizeof(app->status), _("Invalid value for %s"), app->items[i].key);
             return 0;
         }
     }
@@ -400,7 +401,7 @@ static int save_settings(SettingsApp *app) {
 
     int fd = mkstemp(tmp);
     if (fd < 0) {
-        snprintf(app->status, sizeof(app->status), "Save failed: %s", strerror(errno));
+        snprintf(app->status, sizeof(app->status), _("Save failed: %s"), strerror(errno));
         return 0;
     }
     fchmod(fd, 0644);
@@ -454,12 +455,12 @@ static int save_settings(SettingsApp *app) {
 
     if (fflush(out) != 0 || fsync(fileno(out)) != 0 || fclose(out) != 0) {
         unlink(tmp);
-        snprintf(app->status, sizeof(app->status), "Write error");
+        snprintf(app->status, sizeof(app->status), "%s", _("Write error"));
         return 0;
     }
     if (rename(tmp, app->settings_path) != 0) {
         unlink(tmp);
-        snprintf(app->status, sizeof(app->status), "Rename failed");
+        snprintf(app->status, sizeof(app->status), "%s", _("Rename failed"));
         return 0;
     }
     return 1;
@@ -521,33 +522,35 @@ static int apply_changes(SettingsApp *app) {
     app->dirty = 0;
     reload_ob_theme(app);
     notify_wm_reload(app);
-    snprintf(app->status, sizeof(app->status), "Saved & reloaded");
+    snprintf(app->status, sizeof(app->status), "%s", _("Saved & reloaded"));
     return 1;
 }
 
 static void run_find(SettingsApp *app) {
     if (app->find_query[0] == '\0') {
-        snprintf(app->status, sizeof(app->status), "Type a keyword to find");
+        snprintf(app->status, sizeof(app->status), "%s", _("Type a keyword to find"));
         return;
     }
     for (int i = 0; i < TREE_NODE_COUNT; i++) {
         if (TREE_NODES[i].is_group) continue;
+        const char *loc_label = _(TREE_NODES[i].label);
         if (strcasestr(TREE_NODES[i].label, app->find_query) ||
+            strcasestr(loc_label, app->find_query) ||
             strcasestr(TREE_NODES[i].keywords, app->find_query)) {
             select_page(app, (PageId)TREE_NODES[i].page);
-            snprintf(app->status, sizeof(app->status), "Found: %s", TREE_NODES[i].label);
+            snprintf(app->status, sizeof(app->status), _("Found: %s"), loc_label);
             return;
         }
     }
-    snprintf(app->status, sizeof(app->status), "No match for '%s'", app->find_query);
+    snprintf(app->status, sizeof(app->status), _("No match for '%s'"), app->find_query);
 }
 
 static void trigger_page_action(SettingsApp *app) {
     if (app->current_page == PAGE_WALLPAPER) {
         if (unlink(app->wallpaper_path) == 0 || errno == ENOENT) {
-            snprintf(app->status, sizeof(app->status), "Wallpaper cleared");
+            snprintf(app->status, sizeof(app->status), "%s", _("Wallpaper cleared"));
         } else {
-            snprintf(app->status, sizeof(app->status), "Clear failed: %s", strerror(errno));
+            snprintf(app->status, sizeof(app->status), _("Clear failed: %s"), strerror(errno));
         }
     } else if (app->current_page == PAGE_BACKUP) {
         if (app->config_dir[0] != '\0' &&
@@ -556,9 +559,9 @@ static void trigger_page_action(SettingsApp *app) {
             app->dirty = 0;
             reload_ob_theme(app);
             notify_wm_reload(app);
-            snprintf(app->status, sizeof(app->status), "Defaults restored & reloaded");
+            snprintf(app->status, sizeof(app->status), "%s", _("Defaults restored & reloaded"));
         } else {
-            snprintf(app->status, sizeof(app->status), "Reset failed");
+            snprintf(app->status, sizeof(app->status), "%s", _("Reset failed"));
         }
     }
 }
@@ -648,7 +651,7 @@ static void draw_button(Display *dpy, Pixmap dst, GC gc, RrTheme *t,
 
 static void format_val(const SettingItem *it, int active, char *out, size_t out_len) {
     if (it->kind == KIND_BOOL) {
-        snprintf(out, out_len, "%s", is_bool_on(it->value) ? "[x] On" : "[ ] Off");
+        snprintf(out, out_len, "%s", is_bool_on(it->value) ? _("[x] On") : _("[ ] Off"));
     } else if (it->kind == KIND_ENUM || it->kind == KIND_INT) {
         snprintf(out, out_len, "<  %s  >", it->value);
     } else {
@@ -675,13 +678,14 @@ static void render_tree(SettingsApp *app, Pixmap canvas, GC gc, RrTheme *t) {
             paint_copy(app->dpy, bg, app->tree_w - 2, TREE_ROW_H, canvas, gc, app->tree_x + 1, ry);
         }
 
-        char line[96];
+        char line[128];
+        const char *loc_label = _(node->label);
         if (node->is_group) {
-            snprintf(line, sizeof(line), "%s %s", app->group_expanded[idx] ? "v" : ">", node->label);
+            snprintf(line, sizeof(line), "%s %s", app->group_expanded[idx] ? "v" : ">", loc_label);
         } else if (node->parent_idx >= 0) {
-            snprintf(line, sizeof(line), "    %s", node->label);
+            snprintf(line, sizeof(line), "    %s", loc_label);
         } else {
-            snprintf(line, sizeof(line), "%s", node->label);
+            snprintf(line, sizeof(line), "%s", loc_label);
         }
         RrAppearance *par = (is_hi && bg) ? bg : t->a_menu;
         int px = (is_hi && bg) ? 8 : app->tree_x + 9;
@@ -699,7 +703,7 @@ static void render_panel_info_page(SettingsApp *app, Pixmap canvas, GC gc, RrThe
     if (app->current_page == PAGE_WM_RULES || app->current_page == PAGE_SHORTCUTS) {
         const char *path = (app->current_page == PAGE_WM_RULES) ? app->rules_path : app->shortcuts_path;
         char hdr[700];
-        snprintf(hdr, sizeof(hdr), "File: %s (%d entries, scroll wheel / Up / Down)", path, app->view_line_count);
+        snprintf(hdr, sizeof(hdr), _("File: %s (%d entries, scroll wheel / Up / Down)"), path, app->view_line_count);
         draw_text_in(app->dpy, t->a_menu_text_disabled ? t->a_menu_text_disabled : t->a_menu_text_normal,
                      t->a_menu, x, y, hdr, w, 22, canvas, gc, x, y, RR_JUSTIFY_LEFT);
         y += 28;
@@ -718,27 +722,27 @@ static void render_panel_info_page(SettingsApp *app, Pixmap canvas, GC gc, RrThe
         struct stat sb;
         char info[720];
         if (stat(app->wallpaper_path, &sb) == 0 && S_ISREG(sb.st_mode)) {
-            snprintf(info, sizeof(info), "Current wallpaper: %s (%ld KB)",
+            snprintf(info, sizeof(info), _("Current wallpaper: %s (%ld KB)"),
                      app->wallpaper_path, (long)(sb.st_size / 1024));
         } else {
-            snprintf(info, sizeof(info), "No wallpaper set (%s)", app->wallpaper_path);
+            snprintf(info, sizeof(info), _("No wallpaper set (%s)"), app->wallpaper_path);
         }
         draw_text_in(app->dpy, t->a_menu_text_normal, t->a_menu, x, y, info, w, 24,
                      canvas, gc, x, y, RR_JUSTIFY_LEFT);
-        draw_button(app->dpy, canvas, gc, t, x, y + 38, 150, 28, "Clear Wallpaper",
+        draw_button(app->dpy, canvas, gc, t, x, y + 38, 150, 28, _("Clear Wallpaper"),
                     app->hover_row == 0, 0);
         return;
     }
 
     if (app->current_page == PAGE_BACKUP) {
         char info[600];
-        snprintf(info, sizeof(info), "Config directory: %s", app->config_dir);
+        snprintf(info, sizeof(info), _("Config directory: %s"), app->config_dir);
         draw_text_in(app->dpy, t->a_menu_text_normal, t->a_menu, x, y, info, w, 24,
                      canvas, gc, x, y, RR_JUSTIFY_LEFT);
         draw_text_in(app->dpy, t->a_menu_text_normal, t->a_menu, x, y + 26,
-                     "Reset restores default settings.conf, shortcuts.conf, and rules.conf.",
+                     _("Reset restores default settings.conf, shortcuts.conf, and rules.conf."),
                      w, 22, canvas, gc, x, y + 26, RR_JUSTIFY_LEFT);
-        draw_button(app->dpy, canvas, gc, t, x, y + 60, 176, 28, "Reset Defaults",
+        draw_button(app->dpy, canvas, gc, t, x, y + 60, 176, 28, _("Reset Defaults"),
                     app->hover_row == 0, 0);
     }
 }
@@ -759,7 +763,7 @@ static void render_panel(SettingsApp *app, Pixmap canvas, GC gc, RrTheme *t) {
                        (unsigned int)(app->panel_w - 2), 1);
     }
     char ptitle[128];
-    snprintf(ptitle, sizeof(ptitle), "%s", PAGE_TITLES[app->current_page]);
+    snprintf(ptitle, sizeof(ptitle), "%s", _(PAGE_TITLES[app->current_page]));
     draw_text_in(app->dpy, t->a_menu_text_title, hdr,
                  (hdr != t->a_menu) ? PANEL_PAD : app->panel_x + PANEL_PAD,
                  (hdr != t->a_menu) ? 4 : app->panel_y + 4,
@@ -800,8 +804,8 @@ static void render_panel(SettingsApp *app, Pixmap canvas, GC gc, RrTheme *t) {
     }
 
     if (app->current_page == PAGE_THEME && t->name) {
-        char note[128];
-        snprintf(note, sizeof(note), "Active obrender theme: %s", t->name);
+        char note[192];
+        snprintf(note, sizeof(note), _("Active obrender theme: %s"), t->name);
         draw_text_in(app->dpy, t->a_menu_text_disabled ? t->a_menu_text_disabled : t->a_menu_text_normal,
                      t->a_menu, rx + 4, app->panel_y + app->panel_h - 34, note, rw - 8, 22,
                      canvas, gc, rx + 4, app->panel_y + app->panel_h - 34, RR_JUSTIFY_LEFT);
@@ -829,7 +833,7 @@ static void render(SettingsApp *app) {
                  app->find_x + 6, app->find_y + 3, fbuf, app->find_w - 12, app->find_h - 6,
                  canvas, gc, app->find_x + 6, app->find_y + 3, RR_JUSTIFY_LEFT);
     draw_button(app->dpy, canvas, gc, t, app->find_btn_x, app->find_y, app->find_btn_w, app->find_h,
-                "Find", app->hover_btn == 3, 0);
+                _("Find"), app->hover_btn == 3, 0);
 
     int status_x = app->find_btn_x + app->find_btn_w + 10;
     int status_w = app->btn_x[0] - status_x - 10;
@@ -842,7 +846,7 @@ static void render(SettingsApp *app) {
     for (int i = 0; i < BTN_COUNT; i++) {
         int disabled = (i == 2 && !app->dirty);
         draw_button(app->dpy, canvas, gc, t, app->btn_x[i], app->btn_y, app->btn_w[i], app->btn_h,
-                    BTN_LABELS[i], app->hover_btn == i && !disabled, disabled);
+                    _(BTN_LABELS[i]), app->hover_btn == i && !disabled, disabled);
     }
 
     XSetWindowBackgroundPixmap(app->dpy, app->win, canvas);
@@ -894,6 +898,7 @@ int main(int argc, char **argv) {
 #ifdef __GLIBC__
     mallopt(M_ARENA_MAX, 1);
 #endif
+    muzu_i18n_init(MUZUWM_LOCALE_DIR);
     const char *cat_arg = NULL;
     for (int i = 1; i < argc; i++) {
         if (strcmp(argv[i], "-h") == 0 || strcmp(argv[i], "--help") == 0) {
@@ -959,7 +964,7 @@ int main(int argc, char **argv) {
     app.win = XCreateWindow(app.dpy, app.root, 120, 120, WIN_W, WIN_H, 1,
                             RrDepth(app.inst), InputOutput, RrVisual(app.inst),
                             CWColormap | CWBackPixel | CWBorderPixel | CWEventMask, &attrs);
-    XStoreName(app.dpy, app.win, "MUZUwm Settings");
+    XStoreName(app.dpy, app.win, _("MUZUwm Settings"));
     XSetWMProtocols(app.dpy, app.win, &app.wm_delete, 1);
 
     XSizeHints hints;

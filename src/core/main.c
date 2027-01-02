@@ -38,6 +38,7 @@
 #include "session.h"
 #include "xi2.h"
 #include "ipc.h"
+#include "i18n.h"
 
 #ifndef MUZUWM_VERSION
 #define MUZUWM_VERSION "unknown"
@@ -489,6 +490,7 @@ int main(int argc, char **argv) {
     /* Avoid a secondary glibc malloc arena for Pango's fontconfig init thread. */
     mallopt(M_ARENA_MAX, 1);
 #endif
+    muzu_i18n_init(MUZUWM_LOCALE_DIR);
     int replace_wm = 0;
     const char *sm_client_id = NULL, *restart_state_in = NULL, *val = NULL;
     for (int i = 1; i < argc; i++) {
@@ -621,12 +623,12 @@ int main(int argc, char **argv) {
     snap_preview_apply_theme(st->dpy, &st->snap_preview, &st->theme);
     menu_init(st->dpy, &st->desktop_menu, &st->theme, wm_desktop_menu_callback, st);
     menu_set_ob_theme(&st->desktop_menu, st->ob_theme);
-    menu_add_item(&st->desktop_menu, "Terminal", DESKTOP_ACTION_TERMINAL);
-    menu_add_item(&st->desktop_menu, "Internet", DESKTOP_ACTION_INTERNET);
+    menu_add_item(&st->desktop_menu, _("Terminal"), DESKTOP_ACTION_TERMINAL);
+    menu_add_item(&st->desktop_menu, _("Internet"), DESKTOP_ACTION_INTERNET);
     menu_add_separator(&st->desktop_menu);
-    menu_add_item(&st->desktop_menu, "Settings", DESKTOP_ACTION_SETTINGS);
+    menu_add_item(&st->desktop_menu, _("Settings"), DESKTOP_ACTION_SETTINGS);
     menu_add_separator(&st->desktop_menu);
-    menu_add_item(&st->desktop_menu, "Log Out", DESKTOP_ACTION_LOGOUT);
+    menu_add_item(&st->desktop_menu, _("Log Out"), DESKTOP_ACTION_LOGOUT);
     alttab_init(st->dpy, &st->alttab, &st->theme);
     alttab_set_ob_theme(&st->alttab, st->ob_theme);
 
