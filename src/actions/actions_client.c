@@ -138,6 +138,9 @@ void wm_set_client_shaded(WmState *st, Client *c, int want) {
         }
     }
     wm_client_sync_geometry(st, c);
+    if (!norm && (c->mode == CLIENT_TILED || c->is_maximized)) {
+        wm_reflow_all(st);
+    }
     frame_render(st, c);
     ewmh_sync_client_state_all(st->dpy, c);
     wm_send_synthetic_configure_notify(st, c);
@@ -232,8 +235,15 @@ void wm_show_hung_prompt(WmState *st, Client *c) {
             st->close_prompt.x += mon_x;
             st->close_prompt.y += mon_y;
             XMoveWindow(st->dpy, st->close_prompt.win, st->close_prompt.x, st->close_prompt.y);
-            XFlush(st->dpy);
         }
+        if (!st->alttab.is_visible && !st->desktop_menu.is_visible && !st->drag.client &&
+            st->root != None) {
+            if (XGrabKeyboard(st->dpy, st->root, True, GrabModeAsync, GrabModeAsync,
+                              CurrentTime) == GrabSuccess) {
+                st->close_prompt.has_kbd_grab = 1;
+            }
+        }
+        XFlush(st->dpy);
     }
 }
 
@@ -293,6 +303,9 @@ void wm_client_call_back_slot(WmState *st, int slot) {
 void wm_toggle_maximize_client(WmState *st, Client *c) {
     if (!st || !st->dpy || !c || !c->can_fullscreen || c->is_fullscreen) return;
     if (!(c->mwm_funcs & MWM_ALLOW_MAX)) return;
+    if (c->is_shaded) {
+        wm_set_client_shaded(st, c, 0);
+    }
     LayoutConfig mon_cfg;
     wm_monitor_layout_for_client(st, c, &mon_cfg);
     client_toggle_maximize(st->dpy, c, &mon_cfg);

@@ -72,10 +72,14 @@ void wm_monitor_layout_for_client(WmState *st, const Client *c, LayoutConfig *ou
 void wm_apply_bsp_rect_to_client(const WmState *st, Client *c, BspRect r) {
     (void)st;
     if (!c) return;
+    int target_h = (r.height >= 10) ? r.height : 10;
     c->x = r.x;
     c->y = r.y;
     c->width = (r.width >= 10) ? r.width : 10;
-    c->height = (r.height >= 10) ? r.height : 10;
+    c->height = target_h;
+    if (c->is_shaded && !c->is_fullscreen) {
+        c->saved_shade_h = target_h;
+    }
 }
 
 static BspRect mon_cfg_bsp_bounds(const LayoutConfig *mon_cfg) {
@@ -211,7 +215,7 @@ int wm_bsp_preview_float_slot(WmState *st, int ws, const LayoutConfig *mon_cfg,
     int cap = 0;
     for (Client *curr = st->clients; curr; curr = curr->next) {
         if (curr == exclude || curr->is_minimized || curr->is_fullscreen ||
-            curr->is_splash || curr->transient_for != None) continue;
+            curr->is_splash || curr->transient_for != None || curr->is_group_transient) continue;
         if (!curr->is_sticky && curr->workspace != ws) continue;
         if (st->monitor_count > 0 && wm_client_monitor_idx(st, curr) != m) continue;
         cap++;
@@ -226,7 +230,7 @@ int wm_bsp_preview_float_slot(WmState *st, int ws, const LayoutConfig *mon_cfg,
             int n = 0;
             for (Client *curr = st->clients; curr && n < cap; curr = curr->next) {
                 if (curr == exclude || curr->is_minimized || curr->is_fullscreen ||
-                    curr->is_splash || curr->transient_for != None) continue;
+                    curr->is_splash || curr->transient_for != None || curr->is_group_transient) continue;
                 if (!curr->is_sticky && curr->workspace != ws) continue;
                 if (st->monitor_count > 0 && wm_client_monitor_idx(st, curr) != m) continue;
                 arr[n++] = curr;
@@ -554,6 +558,9 @@ void wm_reflow_all(WmState *st) {
                 c->y = mon_cfg.mon_y + mon_cfg.top_inset;
                 c->width = mw;
                 c->height = mh;
+                if (c->is_shaded && !c->is_fullscreen) {
+                    c->saved_shade_h = mh;
+                }
             }
             wm_client_sync_geometry(st, c);
         }
@@ -689,7 +696,8 @@ void wm_apply_new_window_behavior_change(WmState *st, ClientMode next_mode) {
             for (int i = n - 1; i >= 0; i--) {
                 Client *c = arr[i];
                 if (c->is_minimized || c->is_fullscreen || c->is_maximized ||
-                    c->is_splash || !c->can_fullscreen || c->transient_for != None) continue;
+                    c->is_splash || !c->can_fullscreen ||
+                    c->transient_for != None || c->is_group_transient) continue;
                 c->mode = CLIENT_TILED;
                 c->snap_state = SNAP_NONE;
                 ewmh_set_allowed_actions_ex(st->dpy, c->win, (int)c->can_fullscreen);

@@ -13,6 +13,7 @@ typedef void (*PromptCallback)(Window target_win, PromptChoice choice, void *use
 
 typedef struct PromptDialog {
     int is_visible;
+    int has_kbd_grab;
     Window target_win;
     PromptChoice selected;
     Window win;

@@ -316,6 +316,7 @@ static unsigned int resize_dir_cursor_shape(int dir) {
 void wm_start_client_drag(WmState *st, Client *c, int is_resize, int resize_dir,
                           int start_x, int start_y) {
     if (!st || !st->dpy || !c || !ewmh_can_drag_client(c)) return;
+    if (is_resize && c->is_shaded) return;
     if (!is_resize) {
         muzu_client_move(st, c, NULL);
         return;

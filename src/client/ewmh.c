@@ -270,9 +270,13 @@ int ewmh_is_transient_descendant(const Client *child, const Client *ancestor, Cl
             }
         }
         if (cur->is_group_transient) {
-            if (ewmh_is_same_group_transient(cur, ancestor)) return 1;
+            if (ewmh_is_same_group_transient(cur, ancestor) &&
+                (ancestor->is_sticky || cur->is_sticky || ancestor->workspace == cur->workspace)) {
+                return 1;
+            }
             for (Client *p = all; p; p = p->next) {
                 if (!ewmh_is_same_group_transient(cur, p)) continue;
+                if (!p->is_sticky && !cur->is_sticky && p->workspace != cur->workspace) continue;
                 int seen = 0;
                 for (int i = 0; i < qtail; i++) {
                     if (queue[i] == p) { seen = 1; break; }
@@ -314,9 +318,13 @@ static int transient_ancestor_depth(const Client *c, const Client *root, Client 
             }
         }
         if (cur->is_group_transient) {
-            if (ewmh_is_same_group_transient(cur, root)) return cur_d + 1;
+            if (ewmh_is_same_group_transient(cur, root) &&
+                (root->is_sticky || cur->is_sticky || root->workspace == cur->workspace)) {
+                return cur_d + 1;
+            }
             for (Client *p = all; p; p = p->next) {
                 if (!ewmh_is_same_group_transient(cur, p)) continue;
+                if (!p->is_sticky && !cur->is_sticky && p->workspace != cur->workspace) continue;
                 int seen = 0;
                 for (int i = 0; i < qtail; i++) {
                     if (queue[i] == p) { seen = 1; break; }

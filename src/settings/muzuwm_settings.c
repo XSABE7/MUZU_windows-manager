@@ -356,7 +356,7 @@ static void load_settings(SettingsApp *app) {
     add_item(app, PAGE_THEME,      "theme_mode",           _("Palette mode"),             KIND_ENUM, "light", 0, 0, 0, OPT_THEME_MODE, 2);
     add_item(app, PAGE_THEME,      "enable_ssd",           _("Window borders (SSD)"),     KIND_BOOL, "1", 0, 1, 1, NULL, 0);
     add_item(app, PAGE_THEME,      "ob_theme",             _("Openbox theme"),            KIND_ENUM, "Clearlooks-3.4", 0, 0, 0, app->theme_ptrs, app->theme_count);
-    add_item(app, PAGE_THEME,      "title_layout",         _("Title layout (NLIMCD)"),    KIND_TEXT, "NLIMC", 0, 0, 0, NULL, 0);
+    add_item(app, PAGE_THEME,      "title_layout",         _("Title layout (NLIMCDS)"),   KIND_TEXT, "NLIMC", 0, 0, 0, NULL, 0);
 
     rebuild_page_items(app);
 }
@@ -365,7 +365,7 @@ static int validate_item_text(const SettingItem *it) {
     if (it->value[0] == '\0') return 0;
     if (strcmp(it->key, "title_layout") == 0) {
         for (size_t i = 0; it->value[i]; i++) {
-            if (!strchr("NLIMCD", (char)toupper((unsigned char)it->value[i]))) return 0;
+            if (!strchr("NLIMCDS", (char)toupper((unsigned char)it->value[i]))) return 0;
         }
         return 1;
     }

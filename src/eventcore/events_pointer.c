@@ -94,7 +94,7 @@ void ev_handle_button_press(WmState *st, XEvent *ev) {
                 muzu_client_move(st, c, ev);
             }
         } else if (mb->type == SHORTCUT_ACT_RESIZE_WINDOW) {
-            if (ewmh_can_drag_client(c) && c->can_resize) {
+            if (ewmh_can_drag_client(c) && c->can_resize && !c->is_shaded) {
                 int rdir = wm_resolve_resize_dir(c->x, c->y, c->width, c->height,
                                                  ev->xbutton.x_root, ev->xbutton.y_root);
                 wm_start_client_drag(st, c, 1, rdir,

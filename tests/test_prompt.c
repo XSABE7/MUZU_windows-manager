@@ -48,12 +48,14 @@ static void test_prompt_show_and_keyboard_toggle(Display *dpy, RrTheme *ob_theme
     PromptDialog p;
     prompt_init(&p, ob_theme, record_cb, &ctx);
     assert(p.is_visible == 0);
+    assert(p.has_kbd_grab == 0);
     assert(p.selected == PROMPT_WAIT);
 
     Window fake_target = 0x12345UL;
     int ok = prompt_show(dpy, &p, fake_target, "Hung Thai Window ทดสอบ", 1280, 720);
     assert(ok == 1);
     assert(p.is_visible == 1);
+    assert(p.has_kbd_grab == 0);
     assert(p.win != None);
     assert(p.target_win == fake_target);
     assert(p.selected == PROMPT_WAIT);
@@ -252,6 +254,31 @@ static void test_prompt_ignores_modified_shortcuts(Display *dpy, RrTheme *ob_the
     prompt_hide(dpy, &p);
 }
 
+static void test_prompt_hide_clears_kbd_grab(Display *dpy, RrTheme *ob_theme) {
+    TestCbCtx ctx;
+    memset(&ctx, 0, sizeof(ctx));
+
+    PromptDialog p;
+    prompt_init(&p, ob_theme, record_cb, &ctx);
+    assert(p.has_kbd_grab == 0);
+    assert(prompt_show(dpy, &p, 0xD01UL, "Grab Test", 1280, 720) == 1);
+    assert(p.has_kbd_grab == 0);
+
+    Window root = DefaultRootWindow(dpy);
+    if (XGrabKeyboard(dpy, root, True, GrabModeAsync, GrabModeAsync, CurrentTime) == GrabSuccess) {
+        p.has_kbd_grab = 1;
+    }
+    prompt_hide(dpy, &p);
+    assert(p.is_visible == 0);
+    assert(p.has_kbd_grab == 0);
+    assert(p.win == None);
+
+    /* Clearing with NULL dpy must still reset has_kbd_grab */
+    p.has_kbd_grab = 1;
+    prompt_hide(NULL, &p);
+    assert(p.has_kbd_grab == 0);
+}
+
 int main(void) {
     muzu_i18n_init("po");
 
@@ -269,6 +296,7 @@ int main(void) {
     test_prompt_background_ipc_ping_timeout_no_popup();
     test_prompt_auto_dismiss_on_ping_reply(dpy, ob_theme);
     test_prompt_ignores_modified_shortcuts(dpy, ob_theme);
+    test_prompt_hide_clears_kbd_grab(dpy, ob_theme);
 
     RrThemeFree(ob_theme);
     if (font) RrFontClose(font);

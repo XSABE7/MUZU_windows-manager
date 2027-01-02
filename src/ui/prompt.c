@@ -211,6 +211,7 @@ static void draw_button(Display *dpy, RrTheme *t,
 void prompt_init(PromptDialog *p, RrTheme *ob_theme, PromptCallback cb, void *userdata) {
     if (!p) return;
     memset(p, 0, sizeof(*p));
+    p->has_kbd_grab = 0;
     p->selected = PROMPT_WAIT;
     p->ob_theme = ob_theme;
     p->callback = cb;
@@ -325,6 +326,10 @@ int prompt_show(Display *dpy, PromptDialog *p, Window target_win, const char *ti
 
 void prompt_hide(Display *dpy, PromptDialog *p) {
     if (!p) return;
+    if (dpy && p->has_kbd_grab) {
+        XUngrabKeyboard(dpy, CurrentTime);
+    }
+    p->has_kbd_grab = 0;
     if (dpy && p->win != None) {
         XDestroyWindow(dpy, p->win);
     }

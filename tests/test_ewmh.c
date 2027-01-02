@@ -167,6 +167,46 @@ static void test_multilevel_nested_modal_picks_deepest(void) {
     client_remove(&head, 823);
 }
 
+static void test_group_transient_cross_workspace_no_bridge(void) {
+    Client *head = NULL;
+    client_add(&head, 841, CLIENT_FLOATING); /* B: sibling on ws 0 */
+    client_add(&head, 842, CLIENT_FLOATING); /* M1: group-transient dialog on ws 1 */
+    client_add(&head, 843, CLIENT_FLOATING); /* M2: modal child of M1 on ws 0 */
+    Client *b = client_find(head, 841);
+    Client *m1 = client_find(head, 842);
+    Client *m2 = client_find(head, 843);
+
+    b->client_leader = 0x400;
+    b->workspace = 0;
+    m1->client_leader = 0x400;
+    m1->is_group_transient = 1;
+    m1->workspace = 1;
+    m2->client_leader = 0x400;
+    m2->transient_for = m1->win;
+    m2->is_modal = 1;
+    m2->workspace = 0;
+
+    /* Off-workspace group-transient M1 (ws 1) must NOT bridge M2 (ws 0) to B (ws 0) */
+    assert(ewmh_is_transient_descendant(m1, b, head) == 0);
+    assert(ewmh_is_transient_descendant(m2, b, head) == 0);
+    assert(ewmh_find_active_modal_descendant(head, b, 0) == NULL);
+
+    /* Moving M1 onto ws 0 or making it sticky restores the bridge */
+    m1->is_sticky = 1;
+    assert(ewmh_is_transient_descendant(m1, b, head) == 1);
+    assert(ewmh_is_transient_descendant(m2, b, head) == 1);
+    assert(ewmh_find_active_modal_descendant(head, b, 0) == m2);
+
+    m1->is_sticky = 0;
+    m1->workspace = 0;
+    assert(ewmh_is_transient_descendant(m2, b, head) == 1);
+    assert(ewmh_find_active_modal_descendant(head, b, 0) == m2);
+
+    client_remove(&head, 841);
+    client_remove(&head, 842);
+    client_remove(&head, 843);
+}
+
 static void test_circular_transient_no_hang(void) {
     Client *head = NULL;
     client_add(&head, 831, CLIENT_FLOATING); /* A */
@@ -779,6 +819,7 @@ int main(void) {
 
     test_group_leader_normal_windows_independent();
     test_group_transient_modal_redirects_focus();
+    test_group_transient_cross_workspace_no_bridge();
     test_multilevel_nested_modal_picks_deepest();
     test_circular_transient_no_hang();
 

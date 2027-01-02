@@ -211,7 +211,7 @@ void ev_handle_client_message(WmState *st, XEvent *ev) {
                     muzu_client_resize_keyboard(st, c);
                 }
             } else if (dir >= WM_MOVERESIZE_SIZE_TOPLEFT &&
-                       dir <= WM_MOVERESIZE_SIZE_LEFT && c->can_resize) {
+                       dir <= WM_MOVERESIZE_SIZE_LEFT && c->can_resize && !c->is_shaded) {
                 wm_set_focused_client(st, c);
                 wm_raise_client_with_transients(st, c);
                 wm_start_client_drag(st, c, 1, dir, sx, sy);

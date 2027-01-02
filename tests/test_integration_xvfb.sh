@@ -2523,6 +2523,43 @@ int main(void) {
     assert(attr_after.height == attr_before.height);
     assert(prop_has_window(dpy, root, a_client_list, w1) == 1);
 
+    /* Shade blocks _NET_WM_MOVERESIZE resize, and maximize unshades cleanly */
+    Atom a_moveresize = XInternAtom(dpy, "_NET_WM_MOVERESIZE", False);
+    Atom a_maxv = XInternAtom(dpy, "_NET_WM_STATE_MAXIMIZED_VERT", False);
+    Atom a_maxh = XInternAtom(dpy, "_NET_WM_STATE_MAXIMIZED_HORZ", False);
+    send_cm(dpy, root, w1, a_state, 1, (long)a_shaded, 0, 0, 0);
+    for (int i = 0; i < 40; i++) {
+        if (prop_has_atom(dpy, w1, a_state, a_shaded)) break;
+        usleep(25000);
+    }
+    assert(prop_has_atom(dpy, w1, a_state, a_shaded) == 1);
+    XWindowAttributes attr_mr;
+    assert(XGetWindowAttributes(dpy, qgrand, &attr_mr) != 0);
+    int shaded_h = attr_mr.height;
+    assert(shaded_h > 0 && shaded_h <= 64);
+    send_cm(dpy, root, w1, a_moveresize, 100, 100, 4 /* SIZE_BOTTOMRIGHT */, 1, 1);
+    usleep(80000);
+    assert(XGetWindowAttributes(dpy, qgrand, &attr_mr) != 0);
+    assert(attr_mr.height == shaded_h);
+    send_cm(dpy, root, w1, a_state, 1, (long)a_maxv, (long)a_maxh, 0, 0);
+    for (int i = 0; i < 40; i++) {
+        if (!prop_has_atom(dpy, w1, a_state, a_shaded) &&
+            prop_has_atom(dpy, w1, a_state, a_maxv)) break;
+        usleep(25000);
+    }
+    assert(prop_has_atom(dpy, w1, a_state, a_shaded) == 0);
+    assert(prop_has_atom(dpy, w1, a_state, a_maxv) == 1);
+    assert(XGetWindowAttributes(dpy, qgrand, &attr_after) != 0);
+    assert(attr_after.height > attr_before.height);
+    send_cm(dpy, root, w1, a_state, 0, (long)a_maxv, (long)a_maxh, 0, 0);
+    for (int i = 0; i < 40; i++) {
+        if (!prop_has_atom(dpy, w1, a_state, a_maxv)) break;
+        usleep(25000);
+    }
+    assert(prop_has_atom(dpy, w1, a_state, a_maxv) == 0);
+    assert(XGetWindowAttributes(dpy, qgrand, &attr_after) != 0);
+    assert(attr_after.height == attr_before.height);
+
     /* _NET_WM_FULLSCREEN_MONITORS accepts valid [0,0,0,0] and ignores invalid [9,9,9,9] */
     send_cm(dpy, root, w1, a_fm, 0, 0, 0, 0, 0);
     usleep(100000);

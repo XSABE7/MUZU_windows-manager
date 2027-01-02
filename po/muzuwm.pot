@@ -178,7 +178,7 @@ msgid "Openbox theme"
 msgstr ""
 
 #: src/settings/muzuwm_settings.c:359
-msgid "Title layout (NLIMCD)"
+msgid "Title layout (NLIMCDS)"
 msgstr ""
 
 #: src/settings/muzuwm_settings.c:393

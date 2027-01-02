@@ -177,8 +177,8 @@ msgid "Openbox theme"
 msgstr "ธีม Openbox"
 
 #: src/settings/muzuwm_settings.c:359
-msgid "Title layout (NLIMCD)"
-msgstr "รูปแบบแถบชื่อ (NLIMCD)"
+msgid "Title layout (NLIMCDS)"
+msgstr "รูปแบบแถบชื่อ (NLIMCDS)"
 
 #: src/settings/muzuwm_settings.c:393
 #, c-format
