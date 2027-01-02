@@ -71,19 +71,27 @@ int ewmh_client_layer(const Client *c);
 // Stable ascending sort by ewmh_client_layer (bottom -> top)
 void ewmh_sort_clients_by_layer(Client **list, int count);
 
-// Effective layer including transient_for ancestors (cycle-guarded)
+// Returns 1 if transient_for marks a window as transient for its whole window group
+// (WM_TRANSIENT_FOR == root or == client_leader, excluding self-transients)
+int ewmh_client_is_group_transient(Window win, Window transient_for, Window root, Window client_leader);
+
+// Returns 1 strictly when candidate has is_group_transient == 1 and target belongs
+// to candidate's WM_CLIENT_LEADER group (never links two ordinary or two group-transient windows)
+int ewmh_is_same_group_transient(const Client *candidate, const Client *target);
+
+// Effective layer including transient_for and group-transient ancestors (cycle-guarded)
 int ewmh_effective_client_layer(const Client *c, Client *all);
 
 // Stable ascending sort by ewmh_effective_client_layer (bottom -> top)
 void ewmh_sort_clients_by_effective_layer(Client **list, int count, Client *all);
 
-// Returns 1 if child is a transient descendant of ancestor (cycle-guarded)
+// Returns 1 if child is a transient (or group-transient) descendant of ancestor (cycle-guarded)
 int ewmh_is_transient_descendant(const Client *child, const Client *ancestor, Client *all);
 
 // Sort clients bottom -> top by effective layer while keeping transient children above parents
 void ewmh_sort_clients_with_transients(Client **list, int count, Client *all);
 
-// Find deepest visible non-minimized modal transient descendant of parent (or NULL)
+// Find deepest visible non-minimized modal transient or group-transient descendant of parent (or NULL)
 Client *ewmh_find_active_modal_descendant(Client *all, const Client *parent, int current_ws);
 
 // Wrap-safe X11 Time comparison: returns 1 if a is strictly older than b

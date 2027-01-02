@@ -57,6 +57,8 @@ void client_add(Client **head, Window win, ClientMode mode) {
     c->user_time_win = None;
     c->ignore_unmap = 0;
     c->transient_for = None;
+    c->client_leader = None;
+    c->is_group_transient = 0;
 
     int used_slots[16] = {0};
     for (Client *curr = *head; curr; curr = curr->next) {

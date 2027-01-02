@@ -213,7 +213,7 @@ void wm_raise_client_with_transients(WmState *st, Client *target_c) {
         for (Client *c = st->clients; c; c = c->next) {
             if (client_is_hidden(c)) continue;
             if (!c->is_sticky && c->workspace != target_c->workspace) continue;
-            if (c->transient_for != cur->win) continue;
+            if (c->transient_for != cur->win && !ewmh_is_same_group_transient(c, cur)) continue;
             int seen = 0;
             for (int i = 0; i < qtail; i++) {
                 if (queue[i] == c) { seen = 1; break; }

@@ -8,6 +8,201 @@
 #include "wm.h"
 #include "ewmh.h"
 
+static void test_group_leader_normal_windows_independent(void) {
+    Client *head = NULL;
+    client_add(&head, 801, CLIENT_FLOATING);
+    client_add(&head, 802, CLIENT_FLOATING);
+    Client *a = client_find(head, 801);
+    Client *b = client_find(head, 802);
+
+    assert(a->client_leader == None && a->is_group_transient == 0);
+    assert(b->client_leader == None && b->is_group_transient == 0);
+
+    a->client_leader = 0x100;
+    b->client_leader = 0x100;
+    a->is_group_transient = 0;
+    b->is_group_transient = 0;
+    a->is_modal = 1;
+    a->workspace = 0;
+    b->workspace = 0;
+
+    assert(ewmh_client_is_group_transient(a->win, None, 0x1, a->client_leader) == 0);
+    assert(ewmh_client_is_group_transient(a->win, a->win, 0x1, a->win) == 0);
+    assert(ewmh_client_is_group_transient(a->win, 0x1, 0x1, a->client_leader) == 1);
+    assert(ewmh_client_is_group_transient(a->win, 0x100, 0x1, a->client_leader) == 1);
+    assert(ewmh_client_is_group_transient(a->win, 0x999, 0x1, a->client_leader) == 0);
+
+    assert(ewmh_is_same_group_transient(a, b) == 0);
+    assert(ewmh_is_same_group_transient(b, a) == 0);
+    assert(ewmh_is_transient_descendant(a, b, head) == 0);
+    assert(ewmh_is_transient_descendant(b, a, head) == 0);
+    assert(ewmh_find_active_modal_descendant(head, b, 0) == NULL);
+
+    /* Ordinary windows sharing WM_CLIENT_LEADER do not leak layers or force stacking order. */
+    a->is_above = 1;
+    assert(ewmh_effective_client_layer(b, head) == 1);
+    Client *order[2] = { a, b };
+    a->is_above = 0;
+    ewmh_sort_clients_with_transients(order, 2, head);
+    assert(order[0] == a && order[1] == b);
+
+    client_remove(&head, 801);
+    client_remove(&head, 802);
+}
+
+static void test_group_transient_modal_redirects_focus(void) {
+    Client *head = NULL;
+    client_add(&head, 811, CLIENT_FLOATING); /* B: sibling sharing leader */
+    client_add(&head, 812, CLIENT_FLOATING); /* M: group-transient modal */
+    client_add(&head, 813, CLIENT_FLOATING); /* X: unrelated leader */
+    client_add(&head, 814, CLIENT_FLOATING); /* M2: peer group-transient modal */
+    client_add(&head, 0x100, CLIENT_FLOATING); /* L: leader window itself */
+    Client *b = client_find(head, 811);
+    Client *m = client_find(head, 812);
+    Client *x = client_find(head, 813);
+    Client *m2 = client_find(head, 814);
+    Client *l = client_find(head, 0x100);
+
+    b->client_leader = 0x100;
+    b->workspace = 0;
+    m->client_leader = 0x100;
+    m->is_group_transient = 1;
+    m->is_modal = 1;
+    m->workspace = 0;
+    x->client_leader = 0x200;
+    x->workspace = 0;
+    m2->client_leader = 0x100;
+    m2->is_group_transient = 1;
+    m2->is_modal = 0; /* keep m as the sole active modal when asserting == m */
+    m2->workspace = 0;
+    l->workspace = 0;
+
+    assert(ewmh_is_same_group_transient(m, b) == 1);
+    assert(ewmh_is_same_group_transient(m, l) == 1);
+    assert(ewmh_is_same_group_transient(m, x) == 0);
+    assert(ewmh_is_same_group_transient(m, m2) == 0);
+    assert(ewmh_is_same_group_transient(m2, m) == 0);
+    assert(ewmh_is_transient_descendant(m, b, head) == 1);
+    assert(ewmh_is_transient_descendant(b, m, head) == 0);
+    assert(ewmh_find_active_modal_descendant(head, b, 0) == m);
+    assert(ewmh_find_active_modal_descendant(head, l, 0) == m);
+    assert(ewmh_find_active_modal_descendant(head, x, 0) == NULL);
+    assert(ewmh_find_active_modal_descendant(head, m, 0) == NULL);
+
+    /* Peer group-transient modal must not mutually block m either. */
+    m2->is_modal = 1;
+    assert(ewmh_find_active_modal_descendant(head, m, 0) == NULL);
+    assert(ewmh_find_active_modal_descendant(head, m2, 0) == NULL);
+    m2->is_modal = 0;
+
+    /* Different workspace must not redirect focus. */
+    assert(ewmh_find_active_modal_descendant(head, b, 1) == NULL);
+
+    /* Group-transient dialog sorts above its group sibling. */
+    Client *arr[2] = { m, b };
+    ewmh_sort_clients_with_transients(arr, 2, head);
+    assert(arr[0] == b && arr[1] == m);
+
+    /* Group-transient dialog inherits group layer. */
+    b->is_above = 1;
+    assert(ewmh_effective_client_layer(m, head) == 2);
+
+    /* Hidden/minimized group-transient modal is skipped. */
+    m->is_minimized = 1;
+    m2->is_minimized = 1;
+    assert(ewmh_find_active_modal_descendant(head, b, 0) == NULL);
+
+    /* Explicit NULL client_leader on group-transient must not capture unrelated windows. */
+    m->is_minimized = 0;
+    m->client_leader = None;
+    assert(ewmh_is_same_group_transient(m, b) == 0);
+    assert(ewmh_find_active_modal_descendant(head, b, 0) == NULL);
+
+    client_remove(&head, 811);
+    client_remove(&head, 812);
+    client_remove(&head, 813);
+    client_remove(&head, 814);
+    client_remove(&head, 0x100);
+}
+
+static void test_multilevel_nested_modal_picks_deepest(void) {
+    Client *head = NULL;
+    client_add(&head, 821, CLIENT_FLOATING); /* P */
+    client_add(&head, 822, CLIENT_FLOATING); /* M1 */
+    client_add(&head, 823, CLIENT_FLOATING); /* M2 */
+    Client *p = client_find(head, 821);
+    Client *m1 = client_find(head, 822);
+    Client *m2 = client_find(head, 823);
+
+    p->workspace = 0;
+    m1->workspace = 0;
+    m1->transient_for = p->win;
+    m1->is_modal = 1;
+    m2->workspace = 0;
+    m2->transient_for = m1->win;
+    m2->is_modal = 1;
+
+    assert(ewmh_find_active_modal_descendant(head, p, 0) == m2);
+    m2->is_minimized = 1;
+    assert(ewmh_find_active_modal_descendant(head, p, 0) == m1);
+    m2->is_minimized = 0;
+    m2->ws_hidden = 1;
+    assert(ewmh_find_active_modal_descendant(head, p, 0) == m1);
+    m2->ws_hidden = 0;
+    m2->hidden_by_show_desktop = 1;
+    assert(ewmh_find_active_modal_descendant(head, p, 0) == m1);
+
+    /* Explicit modal child stacked on top of a group-transient modal picks deepest (M2). */
+    p->client_leader = 0x300;
+    m1->client_leader = 0x300;
+    m1->transient_for = None;
+    m1->is_group_transient = 1;
+    m2->hidden_by_show_desktop = 0;
+    assert(ewmh_find_active_modal_descendant(head, p, 0) == m2);
+    m2->is_minimized = 1;
+    assert(ewmh_find_active_modal_descendant(head, p, 0) == m1);
+
+    client_remove(&head, 821);
+    client_remove(&head, 822);
+    client_remove(&head, 823);
+}
+
+static void test_circular_transient_no_hang(void) {
+    Client *head = NULL;
+    client_add(&head, 831, CLIENT_FLOATING); /* A */
+    client_add(&head, 832, CLIENT_FLOATING); /* B */
+    client_add(&head, 833, CLIENT_FLOATING); /* C */
+    Client *a = client_find(head, 831);
+    Client *b = client_find(head, 832);
+    Client *c = client_find(head, 833);
+
+    a->transient_for = b->win;
+    b->transient_for = c->win;
+    c->transient_for = a->win;
+    a->is_modal = 1;
+    b->is_modal = 1;
+    c->is_modal = 1;
+    a->workspace = 0;
+    b->workspace = 0;
+    c->workspace = 0;
+    c->is_above = 1;
+
+    assert(ewmh_effective_client_layer(a, head) == 2);
+    assert(ewmh_effective_client_layer(b, head) == 2);
+    assert(ewmh_effective_client_layer(c, head) == 2);
+
+    Client *cyc[3] = { c, b, a };
+    ewmh_sort_clients_with_transients(cyc, 3, head);
+    assert(cyc[0] != NULL && cyc[1] != NULL && cyc[2] != NULL);
+
+    Client *m = ewmh_find_active_modal_descendant(head, a, 0);
+    assert(m == b || m == c);
+
+    client_remove(&head, 831);
+    client_remove(&head, 832);
+    client_remove(&head, 833);
+}
+
 int main(void) {
     // Test 1: _NET_WM_STATE action resolution (0=REMOVE, 1=ADD, 2=TOGGLE)
     assert(ewmh_resolve_state_action(0, 1) == 0);
@@ -550,6 +745,12 @@ int main(void) {
     client_remove(&t_head, 705);
 
     client_remove(&head, 501);
+
+    test_group_leader_normal_windows_independent();
+    test_group_transient_modal_redirects_focus();
+    test_multilevel_nested_modal_picks_deepest();
+    test_circular_transient_no_hang();
+
     printf("test_ewmh passed!\n");
     return 0;
 }

@@ -181,69 +181,143 @@ void ewmh_sort_clients_by_layer(Client **list, int count) {
     }
 }
 
+int ewmh_client_is_group_transient(Window win, Window transient_for, Window root, Window client_leader) {
+    if (transient_for == None || transient_for == win) return 0;
+    if (root != None && transient_for == root) return 1;
+    if (client_leader != None && transient_for == client_leader) return 1;
+    return 0;
+}
+
+int ewmh_is_same_group_transient(const Client *candidate, const Client *target) {
+    if (!candidate || !target || candidate == target) return 0;
+    if (!candidate->is_group_transient) return 0;
+    if (candidate->client_leader == None) return 0;
+    if (target->is_group_transient) return 0;
+    return (target->client_leader == candidate->client_leader ||
+            target->win == candidate->client_leader) ? 1 : 0;
+}
+
 int ewmh_effective_client_layer(const Client *c, Client *all) {
     int best = ewmh_client_layer(c);
-    if (!c || c->transient_for == None || !all) return best;
-    const Client *visited[64];
-    int vcount = 0;
-    visited[vcount++] = c;
-    Window parent_win = c->transient_for;
-    while (parent_win != None && vcount < 64) {
-        Client *p = client_find(all, parent_win);
-        if (!p) break;
-        int seen = 0;
-        for (int i = 0; i < vcount; i++) {
-            if (visited[i] == p) { seen = 1; break; }
+    if (!c || !all) return best;
+    if (c->transient_for == None && !c->is_group_transient) return best;
+    const Client *queue[64];
+    int qhead = 0, qtail = 0;
+    queue[qtail++] = c;
+    while (qhead < qtail) {
+        const Client *cur = queue[qhead++];
+        if (cur->transient_for != None) {
+            Client *p = client_find(all, cur->transient_for);
+            if (p) {
+                int seen = 0;
+                for (int i = 0; i < qtail; i++) {
+                    if (queue[i] == p) { seen = 1; break; }
+                }
+                if (!seen && qtail < 64) {
+                    queue[qtail++] = p;
+                    int pl = ewmh_client_layer(p);
+                    if (pl > best) best = pl;
+                }
+            }
         }
-        if (seen) break;
-        visited[vcount++] = p;
-        int pl = ewmh_client_layer(p);
-        if (pl > best) best = pl;
-        parent_win = p->transient_for;
+        if (cur->is_group_transient) {
+            for (Client *p = all; p; p = p->next) {
+                if (!ewmh_is_same_group_transient(cur, p)) continue;
+                if (!p->is_sticky && !cur->is_sticky && p->workspace != cur->workspace) continue;
+                int seen = 0;
+                for (int i = 0; i < qtail; i++) {
+                    if (queue[i] == p) { seen = 1; break; }
+                }
+                if (!seen && qtail < 64) {
+                    queue[qtail++] = p;
+                    int pl = ewmh_client_layer(p);
+                    if (pl > best) best = pl;
+                }
+            }
+        }
     }
     return best;
 }
 
 int ewmh_is_transient_descendant(const Client *child, const Client *ancestor, Client *all) {
     if (!child || !ancestor || child == ancestor || !all) return 0;
-    const Client *visited[64];
-    int vcount = 0;
-    visited[vcount++] = child;
-    Window parent_win = child->transient_for;
-    while (parent_win != None && vcount < 64) {
-        if (parent_win == ancestor->win) return 1;
-        Client *p = client_find(all, parent_win);
-        if (!p) break;
-        int seen = 0;
-        for (int i = 0; i < vcount; i++) {
-            if (visited[i] == p) { seen = 1; break; }
+    const Client *queue[64];
+    int qhead = 0, qtail = 0;
+    queue[qtail++] = child;
+    while (qhead < qtail) {
+        const Client *cur = queue[qhead++];
+        if (cur->transient_for != None) {
+            if (cur->transient_for == ancestor->win) return 1;
+            Client *p = client_find(all, cur->transient_for);
+            if (p) {
+                int seen = 0;
+                for (int i = 0; i < qtail; i++) {
+                    if (queue[i] == p) { seen = 1; break; }
+                }
+                if (!seen && qtail < 64) {
+                    queue[qtail++] = p;
+                }
+            }
         }
-        if (seen) break;
-        visited[vcount++] = p;
-        parent_win = p->transient_for;
+        if (cur->is_group_transient) {
+            if (ewmh_is_same_group_transient(cur, ancestor)) return 1;
+            for (Client *p = all; p; p = p->next) {
+                if (!ewmh_is_same_group_transient(cur, p)) continue;
+                int seen = 0;
+                for (int i = 0; i < qtail; i++) {
+                    if (queue[i] == p) { seen = 1; break; }
+                }
+                if (!seen && qtail < 64) {
+                    queue[qtail++] = p;
+                }
+            }
+        }
     }
     return 0;
 }
 
 static int transient_ancestor_depth(const Client *c, const Client *root, Client *all) {
-    if (!c || !root || !all) return -1;
-    const Client *visited[64];
-    int vcount = 0;
-    int depth = 0;
-    visited[vcount++] = c;
-    Window parent_win = c->transient_for;
-    while (parent_win != None && vcount < 64) {
-        depth++;
-        if (parent_win == root->win) return depth;
-        Client *p = client_find(all, parent_win);
-        if (!p) break;
-        int seen = 0;
-        for (int i = 0; i < vcount; i++) {
-            if (visited[i] == p) { seen = 1; break; }
+    if (!c || !root || !all || c == root) return -1;
+    const Client *queue[64];
+    int depths[64];
+    int qhead = 0, qtail = 0;
+    queue[qtail] = c;
+    depths[qtail] = 0;
+    qtail++;
+    while (qhead < qtail) {
+        const Client *cur = queue[qhead];
+        int cur_d = depths[qhead];
+        qhead++;
+        if (cur->transient_for != None) {
+            if (cur->transient_for == root->win) return cur_d + 1;
+            Client *p = client_find(all, cur->transient_for);
+            if (p) {
+                int seen = 0;
+                for (int i = 0; i < qtail; i++) {
+                    if (queue[i] == p) { seen = 1; break; }
+                }
+                if (!seen && qtail < 64) {
+                    queue[qtail] = p;
+                    depths[qtail] = cur_d + 1;
+                    qtail++;
+                }
+            }
         }
-        if (seen) break;
-        visited[vcount++] = p;
-        parent_win = p->transient_for;
+        if (cur->is_group_transient) {
+            if (ewmh_is_same_group_transient(cur, root)) return cur_d + 1;
+            for (Client *p = all; p; p = p->next) {
+                if (!ewmh_is_same_group_transient(cur, p)) continue;
+                int seen = 0;
+                for (int i = 0; i < qtail; i++) {
+                    if (queue[i] == p) { seen = 1; break; }
+                }
+                if (!seen && qtail < 64) {
+                    queue[qtail] = p;
+                    depths[qtail] = cur_d + 1;
+                    qtail++;
+                }
+            }
+        }
     }
     return -1;
 }
@@ -253,7 +327,7 @@ Client *ewmh_find_active_modal_descendant(Client *all, const Client *parent, int
     Client *best = NULL;
     int best_depth = 0;
     for (Client *c = all; c; c = c->next) {
-        if (c == parent || !c->is_modal || c->is_minimized || c->ws_hidden) continue;
+        if (c == parent || !c->is_modal || client_is_hidden(c)) continue;
         if (!c->is_sticky && c->workspace != current_ws) continue;
         int d = transient_ancestor_depth(c, parent, all);
         if (d > best_depth) {

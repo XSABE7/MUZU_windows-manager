@@ -182,19 +182,25 @@ static void handle_unmap_or_destroy(WmState *st, XEvent *ev) {
             if (w != c->win) {
                 return;
             }
-            if (!ev->xunmap.send_event &&
-                ev->xunmap.event != c->win &&
-                ev->xunmap.event != c->plate &&
-                ev->xunmap.event != st->root) {
-                return;
-            }
-            if (!ev->xunmap.send_event && c->ignore_unmap > 0) {
-                c->ignore_unmap--;
-                return;
-            }
-            if (c->is_minimized || c->ws_hidden || c->hidden_by_show_desktop ||
-                (!c->is_sticky && c->workspace != st->cfg.current_workspace)) {
-                return;
+            /* ICCCM 4.1.4: synthetic UnmapNotify (send_event == True) signals explicit
+             * transition to WithdrawnState and must always unmanage the client, even if
+             * currently minimized or on another workspace. Non-synthetic UnmapNotify events
+             * may originate from our own XUnmapWindow/XReparentWindow calls and consume
+             * ignore_unmap instead. */
+            if (!ev->xunmap.send_event) {
+                if (ev->xunmap.event != c->win &&
+                    ev->xunmap.event != c->plate &&
+                    ev->xunmap.event != st->root) {
+                    return;
+                }
+                if (c->ignore_unmap > 0) {
+                    c->ignore_unmap--;
+                    return;
+                }
+                if (c->is_minimized || c->ws_hidden || c->hidden_by_show_desktop ||
+                    (!c->is_sticky && c->workspace != st->cfg.current_workspace)) {
+                    return;
+                }
             }
         } else if (ev->type == DestroyNotify && w != c->win) {
             return;

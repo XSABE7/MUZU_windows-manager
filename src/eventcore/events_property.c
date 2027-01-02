@@ -134,6 +134,24 @@ void wm_flush_pending_reloads(WmState *st) {
     }
 }
 
+static Window read_client_leader(Display *dpy, Window win, Atom leader_atom) {
+    if (!dpy || win == None || leader_atom == None) return None;
+    Atom actual_type = None;
+    int actual_format = 0;
+    unsigned long nitems = 0, bytes_after = 0;
+    unsigned char *prop = NULL;
+    Window leader = None;
+    if (XGetWindowProperty(dpy, win, leader_atom, 0, 1L, False, XA_WINDOW,
+                           &actual_type, &actual_format, &nitems, &bytes_after,
+                           &prop) == Success && prop) {
+        if (actual_type == XA_WINDOW && actual_format == 32 && nitems >= 1) {
+            leader = (Window)((const unsigned long *)prop)[0];
+        }
+        XFree(prop);
+    }
+    return leader;
+}
+
 static void sync_visible_name(const WmState *st, const Client *c) {
     char raw_buf[1025];
     raw_buf[0] = '\0';
@@ -239,9 +257,23 @@ void ev_handle_property_notify(WmState *st, XEvent *ev) {
                     wm_colormap_install_for_client(st, c);
                 }
             } else if (w == c->win && atom == XA_WM_TRANSIENT_FOR) {
-                Window new_trans = client_get_transient_for(st->dpy, c->win);
-                if (new_trans != c->transient_for) {
-                    c->transient_for = (new_trans != c->win && new_trans != st->root) ? new_trans : None;
+                Window raw_trans = client_get_transient_for(st->dpy, c->win);
+                Window new_trans = (raw_trans != c->win && raw_trans != st->root) ? raw_trans : None;
+                unsigned int new_gt = (unsigned int)ewmh_client_is_group_transient(
+                    c->win, raw_trans, st->root, c->client_leader);
+                if (new_trans != c->transient_for || new_gt != c->is_group_transient) {
+                    c->transient_for = new_trans;
+                    c->is_group_transient = new_gt;
+                    wm_restack_layers(st);
+                }
+            } else if (w == c->win && atom == st->atoms.wm_client_leader) {
+                Window new_leader = read_client_leader(st->dpy, c->win, st->atoms.wm_client_leader);
+                Window raw_trans = client_get_transient_for(st->dpy, c->win);
+                unsigned int new_gt = (unsigned int)ewmh_client_is_group_transient(
+                    c->win, raw_trans, st->root, new_leader);
+                if (new_leader != c->client_leader || new_gt != c->is_group_transient) {
+                    c->client_leader = new_leader;
+                    c->is_group_transient = new_gt;
                     wm_restack_layers(st);
                 }
             } else if (w == c->win && atom == st->atoms.net_wm_user_time) {

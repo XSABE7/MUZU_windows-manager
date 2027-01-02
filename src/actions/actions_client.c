@@ -21,6 +21,24 @@
 #include "workspace.h"
 #include "wm_sync.h"
 
+static Window read_client_leader(Display *dpy, Window win, Atom leader_atom) {
+    if (!dpy || win == None || leader_atom == None) return None;
+    Atom actual_type = None;
+    int actual_format = 0;
+    unsigned long nitems = 0, bytes_after = 0;
+    unsigned char *prop = NULL;
+    Window leader = None;
+    if (XGetWindowProperty(dpy, win, leader_atom, 0, 1L, False, XA_WINDOW,
+                           &actual_type, &actual_format, &nitems, &bytes_after,
+                           &prop) == Success && prop) {
+        if (actual_type == XA_WINDOW && actual_format == 32 && nitems >= 1) {
+            leader = (Window)((const unsigned long *)prop)[0];
+        }
+        XFree(prop);
+    }
+    return leader;
+}
+
 static void sync_visible_name(const WmState *st, const Client *c) {
     char raw_buf[1025];
     raw_buf[0] = '\0';
@@ -269,7 +287,8 @@ void wm_client_manage(WmState *st, Window w) {
     if (!XGetWindowAttributes(d, w, &wa) || wa.override_redirect) return;
 
     WindowType wtype = client_get_window_type(d, w);
-    Window trans = client_get_transient_for(d, w);
+    Window raw_trans = client_get_transient_for(d, w);
+    Window client_leader = read_client_leader(d, w, st->atoms.wm_client_leader);
 
     if (!client_should_manage_as_normal(wtype)) {
         XMapWindow(d, w);
@@ -288,9 +307,8 @@ void wm_client_manage(WmState *st, Window w) {
         can_fs = 0;
     }
 
-    if (trans == w || trans == st->root) {
-        trans = None;
-    }
+    int is_group_trans = ewmh_client_is_group_transient(w, raw_trans, st->root, client_leader);
+    Window trans = (raw_trans != w && raw_trans != st->root) ? raw_trans : None;
     Client *parent = (trans != None) ? client_find(st->clients, trans) : NULL;
 
     int has_explicit_pos = 0;
@@ -370,6 +388,8 @@ void wm_client_manage(WmState *st, Window w) {
     c->is_splash = (wtype == WIN_TYPE_SPLASH) ? 1 : 0;
     c->workspace = parent ? parent->workspace : st->cfg.current_workspace;
     c->transient_for = trans;
+    c->client_leader = client_leader;
+    c->is_group_transient = (unsigned int)is_group_trans;
     c->x = init_x;
     c->y = init_y;
     c->width = win_w;

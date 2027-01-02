@@ -67,6 +67,7 @@ typedef struct Client {
     Window left_grip;
     Window right_grip;
     Window transient_for;
+    Window client_leader;
     uint32_t *icon_data;
     int icon_w, icon_h;
     int icon_geom_x, icon_geom_y, icon_geom_w, icon_geom_h;
@@ -106,6 +107,7 @@ typedef struct Client {
     unsigned int skip_taskbar : 1;
     unsigned int skip_pager : 1;
     unsigned int is_modal : 1;
+    unsigned int is_group_transient : 1;
     unsigned int has_user_time : 1;
     unsigned int can_resize : 1;
     unsigned int hidden_by_show_desktop : 1;
