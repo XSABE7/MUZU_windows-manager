@@ -964,7 +964,15 @@ int main(int argc, char **argv) {
     app.win = XCreateWindow(app.dpy, app.root, 120, 120, WIN_W, WIN_H, 1,
                             RrDepth(app.inst), InputOutput, RrVisual(app.inst),
                             CWColormap | CWBackPixel | CWBorderPixel | CWEventMask, &attrs);
-    XStoreName(app.dpy, app.win, _("MUZUwm Settings"));
+    const char *win_title = _("MUZUwm Settings");
+    XStoreName(app.dpy, app.win, win_title);
+    Atom net_wm_name = XInternAtom(app.dpy, "_NET_WM_NAME", False);
+    Atom utf8_string = XInternAtom(app.dpy, "UTF8_STRING", False);
+    if (net_wm_name != None && utf8_string != None) {
+        XChangeProperty(app.dpy, app.win, net_wm_name, utf8_string, 8,
+                        PropModeReplace, (const unsigned char *)win_title,
+                        (int)strlen(win_title));
+    }
     XSetWMProtocols(app.dpy, app.win, &app.wm_delete, 1);
 
     XSizeHints hints;
