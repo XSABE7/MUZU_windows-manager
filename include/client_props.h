@@ -50,7 +50,8 @@ typedef enum {
     WIN_TYPE_SPLASH,
     WIN_TYPE_DOCK,
     WIN_TYPE_NOTIFICATION,
-    WIN_TYPE_DESKTOP
+    WIN_TYPE_DESKTOP,
+    WIN_TYPE_POPUP
 } WindowType;
 
 // Pure classifier mapping _NET_WM_WINDOW_TYPE atoms and transient hint to WindowType
@@ -75,8 +76,29 @@ void client_center_over_parent(int parent_x, int parent_y, int parent_w, int par
                                int win_w, int win_h,
                                int *out_x, int *out_y, int *out_w, int *out_h);
 
+#define MWM_ALLOW_RESIZE (1U << 0)
+#define MWM_ALLOW_MOVE   (1U << 1)
+#define MWM_ALLOW_MIN    (1U << 2)
+#define MWM_ALLOW_MAX    (1U << 3)
+#define MWM_ALLOW_CLOSE  (1U << 4)
+#define MWM_ALLOW_ALL    (MWM_ALLOW_RESIZE | MWM_ALLOW_MOVE | MWM_ALLOW_MIN | MWM_ALLOW_MAX | MWM_ALLOW_CLOSE)
+
 // Parse Motif WM hints decorations flag (returns 0 if decorations explicitly disabled, 1 otherwise)
 int client_parse_motif_decorations(const unsigned long *hints, unsigned long nitems);
+
+// Parse Motif WM hints functions bitmask into MWM_ALLOW_* flags
+unsigned int client_parse_motif_functions(const unsigned long *hints, unsigned long nitems);
+
+// Query _MOTIF_WM_HINTS functions bitmask on win
+unsigned int client_get_motif_functions(Display *dpy, Window win);
+int client_get_motif_decorations(Display *dpy, Window win);
+int client_should_decorate(int is_csd, int is_splash, int is_borderless, int mwm_decor, int is_shaped);
+
+// Read _NET_WM_PID (CARDINAL 32) from win; returns 0 if absent
+unsigned long client_get_pid(Display *dpy, Window win, Atom pid_atom);
+
+// Read an XA_STRING / UTF8_STRING property into out (empty string if absent)
+int client_get_string_prop(Display *dpy, Window win, Atom prop, char *out, size_t maxlen);
 
 // Determine if window uses Client-Side Decorations (CSD / Motif decorations = 0 / _GTK_FRAME_EXTENTS)
 int client_is_csd(Display *dpy, Window win);
@@ -87,6 +109,16 @@ int client_size_hints_allow_fullscreen(long flags, int min_w, int min_h, int max
 
 // Query WM_NORMAL_HINTS and dialog state; returns 1 when dpy is NULL or win is None
 int client_supports_fullscreen(Display *dpy, Window win);
+
+// Pure policy: returns 0 only for fixed-size windows (PMinSize == PMaxSize on both axes)
+int client_size_hints_allow_resize(long flags, int min_w, int min_h, int max_w, int max_h);
+
+// Query WM_NORMAL_HINTS to determine if window can be resized
+int client_supports_resize(Display *dpy, Window win);
+
+// Resolve ICCCM PAspect ratio hints safely into SizeLimits
+void client_resolve_aspect_hints(long flags, int min_num, int min_den,
+                                 int max_num, int max_den, SizeLimits *out);
 
 // Resolve outer-frame resize limits combining WM_NORMAL_HINTS and monitor workarea.
 // Uses app's PMinSize when provided; otherwise falls back to default_min_w/default_min_h.
@@ -111,10 +143,6 @@ void client_get_size_limits_ex(Display *dpy, Window win, int work_w, int work_h,
                                int top_inset_h, int default_min_w, int default_min_h,
                                SizeLimits *out);
 
-// Query WM_NORMAL_HINTS and resolve outer-frame resize limits clamped to workarea
-void client_get_size_limits(Display *dpy, Window win, int work_w, int work_h,
-                            int top_inset_h, SizeLimits *out);
-
 // Set or clear window opacity using _NET_WM_WINDOW_OPACITY (0xFFFFFFFF = opaque / property removed)
 void client_set_opacity(Display *dpy, Window win, unsigned int opacity);
 
@@ -127,5 +155,8 @@ void client_get_focus_model(Display *dpy, Window win, int *out_set_input, int *o
 
 // Send ICCCM WM_TAKE_FOCUS ClientMessage to win
 int client_send_take_focus(Display *dpy, Window win, Time timestamp);
+
+// Return 1 if win has a non-rectangular XShape bounding shape, else 0
+int client_is_shaped(Display *dpy, Window win);
 
 #endif // CLIENT_PROPS_H

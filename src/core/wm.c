@@ -12,7 +12,6 @@ void client_add(Client **head, Window win, ClientMode mode) {
     Client *c = calloc(1, sizeof(Client));
     if (!c) return;
     c->win = win;
-    c->frame = None;
     c->x = 0;
     c->y = 0;
     c->width = 100;
@@ -38,8 +37,10 @@ void client_add(Client **head, Window win, ClientMode mode) {
     c->saved_fs_maximized = 0;
     c->title[0] = '\0';
     c->icon_surface = NULL;
+    c->mwm_funcs = 0x1FU;
     c->is_focused = 0;
     c->can_fullscreen = 1;
+    c->can_resize = 1;
     c->workspace = 0;
     c->ws_hidden = 0;
     c->is_above = 0;
@@ -49,6 +50,10 @@ void client_add(Client **head, Window win, ClientMode mode) {
     c->is_urgent = 0;
     c->skip_taskbar = 0;
     c->skip_pager = 0;
+    c->is_modal = 0;
+    c->has_user_time = 0;
+    c->user_time = CurrentTime;
+    c->user_time_win = None;
     c->ignore_unmap = 0;
     c->transient_for = None;
 
@@ -74,11 +79,10 @@ void client_remove(Client **head, Window win) {
     if (win == None) return;
     Client **curr = head;
     while (*curr) {
-        if ((*curr)->win == win || ((*curr)->frame != None && (*curr)->frame == win)) {
+        if ((*curr)->win == win) {
             Client *to_free = *curr;
             *curr = (*curr)->next;
             if (to_free->icon_surface) {
-                cairo_surface_finish(to_free->icon_surface);
                 cairo_surface_destroy(to_free->icon_surface);
                 to_free->icon_surface = NULL;
             }
@@ -100,7 +104,15 @@ Client *client_find(Client *head, Window win) {
 Client *client_find_by_any(Client *head, Window win) {
     if (win == None) return NULL;
     for (Client *curr = head; curr; curr = curr->next) {
-        if (curr->win == win || (curr->frame != None && curr->frame == win)) return curr;
+        if (curr->win == win || curr->frame == win || curr->plate == win ||
+            curr->title_win == win || curr->label == win || curr->icon == win ||
+            curr->btn_desk == win || curr->btn_iconify == win ||
+            curr->btn_max == win || curr->btn_close == win ||
+            curr->title_sep == win || curr->cb_top == win || curr->cb_bottom == win ||
+            curr->cb_left == win || curr->cb_right == win ||
+            curr->handle == win || curr->left_grip == win || curr->right_grip == win) {
+            return curr;
+        }
     }
     return NULL;
 }
@@ -115,6 +127,18 @@ Client *client_find_by_slot(Client *head, int slot) {
         if (idx == slot) return curr;
     }
     return NULL;
+}
+
+Client *client_pick_mru_focus(Client *head, int current_ws, const Client *exclude) {
+    Client *best = NULL;
+    for (Client *curr = head; curr; curr = curr->next) {
+        if (curr == exclude || client_is_hidden(curr)) continue;
+        if (!curr->is_sticky && curr->workspace != current_ws) continue;
+        if (!best || curr->focus_seq > best->focus_seq) {
+            best = curr;
+        }
+    }
+    return best;
 }
 
 int client_count_tiled(Client *head) {
@@ -211,10 +235,27 @@ int wm_drag_commit_with_dir(DragState *drag, Client *c, int is_resize, int resiz
     return 1;
 }
 
-int wm_drag_commit_if_grabbed(DragState *drag, Client *c, int is_resize,
-                              int start_x, int start_y, int grab_status) {
-    return wm_drag_commit_with_dir(drag, c, is_resize, WM_MOVERESIZE_SIZE_BOTTOMRIGHT,
-                                   start_x, start_y, grab_status);
+/* Port of xfwm4/src/events.c edgeGetPart() using cross-multiplication
+ * to avoid integer division truncation on non-corner sides. */
+int wm_resolve_resize_dir(int x, int y, int w, int h, int px, int py) {
+    if (w <= 0 || h <= 0) return WM_MOVERESIZE_SIZE_BOTTOMRIGHT;
+    int lx = px - x;
+    int ly = py - y;
+    int x_corner = (w / 3 > 50) ? (w / 3) : 50;
+    int y_corner = (h / 3 > 50) ? (h / 3) : 50;
+    int x_dist = w / 2 - abs(w / 2 - lx);
+    int y_dist = h / 2 - abs(h / 2 - ly);
+
+    if (x_dist < x_corner && y_dist < y_corner) {
+        if (lx < w / 2) {
+            return (ly < h / 2) ? WM_MOVERESIZE_SIZE_TOPLEFT : WM_MOVERESIZE_SIZE_BOTTOMLEFT;
+        }
+        return (ly < h / 2) ? WM_MOVERESIZE_SIZE_TOPRIGHT : WM_MOVERESIZE_SIZE_BOTTOMRIGHT;
+    }
+    if ((long)x_dist * (long)y_corner < (long)y_dist * (long)x_corner) {
+        return (lx < w / 2) ? WM_MOVERESIZE_SIZE_LEFT : WM_MOVERESIZE_SIZE_RIGHT;
+    }
+    return (ly < h / 2) ? WM_MOVERESIZE_SIZE_TOP : WM_MOVERESIZE_SIZE_BOTTOM;
 }
 
 static long snap_dim_to_inc(long dim, int base, int inc, long min_d, long max_d) {
@@ -230,6 +271,52 @@ static long snap_dim_to_inc(long dim, int base, int inc, long min_d, long max_d)
         }
     }
     return dim;
+}
+
+void wm_apply_aspect_ratio(int *w, int *h, const SizeLimits *limits, int dir) {
+    if (!w || !h || !limits || !limits->has_aspect) return;
+    int min_ok = (limits->min_aspect_num > 0 && limits->min_aspect_den > 0 &&
+                  limits->min_aspect_num <= 16384 && limits->min_aspect_den <= 16384);
+    int max_ok = (limits->max_aspect_num > 0 && limits->max_aspect_den > 0 &&
+                  limits->max_aspect_num <= 16384 && limits->max_aspect_den <= 16384);
+    if (!min_ok && !max_ok) return;
+
+    long long base_w = (limits->base_w >= 0) ? (long long)limits->base_w : 0LL;
+    long long base_h = (limits->base_h >= 0) ? (long long)limits->base_h : 0LL;
+    long long cw = (long long)(*w) - base_w;
+    long long ch = (long long)(*h) - base_h;
+    if (cw <= 0 || ch <= 0) return;
+
+    int prefer_height_driver = (dir == WM_MOVERESIZE_SIZE_TOP || dir == WM_MOVERESIZE_SIZE_BOTTOM);
+
+    if (min_ok && cw * (long long)limits->min_aspect_den <
+                  ch * (long long)limits->min_aspect_num) {
+        if (prefer_height_driver) {
+            cw = (ch * (long long)limits->min_aspect_num +
+                  (long long)limits->min_aspect_den / 2) / (long long)limits->min_aspect_den;
+        } else {
+            ch = (cw * (long long)limits->min_aspect_den +
+                  (long long)limits->min_aspect_num / 2) / (long long)limits->min_aspect_num;
+        }
+    } else if (max_ok && cw * (long long)limits->max_aspect_den >
+                         ch * (long long)limits->max_aspect_num) {
+        if (prefer_height_driver) {
+            cw = (ch * (long long)limits->max_aspect_num +
+                  (long long)limits->max_aspect_den / 2) / (long long)limits->max_aspect_den;
+        } else {
+            ch = (cw * (long long)limits->max_aspect_den +
+                  (long long)limits->max_aspect_num / 2) / (long long)limits->max_aspect_num;
+        }
+    }
+
+    if (cw < 1) cw = 1;
+    if (ch < 1) ch = 1;
+    long long new_w = cw + base_w;
+    long long new_h = ch + base_h;
+    if (new_w > 16384LL) new_w = 16384LL;
+    if (new_h > 16384LL) new_h = 16384LL;
+    *w = (int)new_w;
+    *h = (int)new_h;
 }
 
 void wm_compute_resize_rect_clamped(int orig_x, int orig_y, int orig_w, int orig_h,
@@ -280,6 +367,21 @@ void wm_compute_resize_rect_clamped(int orig_x, int orig_y, int orig_w, int orig
         nh = (int)cand_h;
     } else if (resizes_bottom) {
         nh = (int)snap_dim_to_inc((long)orig_h + (long)dy, base_h, inc_h, min_h, max_h);
+    }
+
+    if (limits && limits->has_aspect) {
+        int aw = nw, ah = nh;
+        wm_apply_aspect_ratio(&aw, &ah, limits, dir);
+        aw = (int)snap_dim_to_inc((long)aw, base_w, inc_w, min_w, max_w);
+        ah = (int)snap_dim_to_inc((long)ah, base_h, inc_h, min_h, max_h);
+        if (resizes_left) {
+            nx = (int)((long)orig_x + (long)orig_w - (long)aw);
+        }
+        if (resizes_top) {
+            ny = (int)((long)orig_y + (long)orig_h - (long)ah);
+        }
+        nw = aw;
+        nh = ah;
     }
 
     if (out_x) *out_x = nx;
@@ -405,7 +507,7 @@ int wm_should_focus_on_enter(int ffm_enabled, int enter_mode, int enter_detail,
     if (!ffm_enabled) return 0;
     if (enter_mode != NotifyNormal || enter_detail == NotifyInferior) return 0;
     if (has_drag || menu_visible || alttab_visible) return 0;
-    if (!c || c->is_minimized || c->ws_hidden) return 0;
+    if (!c || c->is_minimized || c->ws_hidden || c->hidden_by_show_desktop) return 0;
     if ((!c->is_sticky && c->workspace != current_ws) || c->is_focused) return 0;
     return 1;
 }

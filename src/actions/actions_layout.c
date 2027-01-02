@@ -25,10 +25,7 @@ void wm_refresh_struts_and_workarea(WmState *st) {
         for (int i = 0; i < st->monitor_count; i++) {
             if (st->monitors[i].primary) { prim = i; break; }
         }
-        int saved_bw = st->cfg.border_width;
-        monitor_to_layout_config(&st->monitors[prim], st->cfg.master_count,
-                                 st->cfg.current_workspace, &st->cfg);
-        st->cfg.border_width = saved_bw;
+        monitor_to_layout_config(&st->monitors[prim], st->cfg.current_workspace, &st->cfg);
         int wa_x = 0, wa_y = 0, wa_w = st->total_screen_w, wa_h = st->total_screen_h;
         monitor_calculate_global_workarea(st->monitors, st->monitor_count, st->strut_list,
                                           st->total_screen_w, st->total_screen_h,
@@ -66,22 +63,19 @@ void wm_monitor_layout_for_client(WmState *st, const Client *c, LayoutConfig *ou
     if (!st || !out_cfg) return;
     if (c && st->monitor_count > 0) {
         int m = monitor_find_for_rect(st->monitors, st->monitor_count, c->x, c->y, c->width, c->height);
-        monitor_to_layout_config(&st->monitors[m], st->cfg.master_count, st->cfg.current_workspace, out_cfg);
-        out_cfg->border_width = st->cfg.border_width;
+        monitor_to_layout_config(&st->monitors[m], st->cfg.current_workspace, out_cfg);
     } else {
         *out_cfg = st->cfg;
     }
 }
 
 void wm_apply_bsp_rect_to_client(const WmState *st, Client *c, BspRect r) {
+    (void)st;
     if (!c) return;
-    int cbw = st ? beb4u_effective_border_width(&st->beb4u, c) : 0;
     c->x = r.x;
     c->y = r.y;
-    c->width = r.width - 2 * cbw;
-    c->height = r.height - 2 * cbw;
-    if (c->width < 10) c->width = 10;
-    if (c->height < 10) c->height = 10;
+    c->width = (r.width >= 10) ? r.width : 10;
+    c->height = (r.height >= 10) ? r.height : 10;
 }
 
 static BspRect mon_cfg_bsp_bounds(const LayoutConfig *mon_cfg) {
@@ -144,6 +138,7 @@ void wm_bsp_place_client_snap(WmState *st, Client *c, SnapState snap) {
     if (c->is_minimized || c->is_fullscreen || c->is_maximized) return;
     c->mode = CLIENT_TILED;
     c->snap_state = snap;
+    ewmh_set_allowed_actions_ex(st->dpy, c->win, (int)c->can_fullscreen);
     if (st->new_window_behavior != CLIENT_TILED) return;
 
     int mon_idx = wm_client_monitor_idx(st, c);
@@ -183,7 +178,7 @@ void wm_place_client_half_snap(WmState *st, Client *c, SnapState snap) {
     Monitor mon = (st->monitor_count > 0) ? st->monitors[m]
         : (Monitor){ 0, 0, st->total_screen_w, st->total_screen_h,
                      st->cfg.left_inset, st->cfg.right_inset,
-                     st->cfg.top_inset, st->cfg.bottom_inset, 1 };
+                     st->cfg.top_inset, st->cfg.bottom_inset, 1, 0 };
     int sx = 0, sy = 0, sw = 0, sh = 0;
     snap_preview_calculate_rect_in_monitor(
         snap, mon.x, mon.y, mon.width, mon.height,
@@ -193,19 +188,13 @@ void wm_place_client_half_snap(WmState *st, Client *c, SnapState snap) {
         ewmh_sync_client_state_all(st->dpy, c);
     }
     wm_bsp_remove_client(st, c);
-    int cbw = beb4u_effective_border_width(&st->beb4u, c);
     c->mode = CLIENT_FLOATING;
     c->snap_state = snap;
     c->x = sx;
     c->y = sy;
-    c->width = sw - 2 * cbw;
-    c->height = sh - 2 * cbw;
-    if (c->width < 10) c->width = 10;
-    if (c->height < 10) c->height = 10;
+    c->width = (sw >= 10) ? sw : 10;
+    c->height = (sh >= 10) ? sh : 10;
     wm_client_sync_geometry(st, c);
-    if (c->frame != None) {
-        wm_send_synthetic_configure_notify(st, c);
-    }
     XFlush(st->dpy);
 }
 
@@ -270,19 +259,99 @@ static int rect_intersects_any_monitor(const WmState *st, int active_count,
     return 0;
 }
 
+static void clamp_rect_to_workarea(int *x, int *y, int *w, int *h,
+                                   int wx, int wy, int max_w, int max_h) {
+    if (*w > max_w) *w = max_w;
+    if (*h > max_h) *h = max_h;
+    if (*w < 10) *w = 10;
+    if (*h < 10) *h = 10;
+    if (*x < wx) *x = wx;
+    if (*y < wy) *y = wy;
+    if (*x + *w > wx + max_w) *x = wx + max_w - *w;
+    if (*y + *h > wy + max_h) *y = wy + max_h - *h;
+    if (*x < wx) *x = wx;
+    if (*y < wy) *y = wy;
+}
+
+static int point_in_any_monitor(const WmState *st, int active_count, int px, int py) {
+    if (!st || st->monitor_count <= 0) {
+        int sw = (st && st->total_screen_w > 0) ? st->total_screen_w : 1;
+        int sh = (st && st->total_screen_h > 0) ? st->total_screen_h : 1;
+        return (px >= 0 && px < sw && py >= 0 && py < sh);
+    }
+    for (int m = 0; m < active_count; m++) {
+        const Monitor *mon = &st->monitors[m];
+        if (px >= mon->x && px < mon->x + mon->width &&
+            py >= mon->y && py < mon->y + mon->height) {
+            return 1;
+        }
+    }
+    return 0;
+}
+
+void wm_set_showing_desktop(WmState *st, int want) {
+    if (!st || !st->dpy || st->root == None) return;
+    int eff = want ? 1 : 0;
+    unsigned long val = (unsigned long)eff;
+    if (st->atoms.net_showing_desktop != None) {
+        XChangeProperty(st->dpy, st->root, st->atoms.net_showing_desktop, XA_CARDINAL, 32,
+                        PropModeReplace, (unsigned char *)&val, 1);
+    }
+    if (eff == (int)st->showing_desktop) return;
+    st->showing_desktop = (unsigned int)eff;
+
+    if (eff) {
+        for (Client *c = st->clients; c; c = c->next) {
+            if (!ewmh_should_show_desktop_hide(c, st->cfg.current_workspace)) continue;
+            c->hidden_by_show_desktop = 1;
+            Window outer = client_outer_win(c);
+            if (outer != None) {
+                workspace_set_slide_hint(st->dpy, outer, NULL);
+                c->ignore_unmap++;
+                XUnmapWindow(st->dpy, outer);
+            }
+            ewmh_sync_client_state_all(st->dpy, c);
+        }
+        wm_set_focused_client(st, NULL);
+        wm_restack_layers(st);
+    } else {
+        Client *restore_focus = NULL;
+        for (Client *c = st->clients; c; c = c->next) {
+            if (!c->hidden_by_show_desktop) continue;
+            c->hidden_by_show_desktop = 0;
+            if (!c->is_minimized && !c->ws_hidden &&
+                (c->is_sticky || c->workspace == st->cfg.current_workspace)) {
+                if (c->win != None) XMapWindow(st->dpy, client_outer_win(c));
+                if (!restore_focus) restore_focus = c;
+            }
+            ewmh_sync_client_state_all(st->dpy, c);
+        }
+        wm_restack_layers(st);
+        if (restore_focus) {
+            wm_set_focused_client(st, restore_focus);
+        }
+    }
+}
+
 void wm_migrate_disconnected_monitors(WmState *st) {
     if (!st) return;
     int active_count = (st->monitor_count > 0) ? st->monitor_count : 1;
     if (active_count > MAX_MONITORS) active_count = MAX_MONITORS;
 
-    LayoutConfig mon0_cfg = st->cfg;
+    int primary_idx = 0;
+    for (int m = 0; m < active_count; m++) {
+        if (st->monitors[m].primary) {
+            primary_idx = m;
+            break;
+        }
+    }
+
+    LayoutConfig prim_cfg = st->cfg;
     if (st->monitor_count > 0) {
-        monitor_to_layout_config(&st->monitors[0], st->cfg.master_count,
-                                 st->cfg.current_workspace, &mon0_cfg);
-        mon0_cfg.border_width = st->cfg.border_width;
+        monitor_to_layout_config(&st->monitors[primary_idx], st->cfg.current_workspace, &prim_cfg);
     }
     int wx = 0, wy = 0, ww = 34, wh = 34;
-    wm_layout_workarea_bounds(&mon0_cfg, &wx, &wy, &ww, &wh);
+    wm_layout_workarea_bounds(&prim_cfg, &wx, &wy, &ww, &wh);
 
     for (int m = active_count; m < MAX_MONITORS; m++) {
         for (int ws = 0; ws < MAX_WORKSPACE_COUNT; ws++) {
@@ -298,8 +367,8 @@ void wm_migrate_disconnected_monitors(WmState *st) {
                     !c->is_fullscreen && !c->is_maximized) {
                     c->x = wx;
                     c->y = wy;
-                    bsp_tree_remove(&st->bsp_trees[0][ws], w);
-                    bsp_tree_insert(&st->bsp_trees[0][ws], w, None, BSP_PRESEL_NONE, 0.5);
+                    bsp_tree_remove(&st->bsp_trees[primary_idx][ws], w);
+                    bsp_tree_insert(&st->bsp_trees[primary_idx][ws], w, None, BSP_PRESEL_NONE, 0.5);
                 }
             }
             bsp_tree_free(src);
@@ -308,22 +377,73 @@ void wm_migrate_disconnected_monitors(WmState *st) {
     }
 
     for (Client *c = st->clients; c; c = c->next) {
-        if (c->is_minimized || c->is_fullscreen || c->is_maximized) continue;
-        if (c->mode != CLIENT_FLOATING) continue;
-        if (!rect_intersects_any_monitor(st, active_count, c->x, c->y, c->width, c->height)) {
-            int cbw = beb4u_effective_border_width(&st->beb4u, c);
-            int max_w = (ww > 2 * cbw + 10) ? (ww - 2 * cbw) : 10;
-            int max_h = (wh > 2 * cbw + 10) ? (wh - 2 * cbw) : 10;
-            if (c->width > max_w) c->width = max_w;
-            if (c->height > max_h) c->height = max_h;
-            if (c->x < wx) c->x = wx;
-            if (c->y < wy) c->y = wy;
-            if (c->x + c->width > wx + max_w) c->x = wx + max_w - c->width;
-            if (c->y + c->height > wy + max_h) c->y = wy + max_h - c->height;
-            wm_client_sync_geometry(st, c);
-            if (c->frame != None) {
+        int max_w = (ww > 10) ? ww : 10;
+        int max_h = (wh > 10) ? wh : 10;
+
+        if (c->is_fullscreen) {
+            if (c->has_fullscreen_monitors) {
+                int fx = 0, fy = 0, fw = 0, fh = 0;
+                if (!ewmh_compute_fullscreen_monitors_rect(st->monitors, active_count,
+                                                           c->fs_monitors, &fx, &fy, &fw, &fh)) {
+                    c->has_fullscreen_monitors = 0;
+                    if (st->atoms.net_wm_fullscreen_monitors != None) {
+                        XDeleteProperty(st->dpy, c->win, st->atoms.net_wm_fullscreen_monitors);
+                    }
+                    c->x = prim_cfg.mon_x;
+                    c->y = prim_cfg.mon_y;
+                    c->width = prim_cfg.screen_width > 0 ? prim_cfg.screen_width : max_w;
+                    c->height = prim_cfg.screen_height > 0 ? prim_cfg.screen_height : max_h;
+                } else {
+                    c->x = fx;
+                    c->y = fy;
+                    c->width = fw;
+                    c->height = fh;
+                }
+                wm_client_sync_geometry(st, c);
+                wm_send_synthetic_configure_notify(st, c);
+            } else if (!rect_intersects_any_monitor(st, active_count, c->x, c->y, c->width, c->height)) {
+                c->x = prim_cfg.mon_x;
+                c->y = prim_cfg.mon_y;
+                c->width = prim_cfg.screen_width > 0 ? prim_cfg.screen_width : max_w;
+                c->height = prim_cfg.screen_height > 0 ? prim_cfg.screen_height : max_h;
+                wm_client_sync_geometry(st, c);
                 wm_send_synthetic_configure_notify(st, c);
             }
+            if (!rect_intersects_any_monitor(st, active_count, c->saved_fs_x, c->saved_fs_y,
+                                             c->saved_fs_w, c->saved_fs_h)) {
+                clamp_rect_to_workarea(&c->saved_fs_x, &c->saved_fs_y,
+                                       &c->saved_fs_w, &c->saved_fs_h, wx, wy, max_w, max_h);
+            }
+            continue;
+        }
+
+        if (c->is_maximized) {
+            if (!rect_intersects_any_monitor(st, active_count, c->x, c->y, c->width, c->height)) {
+                c->x = wx;
+                c->y = wy;
+                c->width = max_w;
+                c->height = max_h;
+                wm_client_sync_geometry(st, c);
+                wm_send_synthetic_configure_notify(st, c);
+            }
+            if (!rect_intersects_any_monitor(st, active_count, c->saved_x, c->saved_y,
+                                             c->saved_width, c->saved_height)) {
+                clamp_rect_to_workarea(&c->saved_x, &c->saved_y,
+                                       &c->saved_width, &c->saved_height, wx, wy, max_w, max_h);
+            }
+            continue;
+        }
+
+        if (c->mode != CLIENT_FLOATING) continue;
+
+        int offscreen = !rect_intersects_any_monitor(st, active_count, c->x, c->y, c->width, c->height);
+        int top_unreachable = !point_in_any_monitor(st, active_count,
+                                                    c->x + c->width / 2,
+                                                    c->y);
+        if (offscreen || top_unreachable) {
+            clamp_rect_to_workarea(&c->x, &c->y, &c->width, &c->height, wx, wy, max_w, max_h);
+            wm_client_sync_geometry(st, c);
+            wm_send_synthetic_configure_notify(st, c);
         }
     }
 }
@@ -353,6 +473,39 @@ static void wm_reflow_bsp_monitor(WmState *st, int mon_idx, const LayoutConfig *
     BspRect bounds = mon_cfg_bsp_bounds(mon_cfg);
     int n = bsp_tree_compute_rects_min(tree, bounds, min_w, min_h, wins, rects, total);
 
+    int g = (st->window_gap > 0) ? st->window_gap : 0;
+    if (g > 0 && bounds.width > 2 * g + 10 && bounds.height > 2 * g + 10) {
+        if (n == 1) {
+            bounds.x += g;
+            bounds.y += g;
+            bounds.width -= 2 * g;
+            bounds.height -= 2 * g;
+        } else {
+            int g_lo = g / 2;
+            int g_hi = g - g_lo;
+            for (int i = 0; i < n; i++) {
+                int left_pad = (rects[i].x <= bounds.x) ? g : g_lo;
+                int top_pad = (rects[i].y <= bounds.y) ? g : g_lo;
+                int right_pad = (rects[i].x + rects[i].width >= bounds.x + bounds.width) ? g : g_hi;
+                int bottom_pad = (rects[i].y + rects[i].height >= bounds.y + bounds.height) ? g : g_hi;
+                int max_hx = (rects[i].width > 10) ? (rects[i].width - 10) : 0;
+                int max_hy = (rects[i].height > 10) ? (rects[i].height - 10) : 0;
+                if (left_pad + right_pad > max_hx) {
+                    left_pad = max_hx / 2;
+                    right_pad = max_hx - left_pad;
+                }
+                if (top_pad + bottom_pad > max_hy) {
+                    top_pad = max_hy / 2;
+                    bottom_pad = max_hy - top_pad;
+                }
+                rects[i].x += left_pad;
+                rects[i].y += top_pad;
+                rects[i].width -= (left_pad + right_pad);
+                rects[i].height -= (top_pad + bottom_pad);
+            }
+        }
+    }
+
     if (n == 1) {
         Client *c = client_find(st->clients, wins[0]);
         if (c && c->mode == CLIENT_TILED && !c->is_minimized && !c->is_fullscreen &&
@@ -381,9 +534,7 @@ void wm_reflow_all(WmState *st) {
         int mcount = (st->monitor_count < MAX_MONITORS) ? st->monitor_count : MAX_MONITORS;
         for (int m = 0; m < mcount; m++) {
             LayoutConfig mon_cfg;
-            monitor_to_layout_config(&st->monitors[m], st->cfg.master_count,
-                                     st->cfg.current_workspace, &mon_cfg);
-            mon_cfg.border_width = st->cfg.border_width;
+            monitor_to_layout_config(&st->monitors[m], st->cfg.current_workspace, &mon_cfg);
             wm_reflow_bsp_monitor(st, m, &mon_cfg, st->cfg.current_workspace);
         }
     }
@@ -395,9 +546,8 @@ void wm_reflow_all(WmState *st) {
             if (c->is_maximized) {
                 LayoutConfig mon_cfg;
                 wm_monitor_layout_for_client(st, c, &mon_cfg);
-                int bw = beb4u_effective_border_width(&st->beb4u, c);
-                int mw = mon_cfg.screen_width - mon_cfg.left_inset - mon_cfg.right_inset - 2 * bw;
-                int mh = mon_cfg.screen_height - mon_cfg.top_inset - mon_cfg.bottom_inset - 2 * bw;
+                int mw = mon_cfg.screen_width - mon_cfg.left_inset - mon_cfg.right_inset;
+                int mh = mon_cfg.screen_height - mon_cfg.top_inset - mon_cfg.bottom_inset;
                 if (mw < 10) mw = 10;
                 if (mh < 10) mh = 10;
                 c->x = mon_cfg.mon_x + mon_cfg.left_inset;
@@ -422,8 +572,7 @@ static BspTree *wm_target_bsp_tree(WmState *st, const Client *focused, BspRect *
         wm_monitor_layout_for_client(st, focused, &mon_cfg);
     } else if (st->monitor_count > 0) {
         mon_idx = wm_clamp_monitor_index(wm_get_pointer_monitor(st, NULL, NULL), MAX_MONITORS);
-        monitor_to_layout_config(&st->monitors[mon_idx], st->cfg.master_count, ws, &mon_cfg);
-        mon_cfg.border_width = st->cfg.border_width;
+        monitor_to_layout_config(&st->monitors[mon_idx], ws, &mon_cfg);
     }
     if (!bsp_ws_valid(ws)) return NULL;
     if (out_bounds) {
@@ -543,6 +692,7 @@ void wm_apply_new_window_behavior_change(WmState *st, ClientMode next_mode) {
                     c->is_splash || !c->can_fullscreen || c->transient_for != None) continue;
                 c->mode = CLIENT_TILED;
                 c->snap_state = SNAP_NONE;
+                ewmh_set_allowed_actions_ex(st->dpy, c->win, (int)c->can_fullscreen);
                 wm_bsp_insert_if_eligible(st, c);
             }
             if (arr != stack_arr) free(arr);

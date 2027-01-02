@@ -20,10 +20,8 @@ typedef struct {
     char font_family[64];
     double font_size;
     int is_dark;
-    int use_gtk3;
     double corner_radius;
     ColorRGBA bg_surface;
-    ColorRGBA panel_bg;
     ColorRGBA fg_color;
     ColorRGBA border_color;
     ColorRGBA hover_bg;
@@ -52,10 +50,27 @@ typedef enum {
 typedef struct Client {
     Window win;
     Window frame;
+    Window plate;
+    Window title_win;
+    Window label;
+    Window icon;
+    Window btn_desk;
+    Window btn_iconify;
+    Window btn_max;
+    Window btn_close;
+    Window title_sep;
+    Window cb_top;
+    Window cb_bottom;
+    Window cb_left;
+    Window cb_right;
+    Window handle;
+    Window left_grip;
+    Window right_grip;
     Window transient_for;
     cairo_surface_t *icon_surface;
     struct Client *next;
     int x, y, width, height;
+    int frame_l, frame_r, frame_t, frame_b;
     int saved_x, saved_y, saved_width, saved_height;
     int saved_fs_x, saved_fs_y, saved_fs_w, saved_fs_h;
     int slot;
@@ -72,6 +87,7 @@ typedef struct Client {
     unsigned int is_fullscreen : 1;
     unsigned int saved_fs_maximized : 1;
     unsigned int is_focused : 1;
+    unsigned int is_stack_top : 1;
     unsigned int can_fullscreen : 1;
     unsigned int ws_hidden : 1;
     unsigned int is_above : 1;
@@ -80,15 +96,39 @@ typedef struct Client {
     unsigned int demands_attention : 1;
     unsigned int is_urgent : 1;
     unsigned int is_borderless : 1;
+    unsigned int is_undecorated : 1;
+    unsigned int hover_btn : 3;
+    unsigned int pressed_btn : 3;
+    Time last_tb_click_time;
     unsigned int skip_taskbar : 1;
     unsigned int skip_pager : 1;
+    unsigned int is_modal : 1;
+    unsigned int has_user_time : 1;
+    unsigned int can_resize : 1;
+    unsigned int hidden_by_show_desktop : 1;
+    unsigned int has_fullscreen_monitors : 1;
+    unsigned int is_hung : 1;
+    unsigned int supports_ping : 1;
     unsigned int ignore_unmap;
-    int frame_th;
+    Time user_time;
+    Window user_time_win;
+    int bypass_compositor;
+    int fs_monitors[4];
+    Colormap colormap;
+    Window *cmap_windows;
+    int cmap_window_count;
+    unsigned long ping_serial;
+    unsigned long long ping_sent_ms;
+    unsigned long long focus_seq;
     unsigned long sync_counter;
     unsigned long sync_alarm;
     unsigned int sync_val_hi, sync_val_lo;
     int sync_pending;
     unsigned long long sync_deadline_ms;
+    unsigned long pid;
+    unsigned int mwm_funcs;
+    char role[128];
+    char machine[128];
     char title[128];
 } Client;
 
@@ -97,13 +137,11 @@ typedef struct {
     int mon_y;
     int screen_width;
     int screen_height;
-    int master_count;
     int left_inset;
     int right_inset;
     int top_inset;
     int bottom_inset;
     int current_workspace;
-    int border_width;
 } LayoutConfig;
 
 typedef struct {
@@ -145,6 +183,7 @@ void client_remove(Client **head, Window win);
 Client *client_find(Client *head, Window win);
 Client *client_find_by_any(Client *head, Window win);
 Client *client_find_by_slot(Client *head, int slot);
+Client *client_pick_mru_focus(Client *head, int current_ws, const Client *exclude);
 int client_count_tiled(Client *head);
 
 static inline Window client_outer_win(const Client *c) {
@@ -152,10 +191,13 @@ static inline Window client_outer_win(const Client *c) {
     return (c->frame != None) ? c->frame : c->win;
 }
 
+static inline int client_is_hidden(const Client *c) {
+    if (!c) return 1;
+    return (c->is_minimized || c->ws_hidden || c->hidden_by_show_desktop) ? 1 : 0;
+}
+
 int wm_find_readable_path(const char *const *candidates, size_t count, char *out, size_t out_len);
 int wm_wait_x11_or_signal(int x11_fd, int sig_fd);
-int wm_drag_commit_if_grabbed(DragState *drag, Client *c, int is_resize,
-                              int start_x, int start_y, int grab_status);
 int wm_drag_commit_with_dir(DragState *drag, Client *c, int is_resize, int resize_dir,
                             int start_x, int start_y, int grab_status);
 typedef struct {
@@ -167,8 +209,15 @@ typedef struct {
     int base_h;
     int inc_w;
     int inc_h;
+    int has_aspect;
+    int min_aspect_num;
+    int min_aspect_den;
+    int max_aspect_num;
+    int max_aspect_den;
 } SizeLimits;
 
+void wm_apply_aspect_ratio(int *w, int *h, const SizeLimits *limits, int dir);
+int wm_resolve_resize_dir(int x, int y, int w, int h, int px, int py);
 void wm_compute_resize_rect(int orig_x, int orig_y, int orig_w, int orig_h,
                             int dx, int dy, int dir, int min_w, int min_h,
                             int *out_x, int *out_y, int *out_w, int *out_h);

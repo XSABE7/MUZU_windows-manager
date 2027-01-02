@@ -12,7 +12,7 @@ echo "1. Running Unit Tests..."
 make -s tests muzuwm
 ./test_atoms
 ./test_struts
-./test_snap_preview
+xvfb-run -a ./test_snap_preview
 ./test_layout
 ./test_client_props
 ./test_ewmh
@@ -20,14 +20,24 @@ make -s tests muzuwm
 ./test_workspace
 ./test_config_rules
 ./test_config_gen
-./test_theme
-./test_beb4u
-./test_menu
-./test_alttab
+xvfb-run -a ./test_theme
+xvfb-run -a ./test_obrender
+xvfb-run -a ./test_frame
+xvfb-run -a ./test_framerender
+./test_text_render
+xvfb-run -a ./test_menu
+xvfb-run -a ./test_alttab
 ./test_bsp
 ./test_wm_sync
 ./test_moveresize
-python3 -m unittest tests/test_settings_gui.py -v
+./test_startup_notify
+./test_ping
+./test_wm_selection
+./test_colormap
+./test_session
+./test_xi2
+./test_ipc
+python3 -m unittest tests/test_muzu_cli.py -v
 bash tests/test_session_install.sh
 echo "--> All Unit Tests & Verification Passed!"
 

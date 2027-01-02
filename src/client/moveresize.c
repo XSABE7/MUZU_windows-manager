@@ -22,7 +22,6 @@
 #include "ewmh.h"
 #include "theme.h"
 #include "snap_preview.h"
-#include "beb4u.h"
 #include "bsp.h"
 #include "monitors.h"
 
@@ -91,38 +90,9 @@ static int clamp_coord(long v) {
 }
 
 static void show_bsp_drop_preview(WmState *st, BspRect r) {
-    if (!st || !st->dpy || r.width <= 0 || r.height <= 0) return;
-    SnapPreview *p = &st->snap_preview;
-    if (p->win == None) {
-        unsigned long bg_px = theme_color_to_xpixel(st->dpy, st->theme.accent_color, 0x4a4a4aUL);
-        unsigned long border_px = theme_color_to_xpixel(st->dpy, st->theme.border_color, 0xd0d0d0UL);
-        XSetWindowAttributes attrs;
-        memset(&attrs, 0, sizeof(attrs));
-        attrs.override_redirect = True;
-        attrs.background_pixel = bg_px;
-        attrs.border_pixel = border_px;
-        p->win = XCreateWindow(st->dpy, st->root, r.x, r.y,
-                               (unsigned int)r.width, (unsigned int)r.height, 2,
-                               CopyFromParent, InputOutput, CopyFromParent,
-                               CWOverrideRedirect | CWBackPixel | CWBorderPixel, &attrs);
-        if (p->win == None) return;
-        Atom net_wm_opacity = XInternAtom(st->dpy, "_NET_WM_WINDOW_OPACITY", False);
-        unsigned long opacity = (unsigned long)(0.40 * 0xFFFFFFFF);
-        XChangeProperty(st->dpy, p->win, net_wm_opacity, XA_CARDINAL, 32,
-                        PropModeReplace, (unsigned char *)&opacity, 1);
-    }
-    p->current_snap = SNAP_NONE;
-    p->x = r.x;
-    p->y = r.y;
-    p->width = r.width;
-    p->height = r.height;
-    XMoveResizeWindow(st->dpy, p->win, r.x, r.y, (unsigned int)r.width, (unsigned int)r.height);
-    if (!p->is_visible) {
-        XMapRaised(st->dpy, p->win);
-        p->is_visible = 1;
-    } else {
-        XRaiseWindow(st->dpy, p->win);
-    }
+    if (!st) return;
+    st->snap_preview.current_snap = SNAP_NONE;
+    snap_preview_show_rect(st->dpy, &st->snap_preview, r.x, r.y, r.width, r.height);
 }
 
 static void update_move_snap_preview(MoveResizeData *passdata, int x_root, int y_root) {
@@ -141,7 +111,7 @@ static void update_move_snap_preview(MoveResizeData *passdata, int x_root, int y
     Monitor mon = (st->monitor_count > 0) ? st->monitors[m]
         : (Monitor){ 0, 0, st->total_screen_w, st->total_screen_h,
                      st->cfg.left_inset, st->cfg.right_inset,
-                     st->cfg.top_inset, st->cfg.bottom_inset, 1 };
+                     st->cfg.top_inset, st->cfg.bottom_inset, 1, 0 };
     SnapState snap = snap_preview_detect_zone_fine_in_monitor(
         x_root, y_root,
         mon.x, mon.y, mon.width, mon.height,
@@ -197,7 +167,7 @@ static void apply_move_snap_on_release(MoveResizeData *passdata, int x_root, int
     Monitor mon = (st->monitor_count > 0) ? st->monitors[m]
         : (Monitor){ 0, 0, st->total_screen_w, st->total_screen_h,
                      st->cfg.left_inset, st->cfg.right_inset,
-                     st->cfg.top_inset, st->cfg.bottom_inset, 1 };
+                     st->cfg.top_inset, st->cfg.bottom_inset, 1, 0 };
 
     if (snap == SNAP_TOP) {
         wm_toggle_maximize_client(st, dc);
@@ -217,20 +187,14 @@ static void apply_move_snap_on_release(MoveResizeData *passdata, int x_root, int
                 snap, mon.x, mon.y, mon.width, mon.height,
                 mon.left_inset, mon.right_inset, mon.top_inset, mon.bottom_inset,
                 &sx, &sy, &sw, &sh);
-            int cbw = beb4u_effective_border_width(&st->beb4u, dc);
             wm_bsp_remove_client(st, dc);
             dc->mode = CLIENT_FLOATING;
             dc->snap_state = snap;
             dc->x = sx;
             dc->y = sy;
-            dc->width = sw - 2 * cbw;
-            dc->height = sh - 2 * cbw;
-            if (dc->width < 10) dc->width = 10;
-            if (dc->height < 10) dc->height = 10;
+            dc->width = (sw >= 10) ? sw : 10;
+            dc->height = (sh >= 10) ? sh : 10;
             wm_client_sync_geometry(st, dc);
-            if (dc->frame != None) {
-                wm_send_synthetic_configure_notify(st, dc);
-            }
         }
     } else if (snap == SNAP_BOTTOM || snap == SNAP_TOP_LEFT ||
                snap == SNAP_TOP_RIGHT || snap == SNAP_BOTTOM_LEFT ||
@@ -240,16 +204,13 @@ static void apply_move_snap_on_release(MoveResizeData *passdata, int x_root, int
             snap, mon.x, mon.y, mon.width, mon.height,
             mon.left_inset, mon.right_inset, mon.top_inset, mon.bottom_inset,
             &sx, &sy, &sw, &sh);
-        int cbw = beb4u_effective_border_width(&st->beb4u, dc);
         wm_bsp_remove_client(st, dc);
         dc->mode = CLIENT_FLOATING;
         dc->snap_state = snap;
         dc->x = sx;
         dc->y = sy;
-        dc->width = sw - 2 * cbw;
-        dc->height = sh - 2 * cbw;
-        if (dc->width < 10) dc->width = 10;
-        if (dc->height < 10) dc->height = 10;
+        dc->width = (sw >= 10) ? sw : 10;
+        dc->height = (sh >= 10) ? sh : 10;
         wm_client_sync_geometry(st, dc);
         wm_reflow_all(st);
     } else if (st->new_window_behavior == CLIENT_TILED &&
@@ -323,10 +284,8 @@ static int move_next_event(WmState *st, XEvent *ev) {
 }
 
 static int is_moved_client_event_win(const Client *c, Window moved_win, Window ev_win) {
-    if (ev_win == None) return 0;
-    if (ev_win == moved_win) return 1;
-    if (c && c->frame != None && ev_win == c->frame) return 1;
-    return 0;
+    (void)c;
+    return (ev_win != None && ev_win == moved_win);
 }
 
 static void forward_background_event(MoveResizeData *passdata, XEvent *ev) {
@@ -372,9 +331,6 @@ static void wait_for_button_release(MoveResizeData *passdata) {
         } else if (ev.type == UnmapNotify &&
                    is_moved_client_event_win(passdata->c, passdata->moved_win, ev.xunmap.window)) {
             if (!ev.xunmap.send_event && ev.xunmap.event != passdata->moved_win) {
-                continue;
-            }
-            if (passdata->c && ev.xunmap.window == passdata->c->frame && passdata->c->frame != None) {
                 continue;
             }
             if (passdata->c && !ev.xunmap.send_event && passdata->c->ignore_unmap > 0) {
@@ -441,9 +397,6 @@ static void run_move_loop(MoveResizeData *passdata, int *out_release_x, int *out
                 c->is_maximized = passdata->cancel_maximized ? 1U : 0U;
                 ewmh_sync_client_state_all(dpy, c);
                 XMoveWindow(dpy, client_outer_win(c), c->x, c->y);
-                if (c->frame != None) {
-                    wm_send_synthetic_configure_notify(st, c);
-                }
             }
         } else if (ev.type == ButtonRelease) {
             st->last_x_time = ev.xbutton.time;
@@ -486,9 +439,6 @@ static void run_move_loop(MoveResizeData *passdata, int *out_release_x, int *out
             c->x = clamp_coord((long)passdata->ox + (long)dx);
             c->y = clamp_coord((long)passdata->oy + (long)dy);
             XMoveWindow(dpy, client_outer_win(c), c->x, c->y);
-            if (c->frame != None) {
-                wm_send_synthetic_configure_notify(st, c);
-            }
 
             update_move_snap_preview(passdata, ev.xmotion.x_root, ev.xmotion.y_root);
         } else if (ev.type == DestroyNotify &&
@@ -499,9 +449,6 @@ static void run_move_loop(MoveResizeData *passdata, int *out_release_x, int *out
         } else if (ev.type == UnmapNotify &&
                    is_moved_client_event_win(c, passdata->moved_win, ev.xunmap.window)) {
             if (!ev.xunmap.send_event && ev.xunmap.event != passdata->moved_win) {
-                continue;
-            }
-            if (ev.xunmap.window == c->frame && c->frame != None) {
                 continue;
             }
             if (!ev.xunmap.send_event && c->ignore_unmap > 0) {

@@ -2,8 +2,12 @@
 // MODIFINE AND PR ARE OPEN WITH APPOVE BY peachyX86SABE7 ONLY
 
 #include <stdint.h>
+#include <stdlib.h>
 #include <string.h>
 #include <X11/extensions/Xrandr.h>
+#ifdef HAVE_XINERAMA
+#include <X11/extensions/Xinerama.h>
+#endif
 #include "monitors.h"
 
 int monitors_deduplicate(Monitor *mons, int count) {
@@ -26,6 +30,42 @@ int monitors_deduplicate(Monitor *mons, int count) {
         }
     }
     return out;
+}
+
+int monitors_from_raw_rects(const MonitorRect *rects, int n, Monitor *out, int max_monitors) {
+    if (!rects || n <= 0 || !out || max_monitors <= 0) return 0;
+
+    Monitor stack_buf[64];
+    Monitor *tmp = stack_buf;
+    if (n > (int)(sizeof(stack_buf) / sizeof(stack_buf[0]))) {
+        tmp = malloc((size_t)n * sizeof(Monitor));
+        if (!tmp) return 0;
+    }
+
+    for (int i = 0; i < n; i++) {
+        memset(&tmp[i], 0, sizeof(tmp[i]));
+        tmp[i].x = rects[i].x;
+        tmp[i].y = rects[i].y;
+        tmp[i].width = rects[i].width;
+        tmp[i].height = rects[i].height;
+    }
+
+    int count = monitors_deduplicate(tmp, n);
+    if (count > max_monitors) count = max_monitors;
+    if (count > 0) {
+        memcpy(out, tmp, (size_t)count * sizeof(Monitor));
+        int has_primary = 0;
+        for (int i = 0; i < count; i++) {
+            if (out[i].primary) {
+                has_primary = 1;
+                break;
+            }
+        }
+        if (!has_primary) out[0].primary = 1;
+    }
+
+    if (tmp != stack_buf) free(tmp);
+    return count;
 }
 
 int monitors_query_xrandr(Display *dpy, Window root, Monitor *out, int max_monitors) {
@@ -61,6 +101,7 @@ int monitors_query_xrandr(Display *dpy, Window root, Monitor *out, int max_monit
                     m.width = (int)ci->width;
                     m.height = (int)ci->height;
                     m.primary = (res->crtcs[i] == primary_crtc) ? 1 : 0;
+                    m.crtc_id = (unsigned long)res->crtcs[i];
                     out[count++] = m;
                 }
                 XRRFreeCrtcInfo(ci);
@@ -69,6 +110,33 @@ int monitors_query_xrandr(Display *dpy, Window root, Monitor *out, int max_monit
             count = monitors_deduplicate(out, count);
         }
     }
+
+#ifdef HAVE_XINERAMA
+    if (count == 0 && XineramaIsActive(dpy)) {
+        int xn = 0;
+        XineramaScreenInfo *xsi = XineramaQueryScreens(dpy, &xn);
+        if (xsi) {
+            if (xn > 0) {
+                MonitorRect stack_rects[MAX_MONITORS];
+                MonitorRect *rects = stack_rects;
+                if (xn > MAX_MONITORS) {
+                    rects = malloc((size_t)xn * sizeof(MonitorRect));
+                }
+                if (rects) {
+                    for (int i = 0; i < xn; i++) {
+                        rects[i].x = xsi[i].x_org;
+                        rects[i].y = xsi[i].y_org;
+                        rects[i].width = xsi[i].width;
+                        rects[i].height = xsi[i].height;
+                    }
+                    count = monitors_from_raw_rects(rects, xn, out, max_monitors);
+                    if (rects != stack_rects) free(rects);
+                }
+            }
+            XFree(xsi);
+        }
+    }
+#endif
 
     if (count == 0) {
         int scr = DefaultScreen(dpy);
@@ -260,7 +328,7 @@ void monitor_apply_struts(Monitor *mons, int count, const StrutList *struts, int
     }
 }
 
-void monitor_to_layout_config(const Monitor *mon, int master_count, int current_workspace, LayoutConfig *out_cfg) {
+void monitor_to_layout_config(const Monitor *mon, int current_workspace, LayoutConfig *out_cfg) {
     if (!mon || !out_cfg) return;
     out_cfg->mon_x = mon->x;
     out_cfg->mon_y = mon->y;
@@ -270,9 +338,7 @@ void monitor_to_layout_config(const Monitor *mon, int master_count, int current_
     out_cfg->right_inset = mon->right_inset;
     out_cfg->top_inset = mon->top_inset;
     out_cfg->bottom_inset = mon->bottom_inset;
-    out_cfg->master_count = master_count;
     out_cfg->current_workspace = current_workspace;
-    out_cfg->border_width = 0;
 }
 
 void monitor_calculate_global_workarea(const Monitor *mons, int count, const StrutList *struts,

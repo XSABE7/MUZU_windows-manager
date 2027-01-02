@@ -34,7 +34,6 @@ int main(void) {
     LayoutConfig cfg = {
         .screen_width = 1920,
         .screen_height = 1080,
-        .master_count = 1,
         .top_inset = 32,
         .bottom_inset = 48,
         .current_workspace = 0
@@ -85,7 +84,7 @@ int main(void) {
     assert(c->y == 32 && c->height == 1000);
 
     // Test 5: Null-safe EWMH property sync & _NET_ACTIVE_WINDOW resolution
-    ewmh_sync_client_state(NULL, None, 1, 0, 0);
+    ewmh_sync_client_state_ex(NULL, None, 1, 0, 0, 0);
     assert(ewmh_resolve_active_window(NULL) == None);
     c->is_minimized = 0;
     c->ws_hidden = 0;
@@ -132,15 +131,13 @@ int main(void) {
     c->mode = CLIENT_TILED;
     assert(ewmh_allows_client_configure(c) == 0);
 
-    // Test 8: Fullscreen ignores border_width and fills exact monitor size
+    // Test 8: Fullscreen fills exact monitor size
     LayoutConfig fs_bcfg = {
         .screen_width = 1920,
         .screen_height = 1080,
-        .master_count = 1,
         .top_inset = 32,
         .bottom_inset = 48,
-        .current_workspace = 0,
-        .border_width = 4
+        .current_workspace = 0
     };
     c->mode = CLIENT_FLOATING;
     c->is_maximized = 0;
@@ -154,8 +151,7 @@ int main(void) {
     assert(c->x == 0 && c->y == 0 && c->width == 1920 && c->height == 1080);
     ewmh_apply_fullscreen(NULL, c, &fs_bcfg, 0);
 
-    // Test 8b: Framed fullscreen preserves outer frame geometry
-    c->frame = 7777;
+    // Test 8b: Unreparented fullscreen preserves original geometry
     c->mode = CLIENT_FLOATING;
     c->is_maximized = 0;
     c->is_fullscreen = 0;
@@ -169,12 +165,11 @@ int main(void) {
     ewmh_apply_fullscreen(NULL, c, &fs_bcfg, 0);
     assert(c->is_fullscreen == 0);
     assert(c->x == 50 && c->y == 60 && c->width == 500 && c->height == 428);
-    c->frame = None;
 
     // Test 9: Null-safe EWMH extended helpers & directional _NET_WM_MOVERESIZE geometry
     ewmh_sync_client_state_ex(NULL, None, 1, 1, 0, 1);
     ewmh_set_frame_extents(NULL, None, 0, 0, 0, 0);
-    ewmh_set_allowed_actions(NULL, None, 1);
+    ewmh_set_allowed_actions_ex(NULL, None, 1);
     ewmh_set_wm_state(NULL, None, 1);
     assert(ewmh_window_has_maximized_state(NULL, None) == 0);
 
@@ -327,6 +322,138 @@ int main(void) {
     assert(ewmh_is_sticky_desktop_value(3L) == 0);
     assert(ewmh_is_sticky_desktop_value(0x100000000L) == 0);
     assert(ewmh_window_has_sticky_desktop(NULL, None) == 0);
+
+    // Test 13: _NET_WM_STATE_MODAL, nested transient stacking, modal focus redirection
+    const Atom A_MODAL = 26;
+    EwmhExtStateFlags em = ewmh_parse_ext_state_atoms_ex(A_MODAL, None, A_ABV, A_BLW, A_STK, A_ATT, A_STB, A_SPG, A_MODAL);
+    assert(em.has_modal == 1 && em.has_above == 0);
+    tp->is_fullscreen = 0; tp->is_above = 0; tp->workspace = 0;
+    tc->is_modal = 1; tc->workspace = 0;
+    tg->is_modal = 1; tg->workspace = 0;
+    assert(ewmh_is_transient_descendant(tg, tp, t_head) == 1);
+    assert(ewmh_is_transient_descendant(tp, tg, t_head) == 0);
+    assert(ewmh_is_transient_descendant(ca, cb, t_head) == 1);
+    assert(ewmh_find_active_modal_descendant(t_head, tp, 0) == tg); // Deepest modal child wins
+    tg->is_minimized = 1;
+    assert(ewmh_find_active_modal_descendant(t_head, tp, 0) == tc);
+    tg->is_minimized = 0;
+    // Out-of-order same-layer parent/child/grandchild list gets sorted parent -> child -> grandchild
+    Client *nested[3] = { tg, tp, tc };
+    ewmh_sort_clients_with_transients(nested, 3, t_head);
+    assert(nested[0] == tp && nested[1] == tc && nested[2] == tg);
+
+    // Test 14: _NET_WM_USER_TIME wrap-safe comparison & focus-stealing policy
+    assert(ewmh_timestamp_is_older(100, 200) == 1);
+    assert(ewmh_timestamp_is_older(200, 100) == 0);
+    assert(ewmh_timestamp_is_older(0xFFFFFFF0UL, 0x00000010UL) == 1); // Wraparound
+    assert(ewmh_should_focus_on_map(0, 0, 0, 100, 1) == 0);
+    assert(ewmh_should_focus_on_map(1, 1, 0, 100, 1) == 0);   // user_time=0 forbids focus
+    assert(ewmh_should_focus_on_map(1, 1, 50, 100, 1) == 0);  // older than last_user_time
+    assert(ewmh_should_focus_on_map(1, 1, 150, 100, 1) == 1); // newer than last_user_time
+    assert(ewmh_should_focus_on_map(1, 0, 0, 100, 1) == 1);   // unset -> default focus
+    assert(ewmh_window_read_user_time(NULL, None, NULL) == 0);
+    assert(ewmh_window_read_user_time_window(NULL, None) == None);
+
+    // Test 15: _NET_MOVERESIZE_WINDOW gravity, extents & workarea clamping
+    SizeLimits mlim = { .min_w = 100, .min_h = 80, .max_w = 1200, .max_h = 900,
+                        .base_w = 0, .base_h = 0, .inc_w = 1, .inc_h = 1 };
+    int mx = 0, my = 0, mw = 0, mh = 0;
+    // SouthEastGravity with x=1000, y=700, w=400, h=300 and extents (2,2,28,2)
+    long mr_flags = SouthEastGravity | (1L << 8) | (1L << 9) | (1L << 10) | (1L << 11);
+    ewmh_resolve_moveresize_window_rect(mr_flags, NorthWestGravity,
+                                        1000, 700, 400, 300,
+                                        0, 0, 200, 200,
+                                        2, 2, 28, 2,
+                                        &mlim, 0, 0, 1920, 1080,
+                                        &mx, &my, &mw, &mh);
+    assert(mw == 404 && mh == 330);
+    assert(mx == 1000 - 404 && my == 700 - 330);
+    // Partial flags: only change X with StaticGravity
+    ewmh_resolve_moveresize_window_rect(StaticGravity | (1L << 8), NorthWestGravity,
+                                        50, 999, 999, 999,
+                                        100, 200, 400, 300,
+                                        4, 4, 24, 4,
+                                        &mlim, 0, 0, 1920, 1080,
+                                        &mx, &my, &mw, &mh);
+    assert(mx == 46 && my == 200 && mw == 400 && mh == 300);
+    // Clamp inside workarea when x/y exceeds right/bottom edge
+    ewmh_resolve_moveresize_window_rect(NorthWestGravity | (1L << 8) | (1L << 9), NorthWestGravity,
+                                        1800, 1000, 0, 0,
+                                        100, 100, 400, 300,
+                                        0, 0, 0, 0,
+                                        &mlim, 0, 32, 1920, 1048,
+                                        &mx, &my, &mw, &mh);
+    assert(mx == 1520 && my == 780 && mw == 400 && mh == 300);
+
+    // Test 16: _NET_WM_BYPASS_COMPOSITOR parser
+    assert(ewmh_parse_bypass_compositor(0) == 0);
+    assert(ewmh_parse_bypass_compositor(1) == 1);
+    assert(ewmh_parse_bypass_compositor(2) == 2);
+    assert(ewmh_parse_bypass_compositor(3) == 0);
+    assert(ewmh_parse_bypass_compositor(-1) == 0);
+
+    // Test 17: _NET_WM_FULLSCREEN_MONITORS bounding box & invalid indices
+    Monitor fm_mons[3] = {
+        { .x = 0,    .y = 0,   .width = 1920, .height = 1080, .primary = 1 },
+        { .x = 1920, .y = 0,   .width = 1920, .height = 1080, .primary = 0 },
+        { .x = 0,    .y = 1080,.width = 1280, .height = 720,  .primary = 0 }
+    };
+    int fx = 0, fy = 0, fw = 0, fh = 0;
+    int idx_single[4] = { 1, 1, 1, 1 };
+    assert(ewmh_compute_fullscreen_monitors_rect(fm_mons, 3, idx_single, &fx, &fy, &fw, &fh) == 1);
+    assert(fx == 1920 && fy == 0 && fw == 1920 && fh == 1080);
+
+    int idx_span[4] = { 0, 0, 0, 1 };
+    assert(ewmh_compute_fullscreen_monitors_rect(fm_mons, 3, idx_span, &fx, &fy, &fw, &fh) == 1);
+    assert(fx == 0 && fy == 0 && fw == 3840 && fh == 1080);
+
+    int idx_lshape[4] = { 0, 2, 0, 1 };
+    assert(ewmh_compute_fullscreen_monitors_rect(fm_mons, 3, idx_lshape, &fx, &fy, &fw, &fh) == 1);
+    assert(fx == 0 && fy == 0 && fw == 3840 && fh == 1800);
+
+    int idx_oob[4] = { 0, 3, 0, 1 };
+    assert(ewmh_compute_fullscreen_monitors_rect(fm_mons, 3, idx_oob, &fx, &fy, &fw, &fh) == 0);
+    int idx_neg[4] = { -1, 0, 0, 0 };
+    assert(ewmh_compute_fullscreen_monitors_rect(fm_mons, 3, idx_neg, &fx, &fy, &fw, &fh) == 0);
+    assert(ewmh_compute_fullscreen_monitors_rect(NULL, 3, idx_single, &fx, &fy, &fw, &fh) == 0);
+
+    // Test 19: _NET_RESTACK_WINDOW detail validation
+    assert(ewmh_restack_mode_valid(Above) == 1);
+    assert(ewmh_restack_mode_valid(Below) == 1);
+    assert(ewmh_restack_mode_valid(TopIf) == 1);
+    assert(ewmh_restack_mode_valid(BottomIf) == 1);
+    assert(ewmh_restack_mode_valid(Opposite) == 1);
+    assert(ewmh_restack_mode_valid(99) == 0);
+    assert(ewmh_restack_mode_valid(-1) == 0);
+
+    // Test 20: _NET_SHOWING_DESKTOP hide eligibility
+    Client sd = {0};
+    sd.workspace = 1;
+    assert(ewmh_should_show_desktop_hide(&sd, 1) == 1);
+    assert(ewmh_should_show_desktop_hide(&sd, 0) == 0);
+    sd.is_sticky = 1;
+    assert(ewmh_should_show_desktop_hide(&sd, 0) == 1);
+    sd.is_sticky = 0;
+    sd.is_minimized = 1;
+    assert(ewmh_should_show_desktop_hide(&sd, 1) == 0);
+    sd.is_minimized = 0;
+    sd.ws_hidden = 1;
+    assert(ewmh_should_show_desktop_hide(&sd, 1) == 0);
+    sd.ws_hidden = 0;
+    sd.hidden_by_show_desktop = 1;
+    assert(ewmh_should_show_desktop_hide(&sd, 1) == 0);
+    assert(ewmh_should_show_desktop_hide(NULL, 1) == 0);
+    // ewmh_resolve_active_window returns None when hidden_by_show_desktop is set
+    assert(ewmh_resolve_active_window(&sd) == None);
+    assert(client_is_hidden(&sd) == 1);
+    sd.hidden_by_show_desktop = 0;
+    assert(client_is_hidden(&sd) == 0);
+    sd.is_minimized = 1;
+    assert(client_is_hidden(&sd) == 1);
+    sd.is_minimized = 0;
+    sd.ws_hidden = 1;
+    assert(client_is_hidden(&sd) == 1);
+    assert(client_is_hidden(NULL) == 1);
 
     client_remove(&t_head, 701);
     client_remove(&t_head, 702);

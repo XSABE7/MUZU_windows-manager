@@ -1,9 +1,11 @@
 // this for MUZU made in 2026-11-15 by peachyx86SABE7, Fix and verify by Gemini 4 Hydorgen, Gemini 4 Helium and peachyX86SABE7
 // MODIFINE AND PR ARE OPEN WITH APPOVE BY peachyX86SABE7 ONLY
 
+#include <stdint.h>
 #include <X11/Xatom.h>
 #include <X11/Xutil.h>
 #include "ewmh.h"
+#include "client_props.h"
 
 typedef struct {
     Display *dpy;
@@ -19,6 +21,8 @@ typedef struct {
     Atom net_wm_state_demands_attention;
     Atom net_wm_state_skip_taskbar;
     Atom net_wm_state_skip_pager;
+    Atom net_wm_state_modal;
+    Atom net_wm_state_shaded;
     Atom net_frame_extents;
     Atom net_allowed_actions;
     Atom net_action_move;
@@ -29,9 +33,17 @@ typedef struct {
     Atom net_action_fs;
     Atom net_action_close;
     Atom net_action_desk;
+    Atom net_action_shade;
+    Atom net_action_above;
+    Atom net_action_below;
+    Atom net_action_stick;
+    Atom net_wm_bypass_compositor;
+    Atom net_wm_fullscreen_monitors;
     Atom wm_state;
     Atom net_active;
     Atom net_wm_desktop;
+    Atom net_wm_user_time;
+    Atom net_wm_user_time_window;
 } EwmhAtoms;
 
 static EwmhAtoms g_ewmh_atoms;
@@ -51,6 +63,8 @@ static const EwmhAtoms *ewmh_atoms(Display *dpy) {
         g_ewmh_atoms.net_wm_state_demands_attention = XInternAtom(dpy, "_NET_WM_STATE_DEMANDS_ATTENTION", False);
         g_ewmh_atoms.net_wm_state_skip_taskbar = XInternAtom(dpy, "_NET_WM_STATE_SKIP_TASKBAR", False);
         g_ewmh_atoms.net_wm_state_skip_pager = XInternAtom(dpy, "_NET_WM_STATE_SKIP_PAGER", False);
+        g_ewmh_atoms.net_wm_state_modal = XInternAtom(dpy, "_NET_WM_STATE_MODAL", False);
+        g_ewmh_atoms.net_wm_state_shaded = XInternAtom(dpy, "_NET_WM_STATE_SHADED", False);
         g_ewmh_atoms.net_frame_extents = XInternAtom(dpy, "_NET_FRAME_EXTENTS", False);
         g_ewmh_atoms.net_allowed_actions = XInternAtom(dpy, "_NET_WM_ALLOWED_ACTIONS", False);
         g_ewmh_atoms.net_action_move = XInternAtom(dpy, "_NET_WM_ACTION_MOVE", False);
@@ -61,9 +75,17 @@ static const EwmhAtoms *ewmh_atoms(Display *dpy) {
         g_ewmh_atoms.net_action_fs = XInternAtom(dpy, "_NET_WM_ACTION_FULLSCREEN", False);
         g_ewmh_atoms.net_action_close = XInternAtom(dpy, "_NET_WM_ACTION_CLOSE", False);
         g_ewmh_atoms.net_action_desk = XInternAtom(dpy, "_NET_WM_ACTION_CHANGE_DESKTOP", False);
+        g_ewmh_atoms.net_action_shade = XInternAtom(dpy, "_NET_WM_ACTION_SHADE", False);
+        g_ewmh_atoms.net_action_above = XInternAtom(dpy, "_NET_WM_ACTION_ABOVE", False);
+        g_ewmh_atoms.net_action_below = XInternAtom(dpy, "_NET_WM_ACTION_BELOW", False);
+        g_ewmh_atoms.net_action_stick = XInternAtom(dpy, "_NET_WM_ACTION_STICK", False);
+        g_ewmh_atoms.net_wm_bypass_compositor = XInternAtom(dpy, "_NET_WM_BYPASS_COMPOSITOR", False);
+        g_ewmh_atoms.net_wm_fullscreen_monitors = XInternAtom(dpy, "_NET_WM_FULLSCREEN_MONITORS", False);
         g_ewmh_atoms.wm_state = XInternAtom(dpy, "WM_STATE", False);
         g_ewmh_atoms.net_active = XInternAtom(dpy, "_NET_ACTIVE_WINDOW", False);
         g_ewmh_atoms.net_wm_desktop = XInternAtom(dpy, "_NET_WM_DESKTOP", False);
+        g_ewmh_atoms.net_wm_user_time = XInternAtom(dpy, "_NET_WM_USER_TIME", False);
+        g_ewmh_atoms.net_wm_user_time_window = XInternAtom(dpy, "_NET_WM_USER_TIME_WINDOW", False);
     }
     return &g_ewmh_atoms;
 }
@@ -90,10 +112,11 @@ EwmhStateFlags ewmh_parse_state_atoms(Atom prop1, Atom prop2,
     return flags;
 }
 
-EwmhExtStateFlags ewmh_parse_ext_state_atoms(Atom prop1, Atom prop2,
-                                             Atom a_above, Atom a_below, Atom a_sticky,
-                                             Atom a_attention, Atom a_skip_tb, Atom a_skip_pager) {
-    EwmhExtStateFlags flags = {0, 0, 0, 0, 0, 0};
+EwmhExtStateFlags ewmh_parse_ext_state_atoms_ex(Atom prop1, Atom prop2,
+                                                Atom a_above, Atom a_below, Atom a_sticky,
+                                                Atom a_attention, Atom a_skip_tb, Atom a_skip_pager,
+                                                Atom a_modal) {
+    EwmhExtStateFlags flags = {0, 0, 0, 0, 0, 0, 0};
     Atom props[2] = { prop1, prop2 };
     for (int i = 0; i < 2; i++) {
         Atom p = props[i];
@@ -104,8 +127,16 @@ EwmhExtStateFlags ewmh_parse_ext_state_atoms(Atom prop1, Atom prop2,
         if (a_attention != None && p == a_attention) flags.has_demands_attention = 1;
         if (a_skip_tb != None && p == a_skip_tb) flags.has_skip_taskbar = 1;
         if (a_skip_pager != None && p == a_skip_pager) flags.has_skip_pager = 1;
+        if (a_modal != None && p == a_modal) flags.has_modal = 1;
     }
     return flags;
+}
+
+EwmhExtStateFlags ewmh_parse_ext_state_atoms(Atom prop1, Atom prop2,
+                                             Atom a_above, Atom a_below, Atom a_sticky,
+                                             Atom a_attention, Atom a_skip_tb, Atom a_skip_pager) {
+    return ewmh_parse_ext_state_atoms_ex(prop1, prop2, a_above, a_below, a_sticky,
+                                         a_attention, a_skip_tb, a_skip_pager, None);
 }
 
 void ewmh_apply_layer_state(Client *c, int want_above, int want_below) {
@@ -152,13 +183,82 @@ void ewmh_sort_clients_by_layer(Client **list, int count) {
 int ewmh_effective_client_layer(const Client *c, Client *all) {
     int best = ewmh_client_layer(c);
     if (!c || c->transient_for == None || !all) return best;
+    const Client *visited[64];
+    int vcount = 0;
+    visited[vcount++] = c;
     Window parent_win = c->transient_for;
-    for (int depth = 0; depth < 8 && parent_win != None; depth++) {
+    while (parent_win != None && vcount < 64) {
         Client *p = client_find(all, parent_win);
-        if (!p || p == c) break;
+        if (!p) break;
+        int seen = 0;
+        for (int i = 0; i < vcount; i++) {
+            if (visited[i] == p) { seen = 1; break; }
+        }
+        if (seen) break;
+        visited[vcount++] = p;
         int pl = ewmh_client_layer(p);
         if (pl > best) best = pl;
         parent_win = p->transient_for;
+    }
+    return best;
+}
+
+int ewmh_is_transient_descendant(const Client *child, const Client *ancestor, Client *all) {
+    if (!child || !ancestor || child == ancestor || !all) return 0;
+    const Client *visited[64];
+    int vcount = 0;
+    visited[vcount++] = child;
+    Window parent_win = child->transient_for;
+    while (parent_win != None && vcount < 64) {
+        if (parent_win == ancestor->win) return 1;
+        Client *p = client_find(all, parent_win);
+        if (!p) break;
+        int seen = 0;
+        for (int i = 0; i < vcount; i++) {
+            if (visited[i] == p) { seen = 1; break; }
+        }
+        if (seen) break;
+        visited[vcount++] = p;
+        parent_win = p->transient_for;
+    }
+    return 0;
+}
+
+static int transient_ancestor_depth(const Client *c, const Client *root, Client *all) {
+    if (!c || !root || !all) return -1;
+    const Client *visited[64];
+    int vcount = 0;
+    int depth = 0;
+    visited[vcount++] = c;
+    Window parent_win = c->transient_for;
+    while (parent_win != None && vcount < 64) {
+        depth++;
+        if (parent_win == root->win) return depth;
+        Client *p = client_find(all, parent_win);
+        if (!p) break;
+        int seen = 0;
+        for (int i = 0; i < vcount; i++) {
+            if (visited[i] == p) { seen = 1; break; }
+        }
+        if (seen) break;
+        visited[vcount++] = p;
+        parent_win = p->transient_for;
+    }
+    return -1;
+}
+
+Client *ewmh_find_active_modal_descendant(Client *all, const Client *parent, int current_ws) {
+    if (!all || !parent) return NULL;
+    Client *best = NULL;
+    int best_depth = 0;
+    for (Client *c = all; c; c = c->next) {
+        if (c == parent || !c->is_modal || c->is_minimized || c->ws_hidden) continue;
+        if (!c->is_sticky && c->workspace != current_ws) continue;
+        int d = transient_ancestor_depth(c, parent, all);
+        if (d > best_depth) {
+            best_depth = d;
+            best = c;
+        }
     }
     return best;
 }
@@ -177,11 +277,205 @@ void ewmh_sort_clients_by_effective_layer(Client **list, int count, Client *all)
     }
 }
 
+void ewmh_sort_clients_with_transients(Client **list, int count, Client *all) {
+    if (!list || count <= 1) return;
+    ewmh_sort_clients_by_effective_layer(list, count, all);
+    /* Bounded passes moving any transient parent placed above its same-layer child below it. */
+    int max_passes = (count < 64) ? count : 64;
+    for (int pass = 0; pass < max_passes; pass++) {
+        int moved = 0;
+        for (int i = 0; i < count; i++) {
+            int li = ewmh_effective_client_layer(list[i], all);
+            for (int j = i + 1; j < count; j++) {
+                if (ewmh_effective_client_layer(list[j], all) != li) break;
+                if (ewmh_is_transient_descendant(list[i], list[j], all)) {
+                    /* list[j] is an ancestor of list[i] placed higher; pull list[j] below list[i]. */
+                    Client *anc = list[j];
+                    for (int k = j; k > i; k--) {
+                        list[k] = list[k - 1];
+                    }
+                    list[i] = anc;
+                    moved = 1;
+                    break;
+                }
+            }
+            if (moved) break;
+        }
+        if (!moved) break;
+    }
+}
+
+int ewmh_timestamp_is_older(Time a, Time b) {
+    return ((int32_t)((uint32_t)a - (uint32_t)b) < 0) ? 1 : 0;
+}
+
+int ewmh_should_focus_on_map(int rule_allows, int has_user_time, Time user_time,
+                             Time last_user_time, int has_focused_client) {
+    if (!rule_allows) return 0;
+    if (has_user_time && user_time == 0) return 0;
+    if (has_focused_client && has_user_time &&
+        last_user_time != CurrentTime &&
+        ewmh_timestamp_is_older(user_time, last_user_time)) {
+        return 0;
+    }
+    return 1;
+}
+
+int ewmh_window_read_user_time(Display *dpy, Window win, Time *out_time) {
+    if (!dpy || win == None) return 0;
+    const EwmhAtoms *at = ewmh_atoms(dpy);
+    Atom actual_type = None;
+    int actual_format = 0;
+    unsigned long nitems = 0, bytes_after = 0;
+    unsigned char *prop = NULL;
+    int ok = 0;
+    if (XGetWindowProperty(dpy, win, at->net_wm_user_time, 0, 1L, False,
+                           XA_CARDINAL, &actual_type, &actual_format,
+                           &nitems, &bytes_after, &prop) == Success && prop) {
+        if (actual_type == XA_CARDINAL && actual_format == 32 && nitems >= 1) {
+            if (out_time) {
+                *out_time = (Time)((const unsigned long *)prop)[0];
+            }
+            ok = 1;
+        }
+        XFree(prop);
+    }
+    return ok;
+}
+
+Window ewmh_window_read_user_time_window(Display *dpy, Window win) {
+    if (!dpy || win == None) return None;
+    const EwmhAtoms *at = ewmh_atoms(dpy);
+    Atom actual_type = None;
+    int actual_format = 0;
+    unsigned long nitems = 0, bytes_after = 0;
+    unsigned char *prop = NULL;
+    Window tw = None;
+    if (XGetWindowProperty(dpy, win, at->net_wm_user_time_window, 0, 1L, False,
+                           XA_WINDOW, &actual_type, &actual_format,
+                           &nitems, &bytes_after, &prop) == Success && prop) {
+        if (actual_type == XA_WINDOW && actual_format == 32 && nitems >= 1) {
+            tw = ((const Window *)prop)[0];
+        }
+        XFree(prop);
+    }
+    return tw;
+}
+
+static int clamp_mr_int(long v, int lo, int hi) {
+    if (v < (long)lo) return lo;
+    if (v > (long)hi) return hi;
+    return (int)v;
+}
+
+void ewmh_resolve_moveresize_window_rect(long flags, int win_gravity,
+                                         int req_x, int req_y, int req_w, int req_h,
+                                         int cur_x, int cur_y, int cur_w, int cur_h,
+                                         int fl, int fr, int ft, int fb,
+                                         const SizeLimits *limits,
+                                         int work_x, int work_y, int work_w, int work_h,
+                                         int *out_x, int *out_y, int *out_w, int *out_h) {
+    int gravity = (int)(flags & 0xFFL);
+    if (gravity == 0) gravity = win_gravity;
+    if (gravity < NorthWestGravity || gravity > StaticGravity) gravity = NorthWestGravity;
+
+    int has_x = (flags & (1L << 8)) != 0;
+    int has_y = (flags & (1L << 9)) != 0;
+    int has_w = (flags & (1L << 10)) != 0;
+    int has_h = (flags & (1L << 11)) != 0;
+
+    if (fl < 0) fl = 0;
+    if (fr < 0) fr = 0;
+    if (ft < 0) ft = 0;
+    if (fb < 0) fb = 0;
+    int fw = fl + fr;
+    int fh = ft + fb;
+    if (fw > 256) fw = 256;
+    if (fh > 256) fh = 256;
+
+    long nw = has_w ? ((long)clamp_mr_int(req_w, 1, 16384) + fw) : (long)cur_w;
+    long nh = has_h ? ((long)clamp_mr_int(req_h, 1, 16384) + fh) : (long)cur_h;
+
+    if (limits) {
+        long min_w = (long)((limits->min_w > 0) ? limits->min_w : 1) + fw;
+        long max_w = (limits->max_w > 0 && limits->max_w < 16384) ? ((long)limits->max_w + fw) : 16384L;
+        long min_h = (long)((limits->min_h > 0) ? limits->min_h : 1) + fh;
+        long max_h = (limits->max_h > 0 && limits->max_h < 16384) ? ((long)limits->max_h + fh) : 16384L;
+        if (max_w < min_w) max_w = min_w;
+        if (max_h < min_h) max_h = min_h;
+        if (nw < min_w) nw = min_w;
+        if (nw > max_w) nw = max_w;
+        if (nh < min_h) nh = min_h;
+        if (nh > max_h) nh = max_h;
+    }
+    if (work_w > 0 && nw > work_w) nw = (work_w > 1) ? work_w : 1;
+    if (work_h > 0 && nh > work_h) nh = (work_h > 1) ? work_h : 1;
+
+    long nx = (long)cur_x;
+    long ny = (long)cur_y;
+    if (has_x) {
+        long rx = (long)clamp_mr_int(req_x, -32768, 32768);
+        switch (gravity) {
+            case NorthGravity:
+            case CenterGravity:
+            case SouthGravity:
+                nx = rx - nw / 2;
+                break;
+            case NorthEastGravity:
+            case EastGravity:
+            case SouthEastGravity:
+                nx = rx - nw;
+                break;
+            case StaticGravity:
+                nx = rx - fl;
+                break;
+            default:
+                nx = rx;
+                break;
+        }
+    }
+    if (has_y) {
+        long ry = (long)clamp_mr_int(req_y, -32768, 32768);
+        switch (gravity) {
+            case WestGravity:
+            case CenterGravity:
+            case EastGravity:
+                ny = ry - nh / 2;
+                break;
+            case SouthWestGravity:
+            case SouthGravity:
+            case SouthEastGravity:
+                ny = ry - nh;
+                break;
+            case StaticGravity:
+                ny = ry - ft;
+                break;
+            default:
+                ny = ry;
+                break;
+        }
+    }
+
+    if (work_w > 0) {
+        if (nx + nw > (long)work_x + work_w) nx = (long)work_x + work_w - nw;
+        if (nx < work_x) nx = work_x;
+    }
+    if (work_h > 0) {
+        if (ny + nh > (long)work_y + work_h) ny = (long)work_y + work_h - nh;
+        if (ny < work_y) ny = work_y;
+    }
+
+    if (out_x) *out_x = clamp_mr_int(nx, -32768, 32768);
+    if (out_y) *out_y = clamp_mr_int(ny, -32768, 32768);
+    if (out_w) *out_w = clamp_mr_int(nw, 1, 16384);
+    if (out_h) *out_h = clamp_mr_int(nh, 1, 16384);
+}
+
 void ewmh_sync_client_state_all(Display *dpy, const Client *c) {
     if (!dpy || !c || c->win == None) return;
 
     const EwmhAtoms *at = ewmh_atoms(dpy);
-    Atom atoms[11];
+    Atom atoms[14];
     int count = 0;
 
     if (c->is_fullscreen) atoms[count++] = at->net_wm_state_fs;
@@ -189,14 +483,15 @@ void ewmh_sync_client_state_all(Display *dpy, const Client *c) {
         atoms[count++] = at->net_wm_state_max_h;
         atoms[count++] = at->net_wm_state_max_v;
     }
-    if (c->is_minimized) atoms[count++] = at->net_wm_state_hidden;
-    if (c->is_focused && !c->is_minimized) atoms[count++] = at->net_wm_state_focused;
+    if (c->is_minimized || c->hidden_by_show_desktop) atoms[count++] = at->net_wm_state_hidden;
+    if (c->is_focused && !c->is_minimized && !c->hidden_by_show_desktop) atoms[count++] = at->net_wm_state_focused;
     if (c->is_above) atoms[count++] = at->net_wm_state_above;
     if (c->is_below && !c->is_above) atoms[count++] = at->net_wm_state_below;
     if (c->is_sticky) atoms[count++] = at->net_wm_state_sticky;
     if (c->demands_attention || c->is_urgent) atoms[count++] = at->net_wm_state_demands_attention;
     if (c->skip_taskbar) atoms[count++] = at->net_wm_state_skip_taskbar;
     if (c->skip_pager) atoms[count++] = at->net_wm_state_skip_pager;
+    if (c->is_modal) atoms[count++] = at->net_wm_state_modal;
 
     if (count == 0) {
         XDeleteProperty(dpy, c->win, at->net_wm_state);
@@ -271,6 +566,9 @@ void ewmh_read_initial_ext_states(Display *dpy, Client *c) {
         if (ewmh_atoms_contain(prop, nitems, actual_type, actual_format, at->net_wm_state_skip_pager)) {
             c->skip_pager = 1;
         }
+        if (ewmh_atoms_contain(prop, nitems, actual_type, actual_format, at->net_wm_state_modal)) {
+            c->is_modal = 1;
+        }
         XFree(prop);
     }
 
@@ -314,10 +612,6 @@ void ewmh_sync_client_state_ex(Display *dpy, Window win, int is_fullscreen, int 
     }
 }
 
-void ewmh_sync_client_state(Display *dpy, Window win, int is_fullscreen, int is_maximized, int is_minimized) {
-    ewmh_sync_client_state_ex(dpy, win, is_fullscreen, is_maximized, is_minimized, 0);
-}
-
 void ewmh_set_frame_extents(Display *dpy, Window win, int left, int right, int top, int bottom) {
     if (!dpy || win == None) return;
     const EwmhAtoms *at = ewmh_atoms(dpy);
@@ -331,23 +625,74 @@ void ewmh_set_frame_extents(Display *dpy, Window win, int left, int right, int t
                     (unsigned char *)extents, 4);
 }
 
-void ewmh_set_allowed_actions(Display *dpy, Window win, int can_fullscreen) {
+void ewmh_set_allowed_actions_mwm(Display *dpy, Window win, int can_fullscreen,
+                                  unsigned int mwm_funcs) {
     if (!dpy || win == None) return;
     const EwmhAtoms *at = ewmh_atoms(dpy);
-    Atom atoms[8];
+    Atom atoms[11];
     int count = 0;
-    atoms[count++] = at->net_action_move;
-    atoms[count++] = at->net_action_min;
-    atoms[count++] = at->net_action_close;
+    if (mwm_funcs & MWM_ALLOW_MOVE) atoms[count++] = at->net_action_move;
+    if (mwm_funcs & MWM_ALLOW_MIN) atoms[count++] = at->net_action_min;
+    if (mwm_funcs & MWM_ALLOW_CLOSE) atoms[count++] = at->net_action_close;
     atoms[count++] = at->net_action_desk;
+    atoms[count++] = at->net_action_above;
+    atoms[count++] = at->net_action_below;
+    atoms[count++] = at->net_action_stick;
     if (can_fullscreen) {
-        atoms[count++] = at->net_action_resize;
-        atoms[count++] = at->net_action_max_h;
-        atoms[count++] = at->net_action_max_v;
+        if (mwm_funcs & MWM_ALLOW_RESIZE) atoms[count++] = at->net_action_resize;
+        if (mwm_funcs & MWM_ALLOW_MAX) {
+            atoms[count++] = at->net_action_max_h;
+            atoms[count++] = at->net_action_max_v;
+        }
         atoms[count++] = at->net_action_fs;
     }
     XChangeProperty(dpy, win, at->net_allowed_actions, XA_ATOM, 32, PropModeReplace,
                     (unsigned char *)atoms, count);
+}
+
+void ewmh_set_allowed_actions_ex(Display *dpy, Window win, int can_fullscreen) {
+    ewmh_set_allowed_actions_mwm(dpy, win, can_fullscreen, MWM_ALLOW_ALL);
+}
+
+int ewmh_parse_bypass_compositor(long val) {
+    if (val == 1 || val == 2) return (int)val;
+    return 0;
+}
+
+int ewmh_compute_fullscreen_monitors_rect(const Monitor *mons, int mon_count,
+                                          const int indices[4],
+                                          int *out_x, int *out_y, int *out_w, int *out_h) {
+    if (!mons || mon_count <= 0 || !indices) return 0;
+    for (int i = 0; i < 4; i++) {
+        if (indices[i] < 0 || indices[i] >= mon_count) return 0;
+    }
+    const Monitor *m_top = &mons[indices[0]];
+    const Monitor *m_bot = &mons[indices[1]];
+    const Monitor *m_left = &mons[indices[2]];
+    const Monitor *m_right = &mons[indices[3]];
+
+    int x1 = m_left->x;
+    int y1 = m_top->y;
+    int x2 = m_right->x + m_right->width;
+    int y2 = m_bot->y + m_bot->height;
+    if (x2 <= x1 || y2 <= y1) return 0;
+
+    if (out_x) *out_x = x1;
+    if (out_y) *out_y = y1;
+    if (out_w) *out_w = x2 - x1;
+    if (out_h) *out_h = y2 - y1;
+    return 1;
+}
+
+int ewmh_should_show_desktop_hide(const Client *c, int current_ws) {
+    if (!c) return 0;
+    if (c->is_minimized || c->ws_hidden || c->hidden_by_show_desktop) return 0;
+    return (c->is_sticky || c->workspace == current_ws) ? 1 : 0;
+}
+
+int ewmh_restack_mode_valid(int detail) {
+    return (detail == Above || detail == Below || detail == TopIf ||
+            detail == BottomIf || detail == Opposite) ? 1 : 0;
 }
 
 void ewmh_set_wm_state(Display *dpy, Window win, long state) {
@@ -458,10 +803,6 @@ void ewmh_apply_fullscreen(Display *dpy, Client *c, LayoutConfig *cfg, int enabl
             unsigned int fh = (unsigned int)((c->height > 0) ? c->height : 1);
             XSetWindowBorderWidth(dpy, outer, 0);
             XMoveResizeWindow(dpy, outer, c->x, c->y, fw, fh);
-            if (c->frame != None) {
-                XMoveResizeWindow(dpy, c->win, 0, 0, fw, fh);
-                ewmh_set_frame_extents(dpy, c->win, 0, 0, 0, 0);
-            }
             XRaiseWindow(dpy, outer);
             ewmh_sync_client_state_all(dpy, c);
         }
@@ -477,22 +818,17 @@ void ewmh_apply_fullscreen(Display *dpy, Client *c, LayoutConfig *cfg, int enabl
 
         if (dpy && c->win != None) {
             Window outer = client_outer_win(c);
-            int bw = (cfg->border_width > 0) ? cfg->border_width : 0;
             unsigned int fw = (unsigned int)((c->width > 0) ? c->width : 1);
             unsigned int fh = (unsigned int)((c->height > 0) ? c->height : 1);
-            XSetWindowBorderWidth(dpy, outer, (unsigned int)bw);
+            XSetWindowBorderWidth(dpy, outer, 0);
             XMoveResizeWindow(dpy, outer, c->x, c->y, fw, fh);
-            if (c->frame != None) {
-                XMoveResizeWindow(dpy, c->win, 0, 0, fw, fh);
-                ewmh_set_frame_extents(dpy, c->win, 0, 0, 0, 0);
-            }
             ewmh_sync_client_state_all(dpy, c);
         }
     }
 }
 
 Window ewmh_resolve_active_window(const Client *c) {
-    if (!c || c->is_minimized || c->ws_hidden) return None;
+    if (!c || c->is_minimized || c->ws_hidden || c->hidden_by_show_desktop) return None;
     return c->win;
 }
 

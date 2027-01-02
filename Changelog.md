@@ -2,6 +2,76 @@
 
 All notable changes to **MUZUwm** are documented in this file.
 
+## `0.5.19 (Cheetah project)` (2027-01-02)
+
+### Changed
+
+- **Removed GTK3 Dependency (`Makefile`, `src/ui/theme.c`, `include/theme.h`, `src/core/main.c`):**
+  - Dropped `gtk+-3.0` from build flags and `pkg-config` checks; added `gdk-pixbuf-2.0` explicitly to `LIBS` so `obrender` PNG/SVG theme images keep linking.
+  - Replaced GTK3 style sampling and `settings.ini` parsing in `src/ui/theme.c` with the built-in neutral light/dark palette.
+  - Removed `<gtk/gtk.h>`, `gtk_events_pending()`/`gtk_main_iteration_do()`, and the 16ms menu poll timeout from `src/core/main.c` (kept `_GTK_FRAME_EXTENTS` atom for CSD detection).
+- **`obrender` Desktop Menu (`src/ui/menu.c`, `include/menu.h`, `src/eventcore/events*.c`):**
+  - Replaced `GtkMenu` with an X11 override-redirect popup rendered via `obrender` (`RrTheme` menu appearances, separator, hover, pointer grab/hit-test, and keyboard `Up`/`Down`/`Return`/`Escape`).
+- **`obrender` Settings GUI (`src/settings/muzuwm_settings.c`, `Makefile`, `bin/muzu`, `src/actions/actions.c`):**
+  - Replaced the GTK3 Python settings app (`Python/muzuwm_settings.py`) with a zero-GTK C11 + X11 + `obrender` binary (`muzuwm-settings`, launched via `muzu -s`, `muzu-s`, or the desktop menu `Settings` item).
+  - Mirrors the 780×520  layout: collapsible left category tree (`General`: Session/Keyboard/Workspaces; `Window Manager`: Behavior/Window Rules/Keybindings; `Appearance`: Theme/Wallpaper; `Backup & Restore`), right framed panel with all 18 `settings.conf` keys, scrollable `rules.conf`/`shortcuts.conf` viewers, wallpaper clear, config defaults reset, bottom `Find` box + `OK | Cancel | Apply` bar, `--category`, and `--list-categories`.
+  - Saves atomically (`mkstemp` + `fsync` + `rename`) while preserving comments and unknown keys, reloads its own `ob_theme`, and triggers `_MUZU_RELOAD_SETTINGS`.
+- **Trimmed `src/core/main.c` (1,037 → 743 lines):**
+  - Deduplicated startup cleanup via `close_sig_pipe()` + `goto fail;`, option parsing via `parse_opt_val()`, timeout clamping via `min_timeout()`, and poll fd setup via `add_poll_fd()`.
+  - Merged `IPC_REQ_FOCUS`/`IPC_REQ_PING` client lookup, looped `publish_wm_identity()` properties, and removed single-use `write_restart_state_err()` without changing behavior or security checks.
+- **Openbox Reparenting SSD & `obrender` Theme Images (`8b5dc8a`, `7db710e`):**
+  - Restored Openbox reparenting SSD with `obrender` themes, borderless toggle, PNG/SVG theme button images via `gdk-pixbuf-2.0`, title separator, client padding, and sticky `D` button.
+
+### Removed
+
+- Deleted `Python/muzuwm_settings.py`, `tests/test_settings_gui.py`, and `config/muzuwm-portals.conf` (also cleaned up stale `/usr/share/xdg-desktop-portal/muzuwm-portals.conf` on `make install`).
+- Updated `tests/test_theme.c`, `tests/test_menu.c`, `tests/test_runner.sh`, `tests/test_session_install.sh`, `tests/test_integration_xvfb.sh`, `README.md`, `SECURITY.md`, and `.gitignore`.
+
+## `0.5.18 (Cheetah project)` (2027-01-01)
+
+### Changed
+
+- **Strict GTK3 + PangoCairo Backend (Zero Fallback):**
+  - Made `gtk+-3.0` and `pangocairo` mandatory build dependencies in `Makefile`; removed `USE_GTK3`, `USE_PANGO`, `HAVE_GTK3`, and `HAVE_PANGO`.
+  - Removed `theme_backend` (`auto|cairo|gtk3`), the custom Cairo theme fallback palette (`src/ui/theme.c`), raw `cairo_show_text` rendering (Thai UTF-8 always shapes via PangoCairo in `src/ui/text_render.c`), and the custom Cairo menu renderer (`GtkMenu` only in `src/ui/menu.c`).
+  - Added startup fast-fail (`stderr` message + exit `1`) when `DISPLAY` or GTK3 theme loading fails.
+- **Frameless, Unreparented Windows:**
+  - Removed `beb4u` (`include/beb4u.h`, `src/ui/beb4u.c`, `config/b4u.conf`, `tests/test_beb4u.c`) and all `c->frame*` reparenting/chrome code (`client_outer_win(c) == c->win`, `border_width == 0`, `_NET_FRAME_EXTENTS == [0, 0, 0, 0]`, IPC `"frame": "0x0"`).
+  - Removed `b4u` from `Makefile`, `config_gen`, `bin/muzu`, `Python/muzuwm_settings.py`, `README.md`, `SECURITY.md`, `index.html`, and tests.
+- **Config, IPC & Session Updates:**
+  - Merged `Daily-mess` into `unstable` (including `get_tree`, `subscribe` event stream, in-place restart, `_NET_WM_PID`/`WM_WINDOW_ROLE`/`role:` rules, `MWM_FUNC_*`, `window_gap`, `--debug`, `XDG_CONFIG_HOME` support, XSMP/XI2 optional modules, and `config_templates.h` build-time codegen).
+  - Added `run-tty.sh` helper for testing MUZUwm on a real TTY Xorg session (`:1 vt3`).
+  - Updated `config/picom.conf` defaults (Hyprland-style rules, `vsync = false`, `detect-rounded-corners = false`, `animations = ()` on notifications) and defaulted `MUZU_ENABLE_COMPOSITOR=0` in `run-xephyr.sh`.
+
+### Fixed
+
+- **Desktop `GtkMenu` Not Showing on Real Right-Click (`src/ui/menu.c`, `src/eventcore/events_pointer.c`):**
+  - Released `st->dpy`'s implicit Button3 grab (`XUngrabPointer` + `XSync`) before `gtk_menu_popup_at_rect()` grabs on GDK's separate `Display*` connection.
+  - Passed the real `ev->xbutton.time` timestamp instead of `GDK_CURRENT_TIME` (`0`) so GTK3 keeps the menu open on release.
+  - Removed the leftover `XGrabPointer()` fallback in `show_desktop_menu_at()` that could lock pointer input if a menu popup failed.
+- **GTK3 Theme Sampling Safety (`src/ui/theme.c`):** Derived `accent_color`, `hover_bg`, and `hover_fg` from already-sampled GTK3 colors if a theme leaves alpha `<= 0.0`.
+- **Tests:** Added live Xvfb `GtkMenu` lifecycle and implicit-grab regression checks (`tests/test_menu.c`), Thai PangoCairo pixel check (`tests/test_text_render.c`), `xvfb-run -a` wrapping for UI tests (`tests/test_runner.sh`), and full `[0, 0, 0, 0]` `_NET_FRAME_EXTENTS` assertions (`tests/test_integration_xvfb.sh`).
+
+### Removed
+
+- Deleted dead `window_menu` infrastructure, dead Cairo menu math/`DOCK_ACTION_*` enums, unused `had_gtk_menu`/`XUngrabPointer()` cleanup, unused `include/shape.h`/`src/client/shape.c`/`tests/test_shape.c`, write-only `master_count`/`config_get_master_count()`, always-`0` `LayoutConfig.border_width`, permanent no-op shading plumbing (`c->is_shaded`, `wm_set_client_shaded()`, `ewmh_client_can_shade()`), unused `_NET_WM_STATE_SHADED`/`_NET_WM_ACTION_SHADE` from `_NET_SUPPORTED`, duplicate `GtkTheme.panel_bg`, 3 dead `DESKTOP_ACTION_*` enum values, 3 zero-caller functions (`snap_preview_update`, `strut_apply_workarea`, `workspace_set_client_desktop`), and 5 test-only legacy wrappers.
+
+## `0.5.17 (Cheetah project)` (2026-12-29)
+
+### Added
+
+- **Protocol Pack (Phase 1):**
+  - **XShape Frame Sync (`src/client/shape.c`, `include/shape.h`):** Syncs client XShape bounding masks to `beb4u` frame windows.
+  - **Pure-Xlib Startup Notification (`src/core/startup_notify.c`, `include/startup_notify.h`, `src/core/atoms.c`):** Tracks `_NET_STARTUP_ID` and `_NET_STARTUP_INFO` / `_NET_STARTUP_INFO_BEGIN` launch sequences, honors `SILENT=1`, and displays an `XC_watch` busy cursor during active launches.
+  - **Optional Xinerama Fallback (`src/layout/monitors.c`, `Makefile`):** Added `USE_XINERAMA ?= auto` build support and Xinerama monitor fallback when RandR reports no active CRTCs.
+- **IPC Server & `muzu msg` CLI (Phase 2):**
+  - **Zero-Dependency `AF_UNIX` IPC (`src/core/ipc.c`, `include/ipc.h`, `src/core/main.c`):** Added local UNIX domain socket server (`0600` permissions, `SO_PEERCRED` UID verification, embedded-NUL and control-char rejection) with newline-delimited JSON responses for `version`, `state` (`version`, `workspace`, `num_workspaces`, `monitor_count`, `mode`, `client_count`, `focused_window`), `workspaces`, `monitors`, `clients`, `reload`, `focus <window_id>`, and allowlisted `cmd <action>` with pre-dispatch validation and snake_case error codes (`invalid_request`, `request_too_long`, `unknown_action`, `action_not_allowed`, `workspace_out_of_range`, `no_focused_client`, `client_not_found`, `out_of_memory`, `response_too_large`).
+  - **CLI Client (`bin/muzu`):** Added `muzu msg [--socket PATH] [--json] <command...>` mirroring server socket-path resolution (`--socket`, `MUZUWM_SOCKET`, `XDG_RUNTIME_DIR`, `/tmp`).
+
+### Notes
+
+- Explicit non-goals remain unchanged: external `picom` compositing (no built-in compositor), no XPresent, and no XCB migration.
+
 ## `0.5.16 (Cheetah project)` (2026-12-26)
 
 ### Security & Stability (Audit Fixes)

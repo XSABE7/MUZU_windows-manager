@@ -34,8 +34,5 @@ void strut_apply_workarea_rect_desktops(Display *dpy, Window root,
                                         int wa_x, int wa_y, int wa_w, int wa_h,
                                         int num_desktops);
 void strut_apply_workarea_rect(Display *dpy, Window root, int wa_x, int wa_y, int wa_w, int wa_h);
-void strut_apply_workarea(Display *dpy, Window root, int screen_w, int screen_h,
-                          int left, int right, int top, int bottom,
-                          LayoutConfig *cfg);
 
 #endif /* MUZU_STRUTS_H */

@@ -504,8 +504,8 @@
       <p class="description lang-th">
         X11 Window Manager ขนาดเบาที่รวมความใช้ง่ายแบบ Floating เข้ากับ Dynamic BSP Tiling
       </p>
-      <p class="version-meta lang-en">Documentation written from branch: Daily-mess (0.5.17 Cheetah project) &middot; C11 / X11</p>
-      <p class="version-meta lang-th">เอกสารนี้เขียนจาก branch: Daily-mess (0.5.17 Cheetah project) &middot; C11 / X11</p>
+      <p class="version-meta lang-en">Documentation written from branch: unstable (0.5.18 Cheetah project) &middot; C11 / X11</p>
+      <p class="version-meta lang-th">เอกสารนี้เขียนจาก branch: unstable (0.5.18 Cheetah project) &middot; C11 / X11</p>
       <p class="action">
         <a href="#install" class="action-button">
           <span class="lang-en">Getting Started &rarr;</span>
@@ -571,14 +571,14 @@
     <div class="content-section">
       <div class="custom-block lang-en">
         <strong>Documentation Source Note (Daily-mess)</strong>
-        This documentation was written from the <code>Daily-mess</code> branch (<code>0.5.17 Cheetah project</code>).
+        This documentation was written from the <code>unstable</code> branch (<code>0.5.18 Cheetah project</code>).
         Features such as the <code>muzu msg</code> IPC server, XShape frame sync, pure-Xlib startup notification,
         and Xinerama fallback come from <code>Daily-mess</code> and may not yet be present on the <code>Stable</code> branch.
         The <code>Daily-mess</code> branch receives active daily development and may not be as stable as <code>Stable</code>.
       </div>
       <div class="custom-block lang-th">
         <strong>หมายเหตุที่มาของเอกสาร (Daily-mess)</strong>
-        เอกสารหน้านี้เขียนอ้างอิงจาก branch <code>Daily-mess</code> (<code>0.5.17 Cheetah project</code>)
+        เอกสารหน้านี้เขียนอ้างอิงจาก branch <code>unstable</code> (<code>0.5.18 Cheetah project</code>)
         ฟีเจอร์บางอย่าง เช่น <code>muzu msg</code> IPC server, XShape frame sync, pure-Xlib startup notification
         และ Xinerama fallback มาจาก <code>Daily-mess</code> และอาจยังไม่มีใน branch <code>Stable</code>
         ทั้งนี้ branch <code>Daily-mess</code> มีการพัฒนาประจำวันและอาจไม่เสถียรเท่า <code>Stable</code>
@@ -616,7 +616,7 @@
               <th>Feature</th>
               <th>Openbox</th>
               <th>Pure Tiling WMs (e.g., <code>bspwm</code>)</th>
-              <th>MUZUwm (<code>Daily-mess 0.5.17</code>)</th>
+              <th>MUZUwm (<code>unstable 0.5.18</code>)</th>
             </tr>
           </thead>
           <tbody>
@@ -627,7 +627,7 @@
             <tr><td><strong>Configuration Format</strong></td><td>Verbose XML (<code>rc.xml</code>, <code>menu.xml</code>)</td><td>Shell script + IPC (<code>bspc</code> / <code>sxhkd</code>)</td><td><strong>Flat <code>.conf</code> files + live reload + atomic generator</strong></td></tr>
             <tr><td><strong>Settings GUI</strong></td><td><code>obconf</code> (legacy)</td><td>None built-in</td><td><strong>Built-in GTK3 Settings (<code>muzu -s</code>)</strong> with backup/restore</td></tr>
             <tr><td><strong>Session Plumbing</strong></td><td>Manual <code>autostart</code> scripting</td><td>Manual <code>xinitrc</code> / <code>autostart</code></td><td><strong>Built-in D-Bus sync, portal config, Polkit auto-detect</strong></td></tr>
-            <tr><td><strong>Border &amp; Decorations</strong></td><td>Theme engines</td><td>Solid border only</td><td><strong>Borderless default + <code>beb4u</code> (Windows/macOS buttons)</strong></td></tr>
+            <tr><td><strong>Border &amp; Decorations</strong></td><td>Theme engines</td><td>Solid border only</td><td><strong>Frameless, unreparented windows (CSD)</strong></td></tr>
             <tr><td><strong>Memory &amp; Security Hardening</strong></td><td>Standard C packaging</td><td>Minimal checks</td><td><strong>Hardened flags, bounded limits, ASan+UBSan Xvfb suite</strong></td></tr>
           </tbody>
         </table>
@@ -639,7 +639,7 @@
               <th>ฟีเจอร์</th>
               <th>Openbox</th>
               <th>Pure Tiling WMs (เช่น <code>bspwm</code>)</th>
-              <th>MUZUwm (<code>Daily-mess 0.5.17</code>)</th>
+              <th>MUZUwm (<code>unstable 0.5.18</code>)</th>
             </tr>
           </thead>
           <tbody>
@@ -650,7 +650,7 @@
             <tr><td><strong>รูปแบบไฟล์คอนฟิก</strong></td><td>XML ยาว (<code>rc.xml</code>, <code>menu.xml</code>)</td><td>Shell script + IPC (<code>bspc</code> / <code>sxhkd</code>)</td><td><strong>ไฟล์ <code>.conf</code> แบบเรียบ + live reload + atomic generator</strong></td></tr>
             <tr><td><strong>Settings GUI</strong></td><td><code>obconf</code> (เก่า)</td><td>ไม่มีในตัว</td><td><strong>มี GTK3 Settings ในตัว (<code>muzu -s</code>)</strong> พร้อม backup/restore</td></tr>
             <tr><td><strong>การเชื่อมต่อ Session</strong></td><td>เขียนสคริปต์ <code>autostart</code> เอง</td><td>เขียน <code>xinitrc</code> / <code>autostart</code> เอง</td><td><strong>ซิงก์ D-Bus, portal config และหา Polkit ให้อัตโนมัติ</strong></td></tr>
-            <tr><td><strong>กรอบและปุ่มหน้าต่าง</strong></td><td>Theme engines</td><td>กรอบสีเรียบเท่านั้น</td><td><strong>ค่าเริ่มต้นไร้ขอบ + <code>beb4u</code> (ปุ่ม Windows/macOS)</strong></td></tr>
+            <tr><td><strong>กรอบและปุ่มหน้าต่าง</strong></td><td>Theme engines</td><td>กรอบสีเรียบเท่านั้น</td><td><strong>หน้าต่างไร้กรอบ ไม่ reparent (CSD)</strong></td></tr>
             <tr><td><strong>Security &amp; Memory Hardening</strong></td><td>แพ็กเกจ C มาตรฐาน</td><td>ตรวจน้อย</td><td><strong>Hardened flags, จำกัดขอบเขต, ASan+UBSan Xvfb suite</strong></td></tr>
           </tbody>
         </table>
@@ -667,7 +667,7 @@
         <li><strong>BSP Tree Engine:</strong> Adapted from <code>bspwm</code> (BSD-2-Clause) with <code>focus_*</code>, <code>swap_*</code>, <code>rotate_cw</code>/<code>rotate_ccw</code>, <code>flip_horizontal</code>/<code>flip_vertical</code>, <code>balance</code>, <code>equalize</code>, and a <code>BSP_MAX_LEAVES</code> (256) safety cap.</li>
         <li><strong>Window Switcher &amp; Layouts:</strong> <code>Alt+Tab</code> switcher (same-app cycling via <code>Alt+grave</code>) and global XKB keyboard layout switching.</li>
         <li><strong>Per-Application Rules (<code>rules.conf</code>):</strong> Match by <code>class:</code>, <code>instance:</code>, or <code>title:</code> to control <code>workspace</code>, <code>mode</code> (<code>float|tile</code>), <code>sticky</code>, <code>layer</code> (<code>normal|above|below</code>), <code>border</code>, <code>fullscreen</code>, <code>center</code>, <code>focus</code>, and <code>size</code> (<code>WxH</code>).</li>
-        <li><strong>Theme &amp; Desktop Menu:</strong> Flat neutral Light (<code>#f5f5f5</code>) and Dark (<code>#222222</code>) themes with <code>theme_backend = auto|cairo|gtk3</code> (<code>USE_GTK3=auto|1|0</code> at build time) and standalone <code>beb4u</code> borders/decorations (borderless by default).</li>
+        <li><strong>Theme &amp; Desktop Menu:</strong> Strict GTK3 theme backend with PangoCairo text rendering (full Thai shaping) and native <code>GtkMenu</code> desktop menus on frameless windows.</li>
       </ul>
       <ul class="lang-th">
         <li><strong>Core WM &amp; EWMH (60 atoms / ประกาศ 55 ใน <code>_NET_SUPPORTED</code>):</strong> รองรับหลายจอ XRandR hotplug (<code>RRScreenChangeNotify</code> + <code>RRNotify</code>, จับคู่ <code>crtc_id</code> เพื่อคงต้นไม้ BSP, ช่วยหน้าต่างที่หลุดจอกลับจอหลัก) และ Xinerama fallback (<code>USE_XINERAMA=auto|1|0</code>)</li>
@@ -676,7 +676,7 @@
         <li><strong>BSP Tree Engine:</strong> ดัดแปลงจาก <code>bspwm</code> (BSD-2-Clause) รองรับ <code>focus_*</code>, <code>swap_*</code>, <code>rotate_cw/ccw</code>, <code>flip_horizontal/vertical</code>, <code>balance</code>, <code>equalize</code> และจำกัด <code>BSP_MAX_LEAVES = 256</code></li>
         <li><strong>ตัวสลับหน้าต่างและภาษา:</strong> <code>Alt+Tab</code> (สลับในแอปเดียวกันด้วย <code>Alt+grave</code>) และสลับภาษา XKB ทั้งระบบ</li>
         <li><strong>กฎรายแอป (<code>rules.conf</code>):</strong> จับคู่ด้วย <code>class:</code>, <code>instance:</code> หรือ <code>title:</code> เพื่อคุม <code>workspace</code>, <code>mode</code>, <code>sticky</code>, <code>layer</code>, <code>border</code>, <code>fullscreen</code>, <code>center</code>, <code>focus</code> และ <code>size</code></li>
-        <li><strong>ธีมและเมนูเดสก์ท็อป:</strong> ธีมเรียบ Light (<code>#f5f5f5</code>) / Dark (<code>#222222</code>) พร้อม <code>theme_backend = auto|cairo|gtk3</code> และโมดูลกรอบ <code>beb4u</code> (ค่าเริ่มต้นไร้ขอบ)</li>
+        <li><strong>ธีมและเมนูเดสก์ท็อป:</strong> ธีม GTK3 แท้พร้อม PangoCairo (รองรับภาษาไทยครบ) และ <code>GtkMenu</code> บนหน้าต่างไร้กรอบ</li>
       </ul>
 
       <h2 id="install">
@@ -688,8 +688,8 @@
       <pre><code>sudo apt install build-essential pkg-config \
   libcairo2-dev libx11-dev libxrandr-dev libxext-dev libxinerama-dev libgtk-3-dev \
   xdg-desktop-portal xdg-desktop-portal-gtk xdg-user-dirs</code></pre>
-      <p class="lang-en">Optional build flags: pass <code>USE_GTK3=0</code> to build without GTK3, or <code>USE_XINERAMA=0</code> to build without Xinerama fallback.</p>
-      <p class="lang-th">ตัวเลือกเสริมตอนสั่ง <code>make</code>: ใช้ <code>USE_GTK3=0</code> หากไม่ต้องการ GTK3 หรือ <code>USE_XINERAMA=0</code> หากไม่ต้องการ Xinerama fallback</p>
+      <p class="lang-en">Required build dependencies: <code>gtk+-3.0</code> and <code>pangocairo</code>. Optional build flag: pass <code>USE_XINERAMA=0</code> to build without Xinerama fallback.</p>
+      <p class="lang-th">ไลบรารีที่จำเป็น: <code>gtk+-3.0</code> และ <code>pangocairo</code> ตัวเลือกเสริมตอนสั่ง <code>make</code>: ใช้ <code>USE_XINERAMA=0</code> หากไม่ต้องการ Xinerama fallback</p>
 
       <h3><span class="lang-en">Compile &amp; Install</span><span class="lang-th">คอมไพล์และติดตั้ง</span></h3>
       <pre><code>make
@@ -802,10 +802,9 @@ sudo make install</code></pre>
         <table>
           <thead><tr><th>File</th><th>Purpose &amp; Key Defaults</th></tr></thead>
           <tbody>
-            <tr><td><code>settings.conf</code><br>(template: <code>config/muzuwm.conf</code>)</td><td><code>enable_compositor = 1</code>, <code>enable_polkit = 1</code>, <code>enable_clipboard = 1</code>, <code>enable_xdg_autostart = 0</code>, <code>keyboard_layouts = us,th</code>, <code>layout_switch_option = none</code>, <code>workspace_count = 4</code>, <code>enable_alttab = 1</code>, <code>enable_desktop_menu = 1</code>, <code>focus_follows_mouse = 1</code>, <code>new_window_behavior = float</code> (<code>float|tile</code>), <code>min_window_width/height = 100</code>, <code>theme_mode = light</code>, <code>theme_backend = gtk3</code>.</td></tr>
+            <tr><td><code>settings.conf</code><br>(template: <code>config/muzuwm.conf</code>)</td><td><code>enable_compositor = 1</code>, <code>enable_polkit = 1</code>, <code>enable_clipboard = 1</code>, <code>enable_xdg_autostart = 0</code>, <code>keyboard_layouts = us,th</code>, <code>layout_switch_option = none</code>, <code>workspace_count = 4</code>, <code>enable_alttab = 1</code>, <code>enable_desktop_menu = 1</code>, <code>focus_follows_mouse = 1</code>, <code>new_window_behavior = float</code> (<code>float|tile</code>), <code>min_window_width/height = 100</code>, <code>theme_mode = light</code>.</td></tr>
             <tr><td><code>shortcuts.conf</code></td><td>Keyboard and mouse bindings in <code>MODS+KEY = ACTION</code> format. Modifiers: <code>Super</code>, <code>Alt</code>, <code>Ctrl</code>, <code>Shift</code>. Mouse buttons: <code>MLEFT</code>, <code>MRIGHT</code>, <code>MMIDDLE</code>. Supports built-in WM actions, BSP actions, and <code>exec &lt;cmd&gt;</code>.</td></tr>
             <tr><td><code>rules.conf</code></td><td>Per-application matching rules in <code>match_type:match_value = key=val, ...</code> format (<code>class</code>, <code>instance</code>, or <code>title</code>). Keys: <code>workspace</code>, <code>mode</code> (<code>float|tile</code>), <code>sticky</code>, <code>layer</code> (<code>normal|above|below</code>), <code>border</code>, <code>fullscreen</code>, <code>center</code>, <code>focus</code>, <code>size</code> (<code>WxH</code>).</td></tr>
-            <tr><td><code>b4u.conf</code></td><td><code>beb4u</code> border and decoration config: <code>enabled_border = 0</code>, <code>width = 1</code>, <code>focus_color = #4a4a4a</code>, <code>unfocus_color = #b8b8b8</code>, <code>windowdeco = 0</code> (<code>0</code>=none, <code>1</code>=Windows right-side, <code>2</code>=macOS left-side), <code>resize_border = 0</code> (0–16 px clickable grip without Super).</td></tr>
             <tr><td><code>picom.conf</code></td><td>External compositor config (<code>picom</code> v12.5+/v13): <code>backend = "glx"</code>, <code>vsync = false</code>, <code>use-damage = false</code>, shadows, and fade/slide animations driven by <code>_MUZU_WS_SLIDE</code> (excluding menus, docks, desktop, notifications, and Fluid LDE windows).</td></tr>
             <tr><td><code>muzuwm-portals.conf</code></td><td>Installed to <code>/usr/share/xdg-desktop-portal/muzuwm-portals.conf</code> to route <code>xdg-desktop-portal</code> and <code>FileChooser</code> to the <code>gtk</code> backend.</td></tr>
           </tbody>
@@ -815,10 +814,9 @@ sudo make install</code></pre>
         <table>
           <thead><tr><th>ไฟล์</th><th>หน้าที่และค่าเริ่มต้น</th></tr></thead>
           <tbody>
-            <tr><td><code>settings.conf</code><br>(ต้นแบบ: <code>config/muzuwm.conf</code>)</td><td><code>enable_compositor = 1</code>, <code>enable_polkit = 1</code>, <code>enable_clipboard = 1</code>, <code>enable_xdg_autostart = 0</code>, <code>keyboard_layouts = us,th</code>, <code>layout_switch_option = none</code>, <code>workspace_count = 4</code>, <code>enable_alttab = 1</code>, <code>enable_desktop_menu = 1</code>, <code>focus_follows_mouse = 1</code>, <code>new_window_behavior = float</code> (<code>float|tile</code>), <code>min_window_width/height = 100</code>, <code>theme_mode = light</code>, <code>theme_backend = gtk3</code></td></tr>
+            <tr><td><code>settings.conf</code><br>(ต้นแบบ: <code>config/muzuwm.conf</code>)</td><td><code>enable_compositor = 1</code>, <code>enable_polkit = 1</code>, <code>enable_clipboard = 1</code>, <code>enable_xdg_autostart = 0</code>, <code>keyboard_layouts = us,th</code>, <code>layout_switch_option = none</code>, <code>workspace_count = 4</code>, <code>enable_alttab = 1</code>, <code>enable_desktop_menu = 1</code>, <code>focus_follows_mouse = 1</code>, <code>new_window_behavior = float</code> (<code>float|tile</code>), <code>min_window_width/height = 100</code>, <code>theme_mode = light</code></td></tr>
             <tr><td><code>shortcuts.conf</code></td><td>ผูกคีย์ลัดและปุ่มเมาส์รูปแบบ <code>MODS+KEY = ACTION</code> (modifiers: <code>Super</code>, <code>Alt</code>, <code>Ctrl</code>, <code>Shift</code>; ปุ่มเมาส์: <code>MLEFT</code>, <code>MRIGHT</code>, <code>MMIDDLE</code>) รองรับ action ในตัว, BSP และ <code>exec &lt;cmd&gt;</code></td></tr>
             <tr><td><code>rules.conf</code></td><td>กฎรายแอปรูปแบบ <code>match_type:match_value = key=val, ...</code> (<code>class</code>, <code>instance</code> หรือ <code>title</code>) คีย์ที่รองรับ: <code>workspace</code>, <code>mode</code> (<code>float|tile</code>), <code>sticky</code>, <code>layer</code> (<code>normal|above|below</code>), <code>border</code>, <code>fullscreen</code>, <code>center</code>, <code>focus</code>, <code>size</code> (<code>WxH</code>)</td></tr>
-            <tr><td><code>b4u.conf</code></td><td>คอนฟิกกรอบและ decoration ของ <code>beb4u</code>: <code>enabled_border = 0</code>, <code>width = 1</code>, <code>focus_color = #4a4a4a</code>, <code>unfocus_color = #b8b8b8</code>, <code>windowdeco = 0</code> (<code>0</code>=ไม่มี, <code>1</code>=Windows ขวา, <code>2</code>=macOS ซ้าย), <code>resize_border = 0</code> (ขอบลากปรับขนาด 0–16 px ไม่ต้องกด Super)</td></tr>
             <tr><td><code>picom.conf</code></td><td>คอนฟิกสำหรับ compositor ภายนอก (<code>picom</code> v12.5+/v13): <code>backend = "glx"</code>, <code>vsync = false</code>, <code>use-damage = false</code>, เงา และ fade/slide ด้วย <code>_MUZU_WS_SLIDE</code> (ยกเว้นเมนู, dock, desktop, notification และ Fluid LDE)</td></tr>
             <tr><td><code>muzuwm-portals.conf</code></td><td>ติดตั้งที่ <code>/usr/share/xdg-desktop-portal/muzuwm-portals.conf</code> เพื่อส่ง <code>xdg-desktop-portal</code> และ <code>FileChooser</code> ไปใช้ backend <code>gtk</code></td></tr>
           </tbody>
@@ -832,8 +830,8 @@ class:Picture-in-Picture = mode=float, sticky=1, layer=above
 instance:scratchterm = mode=float, center=1, size=900x540</code></pre>
 
       <h3><span class="lang-en">Settings GUI (<code>Python/muzuwm_settings.py</code>)</span><span class="lang-th">โปรแกรมตั้งค่า GUI (<code>Python/muzuwm_settings.py</code>)</span></h3>
-      <p class="lang-en">A GTK3 preferences manager (supports <code>--category &lt;page&gt;</code>) covering Session, Keyboard, Workspaces, Window Manager Behavior, Window Rules, Theme, Borders (<code>beb4u</code>), Wallpaper, Shortcuts, and validated Backup/Restore archives.</p>
-      <p class="lang-th">หน้าต่างตั้งค่า GTK3 (รองรับ <code>--category &lt;page&gt;</code>) จัดการ Session, Keyboard, Workspaces, Window Manager Behavior, Window Rules, Theme, Borders (<code>beb4u</code>), Wallpaper, Shortcuts และ Backup/Restore คอนฟิกพร้อมตรวจสอบความปลอดภัยไฟล์</p>
+      <p class="lang-en">A GTK3 preferences manager (supports <code>--category &lt;page&gt;</code>) covering Session, Keyboard, Workspaces, Window Manager Behavior, Window Rules, Theme, Wallpaper, Shortcuts, and validated Backup/Restore archives.</p>
+      <p class="lang-th">หน้าต่างตั้งค่า GTK3 (รองรับ <code>--category &lt;page&gt;</code>) จัดการ Session, Keyboard, Workspaces, Window Manager Behavior, Window Rules, Theme, Wallpaper, Shortcuts และ Backup/Restore คอนฟิกพร้อมตรวจสอบความปลอดภัยไฟล์</p>
 
       <h3><span class="lang-en">Session Startup (<code>bin/muzu-session</code>)</span><span class="lang-th">ลำดับการทำงานของ Session (<code>bin/muzu-session</code>)</span></h3>
       <ol class="lang-en">
@@ -927,7 +925,7 @@ muzu --uninstall [--dry-run]              # Uninstall MUZUwm (--purge removes us
               ├── actions/      (window actions, layout reflow, drag, stacking)
               ├── client/       (properties, EWMH, frame/reparent, moveresize, XShape)
               ├── layout/       (BSP tree, RandR/Xinerama monitors, workspaces, struts)
-              ├── ui/           (theme, beb4u border/deco, menu, Alt+Tab, snap preview)
+              ├── ui/           (theme, menu, Alt+Tab, snap preview)
               └── config/       (settings/shortcuts/rules parser and template generator)
 
 Companion tools:
@@ -969,7 +967,7 @@ Companion tools:
           <tbody>
             <tr><td><code>events.c</code></td><td>Dispatches <code>MapRequest</code>, <code>UnmapNotify</code>, <code>DestroyNotify</code>, <code>ConfigureRequest</code>, and RandR events with clamping.</td></tr>
             <tr><td><code>events_keys.c</code></td><td><code>KeyPress</code>/<code>KeyRelease</code> handling for shortcuts, <code>Alt+Tab</code>, and XKB layout cycling.</td></tr>
-            <tr><td><code>events_pointer.c</code></td><td>Pointer handling: focus-follows-mouse, desktop menu right-click, <code>beb4u</code> buttons, and <code>Super+Drag</code>.</td></tr>
+            <tr><td><code>events_pointer.c</code></td><td>Pointer handling: focus-follows-mouse, desktop menu right-click, and <code>Super+Drag</code>.</td></tr>
             <tr><td><code>events_property.c</code></td><td>Handles property changes (title, hints, <code>WM_TRANSIENT_FOR</code>, struts, <code>_NET_WM_USER_TIME</code>, <code>_MUZU_RELOAD_SETTINGS</code>).</td></tr>
             <tr><td><code>events_ewmh.c</code></td><td>Handles EWMH <code>ClientMessage</code> requests (<code>_NET_WM_STATE</code>, <code>_NET_ACTIVE_WINDOW</code>, <code>_NET_CURRENT_DESKTOP</code>, <code>_NET_WM_MOVERESIZE</code>, <code>_NET_REQUEST_FRAME_EXTENTS</code>).</td></tr>
           </tbody>
@@ -981,7 +979,7 @@ Companion tools:
           <tbody>
             <tr><td><code>events.c</code></td><td>กระจาย <code>MapRequest</code>, <code>UnmapNotify</code>, <code>DestroyNotify</code>, <code>ConfigureRequest</code> และ RandR events พร้อม clamp พิกัด</td></tr>
             <tr><td><code>events_keys.c</code></td><td>จัดการ <code>KeyPress</code>/<code>KeyRelease</code> สำหรับคีย์ลัด, <code>Alt+Tab</code> และสลับภาษา XKB</td></tr>
-            <tr><td><code>events_pointer.c</code></td><td>จัดการเมาส์: focus-follows-mouse, คลิกขวาเมนูเดสก์ท็อป, ปุ่ม <code>beb4u</code> และ <code>Super+Drag</code></td></tr>
+            <tr><td><code>events_pointer.c</code></td><td>จัดการเมาส์: focus-follows-mouse, คลิกขวาเมนูเดสก์ท็อป และ <code>Super+Drag</code></td></tr>
             <tr><td><code>events_property.c</code></td><td>รับการเปลี่ยน properties (ชื่อ, hints, <code>WM_TRANSIENT_FOR</code>, struts, <code>_NET_WM_USER_TIME</code>, <code>_MUZU_RELOAD_SETTINGS</code>)</td></tr>
             <tr><td><code>events_ewmh.c</code></td><td>จัดการ EWMH <code>ClientMessage</code> (<code>_NET_WM_STATE</code>, <code>_NET_ACTIVE_WINDOW</code>, <code>_NET_CURRENT_DESKTOP</code>, <code>_NET_WM_MOVERESIZE</code>, <code>_NET_REQUEST_FRAME_EXTENTS</code>)</td></tr>
           </tbody>
@@ -1021,7 +1019,6 @@ Companion tools:
             <tr><td><code>ewmh.c</code></td><td><code>ewmh.h</code></td><td>Reads/writes EWMH window types, state flags, <code>_NET_FRAME_EXTENTS</code>, and <code>_NET_WM_USER_TIME</code>.</td></tr>
             <tr><td><code>frame.c</code></td><td><code>frame.h</code></td><td>Window framing/reparenting and overflow-guarded move/resize calls.</td></tr>
             <tr><td><code>moveresize.c</code></td><td><code>moveresize.h</code></td><td>Modal move/resize loop with snap previews, BSP drop zones, XSync handshake, signal awareness, and <code>CurrentTime</code> ungrab safety.</td></tr>
-            <tr><td><code>shape.c</code></td><td><code>shape.h</code></td><td>Syncs client XShape bounding masks to <code>beb4u</code> frame windows.</td></tr>
           </tbody>
         </table>
       </div>
@@ -1033,7 +1030,6 @@ Companion tools:
             <tr><td><code>ewmh.c</code></td><td><code>ewmh.h</code></td><td>อ่าน/เขียน EWMH window types, state flags, <code>_NET_FRAME_EXTENTS</code> และ <code>_NET_WM_USER_TIME</code></td></tr>
             <tr><td><code>frame.c</code></td><td><code>frame.h</code></td><td>จัดการ frame/reparenting และการย้าย/ปรับขนาดพร้อม guard กัน overflow</td></tr>
             <tr><td><code>moveresize.c</code></td><td><code>moveresize.h</code></td><td>modal loop สำหรับลากย้าย/ปรับขนาด พร้อม snap preview, BSP drop zone, XSync, ตรวจ signal และคืน grab ด้วย <code>CurrentTime</code></td></tr>
-            <tr><td><code>shape.c</code></td><td><code>shape.h</code></td><td>ซิงก์ XShape bounding mask ของ client ไปยัง frame ของ <code>beb4u</code></td></tr>
           </tbody>
         </table>
       </div>
@@ -1067,8 +1063,7 @@ Companion tools:
         <table>
           <thead><tr><th>File</th><th>Header</th><th>Responsibility</th></tr></thead>
           <tbody>
-            <tr><td><code>theme.c</code></td><td><code>theme.h</code></td><td>Light (<code>#f5f5f5</code>) / Dark (<code>#222222</code>) palettes and <code>auto|cairo|gtk3</code> backend with protected X11 error handlers.</td></tr>
-            <tr><td><code>beb4u.c</code></td><td><code>beb4u.h</code></td><td>Standalone border and window decoration module reading <code>b4u.conf</code> (borderless default, Windows/macOS buttons, resize grip).</td></tr>
+            <tr><td><code>theme.c</code></td><td><code>theme.h</code></td><td>Strict GTK3 theme sampling (Light/Dark) with protected X11 error handlers.</td></tr>
             <tr><td><code>menu.c</code></td><td><code>menu.h</code></td><td>Flat desktop right-click menu supporting Cairo and GTK3 widgets.</td></tr>
             <tr><td><code>alttab.c</code></td><td><code>alttab.h</code></td><td><code>Alt+Tab</code> / <code>Alt+grave</code> switcher grouping windows by app class with Cairo icons (up to 32 apps &times; 32 windows).</td></tr>
             <tr><td><code>snap_preview.c</code></td><td><code>snap_preview.h</code></td><td>Draws preview overlays during edge snapping and BSP drag-to-tile.</td></tr>
@@ -1079,8 +1074,7 @@ Companion tools:
         <table>
           <thead><tr><th>ไฟล์</th><th>Header</th><th>หน้าที่</th></tr></thead>
           <tbody>
-            <tr><td><code>theme.c</code></td><td><code>theme.h</code></td><td>ธีม Light (<code>#f5f5f5</code>) / Dark (<code>#222222</code>) และ backend <code>auto|cairo|gtk3</code> พร้อมครอบ X11 error handler</td></tr>
-            <tr><td><code>beb4u.c</code></td><td><code>beb4u.h</code></td><td>โมดูลกรอบและปุ่มหน้าต่างแยกอิสระ อ่าน <code>b4u.conf</code> (ค่าเริ่มต้นไร้ขอบ, ปุ่ม Windows/macOS, ขอบ resize grip)</td></tr>
+            <tr><td><code>theme.c</code></td><td><code>theme.h</code></td><td>ดึงค่าธีมจาก GTK3 โดยตรง (Light/Dark) พร้อมครอบ X11 error handler</td></tr>
             <tr><td><code>menu.c</code></td><td><code>menu.h</code></td><td>เมนูคลิกขวาบนเดสก์ท็อปแบบ flat รองรับ Cairo และ GTK3</td></tr>
             <tr><td><code>alttab.c</code></td><td><code>alttab.h</code></td><td>ตัวสลับหน้าต่าง <code>Alt+Tab</code> / <code>Alt+grave</code> จัดกลุ่มตาม class พร้อมไอคอน Cairo (สูงสุด 32 แอป &times; 32 หน้าต่าง)</td></tr>
             <tr><td><code>snap_preview.c</code></td><td><code>snap_preview.h</code></td><td>วาดกรอบตัวอย่างพื้นที่ระหว่าง edge snap และลากหย่อนช่อง BSP</td></tr>
@@ -1094,7 +1088,7 @@ Companion tools:
           <thead><tr><th>File</th><th>Header</th><th>Responsibility</th></tr></thead>
           <tbody>
             <tr><td><code>config_rules.c</code></td><td><code>config_rules.h</code></td><td>Parses <code>settings.conf</code>, loads and grabs <code>shortcuts.conf</code>, and loads/matches per-app rules from <code>rules.conf</code>.</td></tr>
-            <tr><td><code>config_gen.c</code></td><td><code>config_gen.h</code></td><td>Canonical templates for <code>settings.conf</code>, <code>shortcuts.conf</code>, <code>rules.conf</code>, and <code>b4u.conf</code> with atomic <code>0600</code> writes.</td></tr>
+            <tr><td><code>config_gen.c</code></td><td><code>config_gen.h</code></td><td>Canonical templates for <code>settings.conf</code>, <code>shortcuts.conf</code>, and <code>rules.conf</code> with atomic <code>0600</code> writes.</td></tr>
           </tbody>
         </table>
       </div>
@@ -1103,7 +1097,7 @@ Companion tools:
           <thead><tr><th>ไฟล์</th><th>Header</th><th>หน้าที่</th></tr></thead>
           <tbody>
             <tr><td><code>config_rules.c</code></td><td><code>config_rules.h</code></td><td>อ่าน <code>settings.conf</code>, โหลด/ผูกคีย์จาก <code>shortcuts.conf</code> และจับคู่กฎรายแอปจาก <code>rules.conf</code></td></tr>
-            <tr><td><code>config_gen.c</code></td><td><code>config_gen.h</code></td><td>template มาตรฐานของ <code>settings.conf</code>, <code>shortcuts.conf</code>, <code>rules.conf</code> และ <code>b4u.conf</code> เขียนไฟล์แบบ atomic (<code>0600</code>)</td></tr>
+            <tr><td><code>config_gen.c</code></td><td><code>config_gen.h</code></td><td>template มาตรฐานของ <code>settings.conf</code>, <code>shortcuts.conf</code> และ <code>rules.conf</code> เขียนไฟล์แบบ atomic (<code>0600</code>)</td></tr>
           </tbody>
         </table>
       </div>
@@ -1168,8 +1162,8 @@ make asan</code></pre>
     </div>
 
     <footer class="footer">
-      <p class="lang-en">MUZUwm &mdash; Documentation written from branch <code>Daily-mess</code> (<code>0.5.17 Cheetah project</code>)</p>
-      <p class="lang-th">MUZUwm &mdash; เอกสารเขียนจาก branch <code>Daily-mess</code> (<code>0.5.17 Cheetah project</code>)</p>
+      <p class="lang-en">MUZUwm &mdash; Documentation written from branch <code>unstable</code> (<code>0.5.18 Cheetah project</code>)</p>
+      <p class="lang-th">MUZUwm &mdash; เอกสารเขียนจาก branch <code>unstable</code> (<code>0.5.18 Cheetah project</code>)</p>
       <p>
         <a href="https://github.com/XSABE7/MUZU_windows-manager" target="_blank" rel="noopener noreferrer">GitHub</a> &middot;
         <a href="README.md">README</a> &middot;

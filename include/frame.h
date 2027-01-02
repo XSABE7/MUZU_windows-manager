@@ -1,19 +1,32 @@
-// this for MUZU made in 2026-11-29 by peachyx86SABE7, Fix and verify by Gemini 4 Hydorgen and  peachyX86SABE7
-// MODIFINE AND PR ARE OPEN WITH APPOVE BY peachyX86SABE7 ONLY
-
 #ifndef MUZU_FRAME_H
 #define MUZU_FRAME_H
 
 #include "wm_state.h"
-#include "beb4u.h"
 
-void wm_apply_client_border(WmState *st, const Client *c, int bw);
+typedef enum {
+    FRAME_BTN_NONE = 0,
+    FRAME_BTN_ICONIFY = 1,
+    FRAME_BTN_MAX = 2,
+    FRAME_BTN_CLOSE = 3,
+    FRAME_BTN_DESK = 4
+} FrameBtn;
+
+void frame_compute_extents(const RrTheme *theme, int can_resize, int is_fullscreen,
+                           int is_maximized, int is_decorated,
+                           int *out_l, int *out_r, int *out_t, int *out_b);
+void frame_inner_to_outer(int ix, int iy, int iw, int ih, int l, int r, int t, int b,
+                          int *ox, int *oy, int *ow, int *oh);
+void frame_outer_to_inner(int ox, int oy, int ow, int oh, int l, int r, int t, int b,
+                          int *ix, int *iy, int *iw, int *ih);
+int frame_hit_button(const Client *c, Window w);
+int frame_hit_resize_dir(const Client *c, Window w, int rx, int ry);
+void frame_create(WmState *st, Client *c);
+void frame_destroy(WmState *st, Client *c, int remap_client);
+void frame_layout_subwindows(WmState *st, Client *c);
+void frame_set_fullscreen(WmState *st, Client *c, int fullscreen);
+
 void wm_client_sync_geometry(WmState *st, Client *c);
 void wm_send_synthetic_configure_notify(WmState *st, const Client *c);
-int wm_client_ensure_deco_frame(WmState *st, Client *c, int map_now);
-void wm_client_destroy_deco_frame(WmState *st, Client *c, int remap_client);
-void wm_client_render_titlebar(WmState *st, const Client *c);
-void client_toggle_maximize(Display *dpy, Client *c, LayoutConfig *cfg,
-                            const Beb4uConfig *beb4u);
+void client_toggle_maximize(Display *dpy, Client *c, LayoutConfig *cfg);
 
 #endif

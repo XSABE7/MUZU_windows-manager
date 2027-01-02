@@ -9,6 +9,7 @@
 #include <X11/Xlib.h>
 #include <X11/Xatom.h>
 #include <X11/Xutil.h>
+#include <X11/extensions/shape.h>
 #include "client_props.h"
 
 typedef struct {
@@ -28,6 +29,11 @@ typedef struct {
     Atom a_dialog;
     Atom a_notify;
     Atom a_normal;
+    Atom a_popup_menu;
+    Atom a_dropdown_menu;
+    Atom a_tooltip;
+    Atom a_combo;
+    Atom a_dnd;
     Atom motif_hints;
     Atom gtk_frame_extents;
     Atom net_opacity;
@@ -53,6 +59,11 @@ static const ClientPropsAtoms *cp_atoms(Display *dpy) {
         g_cp_atoms.a_dialog = XInternAtom(dpy, "_NET_WM_WINDOW_TYPE_DIALOG", False);
         g_cp_atoms.a_notify = XInternAtom(dpy, "_NET_WM_WINDOW_TYPE_NOTIFICATION", False);
         g_cp_atoms.a_normal = XInternAtom(dpy, "_NET_WM_WINDOW_TYPE_NORMAL", False);
+        g_cp_atoms.a_popup_menu = XInternAtom(dpy, "_NET_WM_WINDOW_TYPE_POPUP_MENU", False);
+        g_cp_atoms.a_dropdown_menu = XInternAtom(dpy, "_NET_WM_WINDOW_TYPE_DROPDOWN_MENU", False);
+        g_cp_atoms.a_tooltip = XInternAtom(dpy, "_NET_WM_WINDOW_TYPE_TOOLTIP", False);
+        g_cp_atoms.a_combo = XInternAtom(dpy, "_NET_WM_WINDOW_TYPE_COMBO", False);
+        g_cp_atoms.a_dnd = XInternAtom(dpy, "_NET_WM_WINDOW_TYPE_DND", False);
         g_cp_atoms.motif_hints = XInternAtom(dpy, "_MOTIF_WM_HINTS", False);
         g_cp_atoms.gtk_frame_extents = XInternAtom(dpy, "_GTK_FRAME_EXTENTS", False);
         g_cp_atoms.net_opacity = XInternAtom(dpy, "_NET_WM_WINDOW_OPACITY", False);
@@ -248,6 +259,19 @@ void client_get_title(Display *dpy, Window win, char *out_buf, size_t maxlen) {
     client_sanitize_title(out_buf, maxlen, NULL);
 }
 
+int client_is_shaped(Display *dpy, Window win) {
+    if (!dpy || win == None) return 0;
+    int bs = 0, cs = 0, bx = 0, by = 0, cx = 0, cy = 0;
+    unsigned int bw_s = 0, bh_s = 0, cw_s = 0, ch_s = 0;
+    int sh_ev = 0, sh_err = 0;
+    if (XShapeQueryExtension(dpy, &sh_ev, &sh_err) &&
+        XShapeQueryExtents(dpy, win, &bs, &bx, &by, &bw_s, &bh_s,
+                           &cs, &cx, &cy, &cw_s, &ch_s) && bs) {
+        return 1;
+    }
+    return 0;
+}
+
 WindowType client_classify_window_type_atoms(const Atom *types, unsigned long nitems,
                                              Atom a_desktop, Atom a_dock, Atom a_toolbar,
                                              Atom a_menu, Atom a_utility, Atom a_splash,
@@ -303,10 +327,26 @@ WindowType client_get_window_type(Display *dpy, Window win) {
                            XA_ATOM, &actual_type, &actual_format,
                            &nitems, &bytes_after, &prop) == Success && prop) {
         if (actual_type == XA_ATOM && actual_format == 32 && nitems > 0) {
-            result = client_classify_window_type_atoms((const Atom *)prop, nitems,
-                                                       at->a_desktop, at->a_dock, at->a_toolbar, at->a_menu,
-                                                       at->a_utility, at->a_splash, at->a_dialog, at->a_notify,
-                                                       at->a_normal, has_transient);
+            const Atom *atoms = (const Atom *)prop;
+            int is_popup = 0;
+            for (unsigned long i = 0; i < nitems; i++) {
+                if ((at->a_popup_menu != None && atoms[i] == at->a_popup_menu) ||
+                    (at->a_dropdown_menu != None && atoms[i] == at->a_dropdown_menu) ||
+                    (at->a_tooltip != None && atoms[i] == at->a_tooltip) ||
+                    (at->a_combo != None && atoms[i] == at->a_combo) ||
+                    (at->a_dnd != None && atoms[i] == at->a_dnd)) {
+                    is_popup = 1;
+                    break;
+                }
+            }
+            if (is_popup) {
+                result = WIN_TYPE_POPUP;
+            } else {
+                result = client_classify_window_type_atoms(atoms, nitems,
+                                                           at->a_desktop, at->a_dock, at->a_toolbar, at->a_menu,
+                                                           at->a_utility, at->a_splash, at->a_dialog, at->a_notify,
+                                                           at->a_normal, has_transient);
+            }
         }
         XFree(prop);
     }
@@ -317,7 +357,8 @@ WindowType client_get_window_type(Display *dpy, Window win) {
 int client_should_manage_as_normal(WindowType wtype) {
     return (wtype != WIN_TYPE_DOCK &&
             wtype != WIN_TYPE_NOTIFICATION &&
-            wtype != WIN_TYPE_DESKTOP);
+            wtype != WIN_TYPE_DESKTOP &&
+            wtype != WIN_TYPE_POPUP);
 }
 
 void client_center_over_parent(int parent_x, int parent_y, int parent_w, int parent_h,
@@ -365,6 +406,115 @@ int client_parse_motif_decorations(const unsigned long *hints, unsigned long nit
         return (decorations != 0) ? 1 : 0;
     }
     return 1;
+}
+
+unsigned int client_parse_motif_functions(const unsigned long *hints, unsigned long nitems) {
+    if (!hints || nitems < 2) return MWM_ALLOW_ALL;
+    unsigned long flags = hints[0];
+    if (!(flags & (1UL << 0))) return MWM_ALLOW_ALL; /* MWM_HINTS_FUNCTIONS */
+    unsigned long fn = hints[1];
+    unsigned int out = 0U;
+    if (fn & (1UL << 1)) out |= MWM_ALLOW_RESIZE;
+    if (fn & (1UL << 2)) out |= MWM_ALLOW_MOVE;
+    if (fn & (1UL << 3)) out |= MWM_ALLOW_MIN;
+    if (fn & (1UL << 4)) out |= MWM_ALLOW_MAX;
+    if (fn & (1UL << 5)) out |= MWM_ALLOW_CLOSE;
+    if (fn & (1UL << 0)) { /* MWM_FUNC_ALL means exclude specified bits */
+        return MWM_ALLOW_ALL & ~out;
+    }
+    return out;
+}
+
+unsigned int client_get_motif_functions(Display *dpy, Window win) {
+    if (!dpy || win == None) return MWM_ALLOW_ALL;
+    const ClientPropsAtoms *at = cp_atoms(dpy);
+    Atom actual_type = None;
+    int actual_format = 0;
+    unsigned long nitems = 0, bytes_after = 0;
+    unsigned char *prop = NULL;
+    unsigned int allowed = MWM_ALLOW_ALL;
+    if (XGetWindowProperty(dpy, win, at->motif_hints, 0, 5L, False,
+                           AnyPropertyType, &actual_type, &actual_format,
+                           &nitems, &bytes_after, &prop) == Success && prop) {
+        if (nitems >= 2 && actual_format == 32) {
+            allowed = client_parse_motif_functions((const unsigned long *)prop, nitems);
+        }
+        XFree(prop);
+    }
+    return allowed;
+}
+
+int client_get_motif_decorations(Display *dpy, Window win) {
+    if (!dpy || win == None) return 1;
+    const ClientPropsAtoms *at = cp_atoms(dpy);
+    Atom actual_type = None;
+    int actual_format = 0;
+    unsigned long nitems = 0, bytes_after = 0;
+    unsigned char *prop = NULL;
+    int decor = 1;
+    if (XGetWindowProperty(dpy, win, at->motif_hints, 0, 5L, False,
+                           AnyPropertyType, &actual_type, &actual_format,
+                           &nitems, &bytes_after, &prop) == Success && prop) {
+        if (nitems >= 3 && actual_format == 32) {
+            const unsigned long *hints = (const unsigned long *)prop;
+            if ((hints[0] & (1UL << 1)) && hints[2] == 0) {
+                decor = 0;
+            }
+        }
+        XFree(prop);
+    }
+    return decor;
+}
+
+int client_should_decorate(int is_csd, int is_splash, int is_borderless, int mwm_decor, int is_shaped) {
+    if (is_csd || is_splash || is_borderless || !mwm_decor || is_shaped) return 0;
+    return 1;
+}
+
+unsigned long client_get_pid(Display *dpy, Window win, Atom pid_atom) {
+    if (!dpy || win == None || pid_atom == None) return 0UL;
+    Atom actual_type = None;
+    int actual_format = 0;
+    unsigned long nitems = 0, bytes_after = 0;
+    unsigned char *prop = NULL;
+    unsigned long pid = 0UL;
+    if (XGetWindowProperty(dpy, win, pid_atom, 0, 1L, False, XA_CARDINAL,
+                           &actual_type, &actual_format, &nitems, &bytes_after,
+                           &prop) == Success && prop) {
+        if (actual_type == XA_CARDINAL && actual_format == 32 && nitems >= 1) {
+            pid = ((const unsigned long *)prop)[0] & 0xFFFFFFFFUL;
+        }
+        XFree(prop);
+    }
+    return pid;
+}
+
+int client_get_string_prop(Display *dpy, Window win, Atom prop, char *out, size_t maxlen) {
+    if (!out || maxlen == 0) return 0;
+    out[0] = '\0';
+    if (!dpy || win == None || prop == None) return 0;
+    Atom actual_type = None;
+    int actual_format = 0;
+    unsigned long nitems = 0, bytes_after = 0;
+    unsigned char *data = NULL;
+    int ok = 0;
+    if (XGetWindowProperty(dpy, win, prop, 0, (long)((maxlen + 3) / 4), False, AnyPropertyType,
+                           &actual_type, &actual_format, &nitems, &bytes_after,
+                           &data) == Success && data) {
+        if (actual_format == 8 && nitems > 0) {
+            size_t copy_n = (nitems < maxlen - 1) ? (size_t)nitems : (maxlen - 1);
+            size_t out_n = 0;
+            for (size_t i = 0; i < copy_n; i++) {
+                unsigned char ch = data[i];
+                if (ch == '\0') break;
+                out[out_n++] = (ch < 0x20 || ch == 0x7f) ? ' ' : (char)ch;
+            }
+            out[out_n] = '\0';
+            ok = (out_n > 0);
+        }
+        XFree(data);
+    }
+    return ok;
 }
 
 int client_is_csd(Display *dpy, Window win) {
@@ -429,6 +579,62 @@ int client_supports_fullscreen(Display *dpy, Window win) {
                                               hints.max_width, hints.max_height, is_dialog);
 }
 
+int client_size_hints_allow_resize(long flags, int min_w, int min_h, int max_w, int max_h) {
+    int has_min = (flags & PMinSize) != 0;
+    int has_max = (flags & PMaxSize) && max_w > 0 && max_h > 0;
+    if (has_min && has_max && min_w == max_w && min_h == max_h) {
+        return 0;
+    }
+    return 1;
+}
+
+int client_supports_resize(Display *dpy, Window win) {
+    if (!dpy || win == None) return 1;
+    XSizeHints hints;
+    long supplied = 0;
+    memset(&hints, 0, sizeof(hints));
+    if (!XGetWMNormalHints(dpy, win, &hints, &supplied)) {
+        return 1;
+    }
+    return client_size_hints_allow_resize(hints.flags, hints.min_width, hints.min_height,
+                                          hints.max_width, hints.max_height);
+}
+
+void client_resolve_aspect_hints(long flags, int min_num, int min_den,
+                                 int max_num, int max_den, SizeLimits *out) {
+    if (!out) return;
+    out->has_aspect = 0;
+    out->min_aspect_num = 0;
+    out->min_aspect_den = 0;
+    out->max_aspect_num = 0;
+    out->max_aspect_den = 0;
+    if (!(flags & PAspect)) return;
+
+    int min_ok = (min_num > 0 && min_den > 0 && min_num <= 16384 && min_den <= 16384);
+    int max_ok = (max_num > 0 && max_den > 0 && max_num <= 16384 && max_den <= 16384);
+    if (!min_ok && !max_ok) return;
+
+    if (min_ok && max_ok) {
+        long long lhs = (long long)min_num * (long long)max_den;
+        long long rhs = (long long)max_num * (long long)min_den;
+        if (lhs > rhs) {
+            int tn = min_num, td = min_den;
+            min_num = max_num; min_den = max_den;
+            max_num = tn; max_den = td;
+        }
+    }
+
+    out->has_aspect = 1;
+    if (min_ok) {
+        out->min_aspect_num = min_num;
+        out->min_aspect_den = min_den;
+    }
+    if (max_ok) {
+        out->max_aspect_num = max_num;
+        out->max_aspect_den = max_den;
+    }
+}
+
 void client_resolve_size_limits_ex(long flags, int hint_min_w, int hint_min_h,
                                    int hint_max_w, int hint_max_h,
                                    int hint_base_w, int hint_base_h,
@@ -476,6 +682,11 @@ void client_resolve_size_limits_ex(long flags, int hint_min_w, int hint_min_h,
     out->base_h = base_h + th;
     out->inc_w = inc_w;
     out->inc_h = inc_h;
+    out->has_aspect = 0;
+    out->min_aspect_num = 0;
+    out->min_aspect_den = 0;
+    out->max_aspect_num = 0;
+    out->max_aspect_den = 0;
 }
 
 void client_resolve_size_limits(long flags, int hint_min_w, int hint_min_h,
@@ -518,11 +729,10 @@ void client_get_size_limits_ex(Display *dpy, Window win, int work_w, int work_h,
                                   hints.width_inc, hints.height_inc,
                                   work_w, work_h, top_inset_h,
                                   default_min_w, default_min_h, out);
-}
-
-void client_get_size_limits(Display *dpy, Window win, int work_w, int work_h,
-                            int top_inset_h, SizeLimits *out) {
-    client_get_size_limits_ex(dpy, win, work_w, work_h, top_inset_h, 100, 100, out);
+    client_resolve_aspect_hints(hints.flags,
+                                hints.min_aspect.x, hints.min_aspect.y,
+                                hints.max_aspect.x, hints.max_aspect.y,
+                                out);
 }
 
 void client_set_opacity(Display *dpy, Window win, unsigned int opacity) {
