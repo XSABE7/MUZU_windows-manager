@@ -4,483 +4,212 @@
 {%- set home_css = '_assets/stylesheets/muzuwm-home.css' | url -%}
 {%- set en_home = 'index.html' if not is_th else '../index.html' -%}
 {%- set th_home = 'index.html' if is_th else 'th/index.html' -%}
+{%- set edit_file = 'index.th.md' if is_th else 'index.md' -%}
 <!DOCTYPE html>
-<html lang="{{ lang }}" data-lang="{{ lang }}">
+<html lang="{{ lang }}">
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <title>{{ "MUZUwm LTS 5.20 — เอกสาร" if is_th else "MUZUwm LTS 5.20" }}</title>
+  <title>{{ "MUZUwm คืออะไร? | MUZUwm" if is_th else "What is MUZUwm? | MUZUwm" }}</title>
+  <meta name="description" content="{{ 'X11 Window Manager ขนาดเบาที่รวมความใช้ง่ายแบบ Floating เข้ากับ Dynamic BSP Tiling' if is_th else 'A lightweight, hardened hybrid X11 window manager combining floating usability with dynamic BSP tiling.' }}">
   <link rel="icon" type="image/jpeg" href="{{ logo_url }}">
   <link rel="stylesheet" href="{{ home_css }}">
 </head>
 <body>
-  <header class="navbar">
-    <a href="#top" class="home-link">
-      <img src="{{ logo_url }}" alt="MUZUwm logo" class="logo" width="35" height="35">
-      <span>MUZUwm</span>
-    </a>
-    <div class="nav-right">
-      <nav class="nav-links" aria-label="Primary navigation">
-        <a href="Comparison.html">{{ "เปรียบเทียบ" if is_th else "Compare" }}</a>
-        <a href="Getting-Started.html">{{ "ติดตั้ง" if is_th else "Install" }}</a>
-        <a href="Keybindings.html">{{ "คีย์ลัด" if is_th else "Keybindings" }}</a>
-        <a href="Configuration:-Introduction.html">{{ "คอนฟิก" if is_th else "Config" }}</a>
-        <a href="IPC.html">IPC</a>
-        <a href="Localization.html">i18n</a>
-        <a href="Development:-Architecture.html">{{ "สถาปัตยกรรม" if is_th else "Architecture" }}</a>
-        <a href="https://github.com/peachyX86SABE7/MUZUwm" target="_blank" rel="noopener noreferrer">GitHub</a>
-        <a href="https://discord.gg/jc3QngErz8" target="_blank" rel="noopener noreferrer">Discord</a>
-      </nav>
-      <div class="lang-switch" role="group" aria-label="Language switcher">
-        <a href="{{ en_home }}" class="lang-btn{{ ' active' if not is_th else '' }}"{{ ' aria-current="page"' if not is_th else '' }}>EN</a>
-        <a href="{{ th_home }}" class="lang-btn{{ ' active' if is_th else '' }}"{{ ' aria-current="page"' if is_th else '' }}>TH</a>
-      </div>
+  <div id="app">
+    <div class="theme-container" id="theme-container">
+      <header class="navbar">
+        <div class="navbar-left">
+          <button type="button" class="sidebar-button" id="sidebar-toggle" aria-label="{{ 'เปิด/ปิดเมนู' if is_th else 'Toggle sidebar' }}">
+            <svg xmlns="http://www.w3.org/2000/svg" aria-hidden="true" role="img" viewBox="0 0 448 512" class="icon">
+              <path fill="currentColor" d="M436 124H12c-6.627 0-12-5.373-12-12V80c0-6.627 5.373-12 12-12h424c6.627 0 12 5.373 12 12v32c0 6.627-5.373 12-12 12zm0 160H12c-6.627 0-12-5.373-12-12v-32c0-6.627 5.373-12 12-12h424c6.627 0 12 5.373 12 12v32c0 6.627-5.373 12-12 12zm0 160H12c-6.627 0-12-5.373-12-12v-32c0-6.627 5.373-12 12-12h424c6.627 0 12 5.373 12 12v32c0 6.627-5.373 12-12 12z"></path>
+            </svg>
+          </button>
+          <a href="index.html" class="home-link">
+            <img src="{{ logo_url }}" alt="MUZUwm" class="logo" width="35" height="35">
+            <span class="site-name">MUZUwm</span>
+          </a>
+        </div>
+
+        <div class="links">
+          <div class="lang-switch" role="group" aria-label="Language switcher">
+            <a href="{{ en_home }}" class="lang-btn{{ ' active' if not is_th else '' }}"{{ ' aria-current="page"' if not is_th else '' }}>EN</a>
+            <a href="{{ th_home }}" class="lang-btn{{ ' active' if is_th else '' }}"{{ ' aria-current="page"' if is_th else '' }}>TH</a>
+          </div>
+          <nav class="nav-links can-hide" aria-label="Primary navigation">
+            <button type="button" class="nav-link theme-toggle" aria-label="Switch theme">{{ "สลับธีม" if is_th else "Switch theme" }}</button>
+            <a href="https://discord.gg/jc3QngErz8" target="_blank" rel="noopener noreferrer">Discord</a>
+            <a href="https://github.com/peachyX86SABE7/MUZUwm" target="_blank" rel="noopener noreferrer" class="repo-link">
+              GitHub
+              <svg xmlns="http://www.w3.org/2000/svg" aria-hidden="true" focusable="false" x="0px" y="0px" viewBox="0 0 100 100" width="15" height="15" class="icon outbound">
+                <path fill="currentColor" d="M18.8,85.1h56l0,0c2.2,0,4-1.8,4-4v-32h-8v28h-48v-48h28v-8h-32l0,0c-2.2,0-4,1.8-4,4v56C14.8,83.3,16.6,85.1,18.8,85.1z"></path>
+                <polygon fill="currentColor" points="45.7,48.7 51.3,54.3 77.2,28.5 77.2,37.2 85.2,37.2 85.2,14.9 62.8,14.9 62.8,22.9 71.5,22.9"></polygon>
+              </svg>
+              <span class="sr-only">(opens new window)</span>
+            </a>
+          </nav>
+        </div>
+      </header>
+
+      <div class="sidebar-mask" id="sidebar-mask"></div>
+
+      <aside class="sidebar" aria-label="Documentation navigation">
+        <nav class="nav-links">
+          <button type="button" class="nav-link theme-toggle" aria-label="Switch theme">{{ "สลับธีม" if is_th else "Switch theme" }}</button>
+          <a href="https://discord.gg/jc3QngErz8" target="_blank" rel="noopener noreferrer">Discord</a>
+          <a href="https://github.com/peachyX86SABE7/MUZUwm" target="_blank" rel="noopener noreferrer">GitHub</a>
+        </nav>
+
+        <ul class="sidebar-links">
+          <li class="sidebar-group first">
+            <p class="sidebar-heading"><span>{{ "บทนำ" if is_th else "Introduction" }}</span></p>
+            <ul class="sidebar-group-items">
+              <li>
+                <a href="index.html" class="active sidebar-link" aria-current="page">{{ "MUZUwm คืออะไร?" if is_th else "What is MUZUwm?" }}</a>
+                <ul class="sidebar-sub-headers">
+                  <li><a href="#how-do-i-get-started" class="sidebar-link">{{ "เริ่มต้นใช้งานอย่างไร?" if is_th else "How do I get started?" }}</a></li>
+                </ul>
+              </li>
+              <li><a href="Comparison.html" class="sidebar-link">{{ "เปรียบเทียบ" if is_th else "Comparison" }}</a></li>
+              <li><a href="FAQ.html" class="sidebar-link">{{ "คำถามที่พบบ่อย" if is_th else "FAQ" }}</a></li>
+            </ul>
+          </li>
+
+          <li class="sidebar-group">
+            <p class="sidebar-heading"><span>{{ "การใช้งาน" if is_th else "Usage" }}</span></p>
+            <ul class="sidebar-group-items">
+              <li><a href="Getting-Started.html" class="sidebar-link">{{ "เริ่มต้นใช้งาน" if is_th else "Getting Started" }}</a></li>
+              <li><a href="Keybindings.html" class="sidebar-link">{{ "คีย์ลัด" if is_th else "Keybindings" }}</a></li>
+              <li><a href="Workspaces-and-Monitors.html" class="sidebar-link">{{ "Workspaces และจอภาพ" if is_th else "Workspaces and Monitors" }}</a></li>
+              <li><a href="IPC.html" class="sidebar-link">IPC, muzu msg</a></li>
+              <li><a href="Localization.html" class="sidebar-link">{{ "ระบบหลายภาษา (i18n)" if is_th else "Localization (i18n)" }}</a></li>
+            </ul>
+          </li>
+
+          <li class="sidebar-group">
+            <p class="sidebar-heading"><span>{{ "การตั้งค่า" if is_th else "Configuration" }}</span></p>
+            <ul class="sidebar-group-items">
+              <li><a href="Configuration:-Introduction.html" class="sidebar-link">{{ "บทนำ" if is_th else "Introduction" }}</a></li>
+              <li><a href="Configuration:-Settings.html" class="sidebar-link">Settings (settings.conf)</a></li>
+              <li><a href="Configuration:-Shortcuts.html" class="sidebar-link">Shortcuts (shortcuts.conf)</a></li>
+              <li><a href="Configuration:-Rules.html" class="sidebar-link">Window Rules (rules.conf)</a></li>
+              <li><a href="Configuration:-Compositor.html" class="sidebar-link">{{ "Compositor & อนิเมชัน" if is_th else "Compositor & Animations" }}</a></li>
+              <li><a href="Configuration:-Themes.html" class="sidebar-link">{{ "ธีม (obrender)" if is_th else "Themes" }}</a></li>
+            </ul>
+          </li>
+
+          <li class="sidebar-group">
+            <p class="sidebar-heading"><span>{{ "การพัฒนา" if is_th else "Development" }}</span></p>
+            <ul class="sidebar-group-items">
+              <li><a href="Development:-Architecture.html" class="sidebar-link">{{ "สถาปัตยกรรม" if is_th else "Architecture" }}</a></li>
+              <li><a href="Development:-Testing.html" class="sidebar-link">{{ "การทดสอบ" if is_th else "Testing" }}</a></li>
+              <li><a href="Development:-Documenting-MUZUwm.html" class="sidebar-link">{{ "การเขียนเอกสาร" if is_th else "Documenting MUZUwm" }}</a></li>
+              <li><a href="Development:-Roadmap.html" class="sidebar-link">Roadmap</a></li>
+            </ul>
+          </li>
+        </ul>
+      </aside>
+
+      <main class="page">
+        <div class="theme-succinct-content">
+          {% if is_th %}
+          <h1 id="what-is-muzuwm"><a href="#what-is-muzuwm" class="header-anchor">#</a> MUZUwm คืออะไร?</h1>
+          <p><strong>MUZUwm (LTS 5.20)</strong> คือ X11 window manager ขนาดเบาและเน้นความปลอดภัยแบบ standalone ที่รวมความใช้ง่ายแบบ floating เข้ากับ dynamic BSP tiling โดยวาดเฟรมหน้าต่างและเมนูด้วย <code>obrender</code> ไร้ dependency GTK3/Cairo/PangoCairo/Pixman</p>
+          <p>หากยังไม่แน่ใจว่าเหมาะกับคุณหรือไม่ ลองดูหน้า <a href="Comparison.html">เปรียบเทียบกับ Openbox และ Pure Tiling WMs</a> หรือพูดคุยสอบถามได้ที่ <a href="https://discord.gg/jc3QngErz8" target="_blank" rel="noopener noreferrer">MUZUwm Discord</a></p>
+          <ul>
+            <li><a href="Getting-Started.html">เริ่มต้นใช้งานและติดตั้ง</a></li>
+            <li><a href="Keybindings.html">คีย์ลัดเริ่มต้น</a></li>
+            <li><a href="Configuration:-Introduction.html">การตั้งค่า (<code>~/.config/muzuwm/</code>)</a></li>
+            <li><a href="IPC.html">การสั่งงานผ่าน IPC (<code>muzu msg</code>)</a></li>
+          </ul>
+
+          <h2 id="how-do-i-get-started"><a href="#how-do-i-get-started" class="header-anchor">#</a> เริ่มต้นใช้งานอย่างไร?</h2>
+          <ol>
+            <li>อ่านหน้า <a href="FAQ.html">คำถามที่พบบ่อย (FAQ)</a> เพื่อดูความต้องการระบบและรายละเอียดรุ่น <code>Stable</code> / <code>unstable</code></li>
+            <li>ตรวจสอบการใช้งานเบื้องต้นใน <a href="Workspaces-and-Monitors.html">Workspaces และจอภาพ</a> และ <a href="Keybindings.html">คีย์ลัด</a></li>
+            <li>ทำตามขั้นตอนคอมไพล์ ติดตั้ง และทดลองรันใน Xephyr ได้ที่หน้า <a href="Getting-Started.html">เริ่มต้นใช้งาน</a></li>
+          </ol>
+          {% else %}
+          <h1 id="what-is-muzuwm"><a href="#what-is-muzuwm" class="header-anchor">#</a> What is MUZUwm?</h1>
+          <p><strong>MUZUwm (LTS 5.20)</strong> is a lightweight, hardened standalone X11 window manager combining floating usability with dynamic BSP tiling, rendered via <code>obrender</code> with zero GTK3/Cairo/PangoCairo/Pixman runtime dependencies.</p>
+          <p>We recommend viewing the <a href="Comparison.html">Comparison page</a> to see how MUZUwm compares to Openbox and pure tiling WMs, or joining the <a href="https://discord.gg/jc3QngErz8" target="_blank" rel="noopener noreferrer">MUZUwm Discord server</a> for help.</p>
+          <ul>
+            <li><a href="Getting-Started.html">Install &amp; Quick Start</a></li>
+            <li><a href="Keybindings.html">Default Keybindings</a></li>
+            <li><a href="Configuration:-Introduction.html">Configuration (<code>~/.config/muzuwm/</code>)</a></li>
+            <li><a href="IPC.html">Local IPC (<code>muzu msg</code>)</a></li>
+          </ul>
+
+          <h2 id="how-do-i-get-started"><a href="#how-do-i-get-started" class="header-anchor">#</a> How do I get started?</h2>
+          <ol>
+            <li>Read the <a href="FAQ.html">FAQ</a> for requirements and <code>Stable</code> vs. <code>unstable</code> details.</li>
+            <li>Review <a href="Workspaces-and-Monitors.html">Workspaces and Monitors</a> and default <a href="Keybindings.html">Keybindings</a>.</li>
+            <li>Jump into compiling, installing, and testing in Xephyr in <a href="Getting-Started.html">Getting Started</a>.</li>
+          </ol>
+          {% endif %}
+        </div>
+
+        <footer class="page-edit">
+          <div class="edit-link">
+            <a href="https://github.com/peachyX86SABE7/MUZUwm/edit/Stable/docs/wiki/{{ edit_file }}" target="_blank" rel="noopener noreferrer">{{ "ช่วยเราปรับปรุงหน้านี้" if is_th else "Help us improve this page!" }}</a>
+            <svg xmlns="http://www.w3.org/2000/svg" aria-hidden="true" focusable="false" x="0px" y="0px" viewBox="0 0 100 100" width="15" height="15" class="icon outbound">
+              <path fill="currentColor" d="M18.8,85.1h56l0,0c2.2,0,4-1.8,4-4v-32h-8v28h-48v-48h28v-8h-32l0,0c-2.2,0-4,1.8-4,4v56C14.8,83.3,16.6,85.1,18.8,85.1z"></path>
+              <polygon fill="currentColor" points="45.7,48.7 51.3,54.3 77.2,28.5 77.2,37.2 85.2,37.2 85.2,14.9 62.8,14.9 62.8,22.9 71.5,22.9"></polygon>
+            </svg>
+            <span class="sr-only">(opens new window)</span>
+          </div>
+          <div class="last-updated">MUZUwm LTS 5.20 &middot; Stable</div>
+        </footer>
+
+        <div class="page-nav">
+          <p class="inner">
+            <span class="next"><a href="Getting-Started.html">{{ "เริ่มต้นใช้งาน" if is_th else "Getting Started" }}</a> &xrarr;</span>
+          </p>
+        </div>
+      </main>
     </div>
-  </header>
+  </div>
 
-  <main id="top" class="home">
-    <header class="hero">
-      <img src="{{ logo_url }}" alt="MUZUwm mascot logo" width="200" height="200">
-      <h1>MUZUwm</h1>
-      {% if is_th %}
-      <p class="description">X11 Window Manager ขนาดเบาที่รวมความใช้ง่ายแบบ Floating เข้ากับ Dynamic BSP Tiling</p>
-      <p class="version-meta">MUZUwm LTS 5.20 (LTS ตัวแรก) &middot; Branch: Stable &middot; C11 / Xlib / obrender</p>
-      <p class="action">
-        <a href="Getting-Started.html" class="action-button">เริ่มต้นใช้งาน &rarr;</a>
-        <a href="https://github.com/peachyX86SABE7/MUZUwm" class="action-button action-button-secondary" target="_blank" rel="noopener noreferrer">กลับไปที่ GitHub</a>
-      </p>
-      {% else %}
-      <p class="description">A lightweight, hardened hybrid X11 window manager combining floating usability with dynamic BSP tiling.</p>
-      <p class="version-meta">MUZUwm LTS 5.20 (First LTS) &middot; Branch: Stable &middot; C11 / Xlib / obrender</p>
-      <p class="action">
-        <a href="Getting-Started.html" class="action-button">Getting Started &rarr;</a>
-        <a href="https://github.com/peachyX86SABE7/MUZUwm" class="action-button action-button-secondary" target="_blank" rel="noopener noreferrer">GitHub</a>
-      </p>
-      {% endif %}
-    </header>
+  <script>
+    (function () {
+      var root = document.documentElement;
+      var container = document.getElementById("theme-container");
+      var toggleBtn = document.getElementById("sidebar-toggle");
+      var mask = document.getElementById("sidebar-mask");
 
-    <div class="features">
-      {% if is_th %}
-      <div class="feature">
-        <h2>Hybrid Floating + BSP</h2>
-        <p>เริ่มในโหมด floating พร้อมแรงต้านขอบจอ/ขอบหน้าต่าง 10px (กด Shift ข้ามได้) และตำแหน่งแนะนำแบบ BSP สลับเป็น tiling ได้ทันที หรือผสมทั้งสองแบบด้วยกฎรายแอป</p>
-      </div>
-      <div class="feature">
-        <h2>obrender SSD &amp; เมนูแท้</h2>
-        <p>รองรับเฟรม SSD แบบ reparenting ที่เข้ากันกับธีม Openbox (11 ธีม), เมนูเดสก์ท็อป, Alt+Tab และ dialog แอปค้าง วาดด้วย obrender + pangoxft/xft ไร้ GTK3/Cairo/Pixman</p>
-      </div>
-      <div class="feature">
-        <h2>Window Shading &amp; คีย์บอร์ด</h2>
-        <p>รองรับ shading ระดับเฟรม (_NET_WM_STATE_SHADED, toggle_shade, ปุ่ม S ใน NLIMCDS) และโหมดคีย์บอร์ด MOVE_KEYBOARD (10) กับ SIZE_KEYBOARD (9) แบบ edge-locking</p>
-      </div>
-      <div class="feature">
-        <h2>Local JSON IPC</h2>
-        <p>เซิร์ฟเวอร์ AF_UNIX socket ในตัว (0600, SO_PEERCRED) ใช้ถามสถานะ, get_tree, subscribe อีเวนต์สด, reload/restart, focus/ping และสั่ง action ผ่าน muzu msg</p>
-      </div>
-      <div class="feature">
-        <h2>i18n ภาษาไทยด้วย gettext</h2>
-        <p>ใช้ textdomain "muzuwm" ร่วมกัน (po/th.po) ทั้งใน muzuwm และ muzuwm-settings พร้อมการตัดชื่อหน้าต่างไทยตามขอบเขต UTF-8 และโครงสร้าง .po รองรับเพิ่มภาษาอื่น</p>
-      </div>
-      <div class="feature">
-        <h2>LTS ตัวแรก แน่นและปลอดภัย</h2>
-        <p>คอมไพล์ด้วย hardening flags ครบ จำกัดขอบเขต BSP และ strut มี XSync กันภาพฉีก พร้อม C unit tests 28 ตัว และชุดทดสอบ Xvfb ASan + UBSan</p>
-      </div>
-      {% else %}
-      <div class="feature">
-        <h2>Hybrid Floating + BSP</h2>
-        <p>Start in comfortable floating mode with 10px edge resistance (Shift bypass) and BSP-guided placement, switch to dynamic tiling live, or mix both with per-app rules and snap previews.</p>
-      </div>
-      <div class="feature">
-        <h2>Pure obrender SSD &amp; Menus</h2>
-        <p>Openbox-compatible reparenting SSD frames (11 themes), desktop menu, Alt+Tab switcher, and hung-app confirmation dialog rendered via obrender + pangoxft/xft with zero GTK3/Cairo/Pixman.</p>
-      </div>
-      <div class="feature">
-        <h2>Window Shading &amp; Keyboard MR</h2>
-        <p>Full frame-level shading (_NET_WM_STATE_SHADED, toggle_shade, optional S button in NLIMCDS) plus EWMH MOVE_KEYBOARD (10) and edge-locking SIZE_KEYBOARD (9) modes.</p>
-      </div>
-      <div class="feature">
-        <h2>Local JSON IPC</h2>
-        <p>Zero-dependency AF_UNIX socket server (0600, SO_PEERCRED) lets you query state, get_tree, subscribe to live events, reload/restart, focus/ping windows, and run allowlisted actions.</p>
-      </div>
-      <div class="feature">
-        <h2>Thai-First GNU gettext</h2>
-        <p>Shared "muzuwm" textdomain (po/th.po) powers both muzuwm and muzuwm-settings, with UTF-8-boundary-safe Thai title truncation and a standard .po workflow ready for more languages.</p>
-      </div>
-      <div class="feature">
-        <h2>Hardened First LTS</h2>
-        <p>Hardened C11 flags (stack/clash/fortify/RELRO/NOW/NX), bounded BSP and strut caps, tear-free XSync resize handshake, and 28 C unit tests plus Xvfb ASan + UBSan integration checks.</p>
-      </div>
-      {% endif %}
-    </div>
+      try {
+        var saved = localStorage.getItem("muzuwm_theme");
+        if (saved === "light" || saved === "dark") {
+          root.setAttribute("data-theme", saved);
+        }
+      } catch (e) {}
 
-    <div class="jump-bar" aria-label="On this page">
-      {% if is_th %}
-      <a href="#comparison">เปรียบเทียบ</a> &middot;
-      <a href="#install">ติดตั้ง</a> &middot;
-      <a href="#keybindings">คีย์ลัด</a> &middot;
-      <a href="#config">คอนฟิก</a> &middot;
-      <a href="#cli-ipc">CLI &amp; IPC</a> &middot;
-      <a href="#i18n">ภาษาไทย</a> &middot;
-      <a href="#internals">สถาปัตยกรรม</a> &middot;
-      <a href="#testing">ทดสอบ</a> &middot;
-      <a href="#roadmap">Roadmap</a>
-      {% else %}
-      <a href="#comparison">Comparison</a> &middot;
-      <a href="#install">Install</a> &middot;
-      <a href="#keybindings">Keybindings</a> &middot;
-      <a href="#config">Config</a> &middot;
-      <a href="#cli-ipc">CLI &amp; IPC</a> &middot;
-      <a href="#i18n">i18n</a> &middot;
-      <a href="#internals">Architecture</a> &middot;
-      <a href="#testing">Testing</a> &middot;
-      <a href="#roadmap">Roadmap</a>
-      {% endif %}
-    </div>
+      function currentTheme() {
+        var attr = root.getAttribute("data-theme");
+        if (attr === "light" || attr === "dark") return attr;
+        return window.matchMedia && window.matchMedia("(prefers-color-scheme: dark)").matches ? "dark" : "light";
+      }
 
-    <div class="content-section">
-      {% if is_th %}
-      <div class="custom-block">
-        <strong>รุ่น LTS ตัวแรก &mdash; MUZUwm LTS 5.20</strong>
-        <code>LTS 5.20</code> คือรุ่น Long-Term Support ตัวแรกของ MUZUwm เน้นความเสถียรสำหรับใช้งานจริงทุกวันบน X11
-        ไร้ dependency GTK3/Cairo/PangoCairo/Pixman และรองรับ GNU <code>gettext</code> ภาษาไทยเป็นภาษาแรก
-        ดูนโยบาย backport ได้ที่ <a href="https://github.com/peachyX86SABE7/MUZUwm/blob/Stable/SECURITY.md" target="_blank" rel="noopener noreferrer">SECURITY.md</a>
-      </div>
+      var themeBtns = document.querySelectorAll(".theme-toggle");
+      for (var i = 0; i < themeBtns.length; i++) {
+        themeBtns[i].addEventListener("click", function () {
+          var next = currentTheme() === "dark" ? "light" : "dark";
+          root.setAttribute("data-theme", next);
+          try { localStorage.setItem("muzuwm_theme", next); } catch (e) {}
+        });
+      }
 
-      <h2 id="comparison">เปรียบเทียบ MUZUwm กับ Openbox</h2>
-      <p class="doc-more"><a href="Comparison.html">อ่านคู่มือเปรียบเทียบฉบับเต็ม &rarr;</a></p>
-      <div class="table-wrap">
-        <table>
-          <thead><tr><th>ฟีเจอร์</th><th>Openbox</th><th>Pure Tiling (bspwm)</th><th>MUZUwm (LTS 5.20)</th></tr></thead>
-          <tbody>
-            <tr><td><strong>การจัดวางหน้าต่าง</strong></td><td>Floating อย่างเดียว</td><td>Tiling อย่างเดียว</td><td>Hybrid Floating + BSP Tiling (แยกต่อจอ/ต่อ workspace)</td></tr>
-            <tr><td><strong>Snap &amp; แรงต้านขอบ</strong></td><td>มี edge resistance</td><td>ไม่มี snap ในตัว</td><td>Live snap + BSP drop preview + resistance 10px (กด Shift ข้าม)</td></tr>
-            <tr><td><strong>Window Shading</strong></td><td>Shading ระดับเฟรม</td><td>ไม่มี</td><td>Shading ระดับเฟรม (_NET_WM_STATE_SHADED, ปุ่ม S)</td></tr>
-            <tr><td><strong>Resize Sync (XSync)</strong></td><td>ปรับขนาดแบบเก่า</td><td>แล้วแต่ชุดเครื่องมือ</td><td>_NET_WM_SYNC_REQUEST + timeout fallback 120 ms</td></tr>
-            <tr><td><strong>Dialog แอปค้าง</strong></td><td>มีหน้าต่างยืนยัน</td><td>ไม่มีในตัว</td><td>obrender Wait / Force Kill (_NET_WM_PING ไม่บล็อก main loop)</td></tr>
-            <tr><td><strong>การสั่งงาน Local IPC</strong></td><td>ไม่มีในตัว</td><td>bspc ผ่าน UNIX socket</td><td>AF_UNIX JSON IPC ในตัว (muzu msg, get_tree, subscribe)</td></tr>
-            <tr><td><strong>รูปแบบคอนฟิก</strong></td><td>XML ยาว (rc.xml)</td><td>Shell + bspc/sxhkd</td><td>ไฟล์ .conf แบบเรียบ + live reload + atomic generator</td></tr>
-            <tr><td><strong>Settings GUI</strong></td><td>obconf (เก่า)</td><td>ไม่มีในตัว</td><td>obrender Settings ในตัว ไร้ GTK (muzu -s)</td></tr>
-            <tr><td><strong>การแปลภาษา (i18n)</strong></td><td>GNU gettext (po/*.po)</td><td>ไม่มี</td><td>GNU gettext (po/th.po ไทยก่อน พร้อมรับภาษาอื่น)</td></tr>
-            <tr><td><strong>กรอบและปุ่มหน้าต่าง</strong></td><td>obrender themes</td><td>กรอบสีเรียบ</td><td>Reparenting obrender SSD (CSD/Motif/shaped ไร้กรอบ)</td></tr>
-            <tr><td><strong>ความปลอดภัย &amp; RAM</strong></td><td>แพ็กเกจ C มาตรฐาน</td><td>ตรวจน้อย</td><td>Hardened flags, จำกัดขอบเขต, Xvfb ASan+UBSan suite</td></tr>
-          </tbody>
-        </table>
-      </div>
-
-      <h2 id="install">การติดตั้งและเริ่มต้นใช้งาน</h2>
-      <p class="doc-more"><a href="Getting-Started.html">อ่านคู่มือเริ่มต้นใช้งานฉบับเต็ม &rarr;</a></p>
-      <h3>Dependencies (Debian / Ubuntu)</h3>
-      <pre><code>sudo apt install build-essential pkg-config gettext \
-  libx11-dev libxrandr-dev libxext-dev libxinerama-dev \
-  libpango1.0-dev libgdk-pixbuf-2.0-dev libxft-dev xdg-user-dirs</code></pre>
-      <p>ตัวเลือกเสริมตอนสั่ง <code>make</code>: <code>USE_XINERAMA=0</code>, <code>USE_SM=0</code>, <code>USE_XI2=0</code></p>
-      <h3>คอมไพล์และติดตั้ง</h3>
-      <pre><code>make
-sudo make install</code></pre>
-      <h3>ทดลองรันใน Xephyr</h3>
-      <pre><code>./run-xephyr.sh 1280x720</code></pre>
-
-      <h2 id="keybindings">คีย์ลัดเริ่มต้น</h2>
-      <p class="doc-more"><a href="Keybindings.html">อ่านคู่มือคีย์ลัดทั้งหมด &rarr;</a></p>
-      <div class="table-wrap">
-        <table>
-          <thead><tr><th>คีย์ลัด</th><th>การทำงาน</th></tr></thead>
-          <tbody>
-            <tr><td><strong>Super+Return</strong></td><td>เปิด terminal (wezterm / alacritty / xterm)</td></tr>
-            <tr><td><strong>Super+b</strong></td><td>เปิด browser (x-www-browser / firefox / google-chrome)</td></tr>
-            <tr><td><strong>Super+e</strong></td><td>เปิด file manager (thunar / pcmanfm / nautilus)</td></tr>
-            <tr><td><strong>Super+d</strong></td><td>เปิด app launcher (rofi -show drun / xfce4-appfinder / dmenu_run)</td></tr>
-            <tr><td><strong>Super+v</strong></td><td>เปิด clipboard history (copyq / xfce4-popup-clipman)</td></tr>
-            <tr><td><strong>Super+q / Super+x</strong></td><td>ปิดหน้าต่างที่โฟกัส (ขึ้น dialog ถามถ้าแอปค้าง)</td></tr>
-            <tr><td><strong>Super+Left / Super+Right</strong></td><td>จัดครึ่งซ้าย / ครึ่งขวา (tile/snap)</td></tr>
-            <tr><td><strong>Super+Up / Super+m</strong></td><td>ขยายเต็มพื้นที่ (maximize)</td></tr>
-            <tr><td><strong>Super+Down</strong></td><td>เปลี่ยนเป็น float</td></tr>
-            <tr><td><strong>Super+f</strong></td><td>สลับ fullscreen</td></tr>
-            <tr><td><strong>Super+z</strong></td><td>ย่อหน้าต่าง (minimize)</td></tr>
-            <tr><td><strong>Super+MLEFT / Super+MRIGHT</strong></td><td>ลากย้าย (snap/BSP preview + resistance 10px) / ลากปรับขนาด</td></tr>
-            <tr><td><strong>Alt+Tab / Alt+grave</strong></td><td>สลับหน้าต่าง / สลับหน้าต่างในแอปเดียวกัน</td></tr>
-            <tr><td><strong>Super+1..0</strong></td><td>เรียกคืน window slot 1–10</td></tr>
-            <tr><td><strong>Super+Ctrl+1..4</strong></td><td>สลับไป workspace 1–4</td></tr>
-            <tr><td><strong>Super+Shift+1..4</strong></td><td>ย้ายหน้าต่างไป workspace 1–4</td></tr>
-            <tr><td><strong>Super+Page_Up / Page_Down</strong></td><td>workspace ก่อนหน้า / ถัดไป</td></tr>
-            <tr><td><strong>Super+Alt+Left / Right</strong></td><td>ย้ายโฟกัสไปจอที่แล้ว / จอถัดไป</td></tr>
-            <tr><td><strong>Super+Alt+Shift+Left / Right</strong></td><td>ย้ายหน้าต่างไปจอที่แล้ว / จอถัดไป</td></tr>
-            <tr><td><strong>Super+Space</strong></td><td>สลับภาษาคีย์บอร์ด (layout_next)</td></tr>
-            <tr><td><strong>Print / Shift+Print / Alt+Print</strong></td><td>จับภาพหน้าจอ (region / เต็มจอ / หน้าต่างปัจจุบัน)</td></tr>
-            <tr><td><strong>XF86AudioRaise/Lower/Mute</strong></td><td>ปรับ/ปิดเสียงผ่าน wpctl หรือ pactl</td></tr>
-            <tr><td><strong>Super+Shift+e</strong></td><td>ออกจากระบบ (logout)</td></tr>
-          </tbody>
-        </table>
-      </div>
-
-      <h2 id="config">ไฟล์คอนฟิก (<code>~/.config/muzuwm/</code>)</h2>
-      <p class="doc-more"><a href="Configuration:-Introduction.html">อ่านคู่มือการตั้งค่าทั้งหมด &rarr;</a></p>
-      <div class="table-wrap">
-        <table>
-          <thead><tr><th>ไฟล์</th><th>หน้าที่และค่าเริ่มต้น</th></tr></thead>
-          <tbody>
-            <tr><td><strong>settings.conf</strong></td><td>ตัวเลือก session, compositor, Polkit, XKB layouts, workspace_count = 4, ob_theme = Clearlooks-3.4, title_layout = NLIMC (รองรับ NLIMCDS สำหรับปุ่ม S shade), new_window_behavior = float|tile, min_window_width/height = 100, theme_mode = light</td></tr>
-            <tr><td><strong>shortcuts.conf</strong></td><td>ผูกคีย์ลัดและเมาส์รูปแบบ MODS+KEY = ACTION (Super, Alt, Ctrl, Shift; MLEFT, MRIGHT, MMIDDLE) รองรับ toggle_shade, BSP actions, WM actions และ exec &lt;cmd&gt;</td></tr>
-            <tr><td><strong>rules.conf</strong></td><td>กฎรายแอปจับคู่ class:, instance:, title: หรือ role: เพื่อคุม workspace, mode (float|tile), sticky, layer (normal|above|below), border, fullscreen, center, focus และ size (WxH)</td></tr>
-            <tr><td><strong>picom.conf</strong></td><td>คอนฟิกสำหรับ compositor ภายนอก (picom v12.5+/v13): backend = "glx", vsync = false, เงา และ fade/slide ตาม _MUZU_WS_SLIDE (ยกเว้นเมนู, dock, desktop, notification)</td></tr>
-          </tbody>
-        </table>
-      </div>
-      <pre><code>muzuwm --gen-config all
-class:Gimp = workspace=2, mode=float, center=1
-class:pavucontrol = mode=float, center=1, size=720x520
-class:Picture-in-Picture = mode=float, sticky=1, layer=above
-instance:scratchterm = mode=float, center=1, size=900x540</code></pre>
-
-      <h2 id="cli-ipc">CLI และ Local IPC (<code>muzu msg</code>)</h2>
-      <p class="doc-more"><a href="IPC.html">อ่านคู่มือ IPC ฉบับเต็ม &rarr;</a></p>
-      <pre><code>muzu -v                                   # MUZUwm LTS 5.20
-muzu -s                                   # Open obrender Settings GUI (alias: muzu-s)
-muzu msg [--socket PATH] [--json] &lt;cmd&gt;   # Control WM over AF_UNIX JSON IPC
-muzu --reset-config [target]              # all|settings|shortcuts|rules
-muzu --uninstall [--dry-run]              # Uninstall (--purge removes user configs)</code></pre>
-      <div class="table-wrap">
-        <table>
-          <thead><tr><th>คำสั่ง</th><th>คำอธิบาย</th></tr></thead>
-          <tbody>
-            <tr><td><strong>version</strong></td><td>คืนค่าเวอร์ชันที่กำลังทำงาน (LTS 5.20)</td></tr>
-            <tr><td><strong>state</strong></td><td>สถานะรวม: version, workspace, num_workspaces, monitor_count, mode, client_count, focused_window, sm_client_id, xi2</td></tr>
-            <tr><td><strong>workspaces</strong></td><td>รายการ workspace และสถานะการใช้งาน</td></tr>
-            <tr><td><strong>monitors</strong></td><td>รายการจอ, CRTC ID และขนาด/พิกัดที่ตรวจพบ</td></tr>
-            <tr><td><strong>clients</strong></td><td>รายการหน้าต่าง client ทั้งหมด (รวม frame ID)</td></tr>
-            <tr><td><strong>get_tree</strong></td><td>ส่งออกโครงสร้างต้นไม้ BSP แยกตามจอและ workspace เป็น JSON</td></tr>
-            <tr><td><strong>subscribe &lt;events&gt;</strong></td><td>รับสตรีมอีเวนต์สด (focus, workspace, window, title, monitor, shutdown, all)</td></tr>
-            <tr><td><strong>reload / restart</strong></td><td>โหลดคอนฟิกใหม่แบบสด หรือ restart WM แบบไม่ปิด session</td></tr>
-            <tr><td><strong>focus / ping &lt;window_id&gt;</strong></td><td>โฟกัสหน้าต่าง หรือส่ง _NET_WM_PING เพื่อเช็กการตอบสนอง</td></tr>
-            <tr><td><strong>cmd &lt;action&gt;</strong></td><td>สั่ง action ใน allowlist เท่านั้น (ไม่อนุญาต exec)</td></tr>
-          </tbody>
-        </table>
-      </div>
-
-      <h2 id="i18n">ระบบหลายภาษา (GNU <code>gettext</code>)</h2>
-      <p class="doc-more"><a href="Localization.html">อ่านคู่มือการแปลภาษาฉบับเต็ม &rarr;</a></p>
-      <p>ใช้ textdomain <code>"muzuwm"</code> ร่วมกันทั้ง <code>muzuwm</code> และ <code>muzuwm-settings</code> โดยมีภาษาไทย (<code>po/th.po</code>) เป็นภาษาแรก</p>
-      <pre><code>LANGUAGE=th muzuwm-settings   # Preview Thai UI
-make pot                      # Extract po/muzuwm.pot
-make update-po                # Merge into po/*.po
-make po                       # Compile po/&lt;lang&gt;/LC_MESSAGES/muzuwm.mo</code></pre>
-
-      <h2 id="internals">สถาปัตยกรรม (47 ไฟล์ C &middot; 31 headers &middot; 11 ธีม)</h2>
-      <p class="doc-more"><a href="Development:-Architecture.html">อ่านคู่มือสถาปัตยกรรมฉบับเต็ม &rarr;</a></p>
-      <div class="table-wrap">
-        <table>
-          <thead><tr><th>โมดูล</th><th>ไฟล์หลัก</th><th>หน้าที่</th></tr></thead>
-          <tbody>
-            <tr><td><strong>src/core/</strong></td><td>main.c, wm.c, atoms.c, i18n.c, ipc.c, ping.c, wm_sync.c, startup_notify.c, colormap.c, session.c, wm_selection.c, xi2.c</td><td>poll loop หลัก, atoms 84 ตัว (supported 69), GNU gettext, AF_UNIX IPC, _NET_WM_PING, XSync, startup notify, WM_S0, XSMP, XI2</td></tr>
-            <tr><td><strong>src/eventcore/</strong></td><td>events.c, events_keys.c, events_pointer.c, events_property.c, events_ewmh.c</td><td>กระจาย X11 events, คีย์ลัด, focus-follows-mouse, ซิงก์ properties, ICCCM 4.1.4 synthetic UnmapNotify, EWMH ClientMessages</td></tr>
-            <tr><td><strong>src/actions/</strong></td><td>actions.c, actions_client.c, actions_layout.c, actions_stack.c</td><td>วงจรชีวิตหน้าต่าง, shade/maximize/fullscreen, เรียก dialog แอปค้าง, BSP reflow, stacking &amp; focus สำหรับ group-transient modal</td></tr>
-            <tr><td><strong>src/client/</strong></td><td>client_props.c, ewmh.c, frame.c, framerender.c, moveresize.c</td><td>ตัดชื่อไทย UTF-8 ปลอดภัย, desktop layout/icon geometry/visible name, obrender SSD + shade, resistance 10px, keyboard moveresize (9/10)</td></tr>
-            <tr><td><strong>src/layout/</strong></td><td>bsp.c, monitors.c, workspace.c, struts.c</td><td>ต้นไม้ BSP (จำกัด 256 leaves), XRandR + Xinerama fallback, workspace (สูงสุด 10), struts (จำกัด 64)</td></tr>
-            <tr><td><strong>src/ui/</strong></td><td>theme.c, menu.c, alttab.c, prompt.c, snap_preview.c</td><td>เมนู, Alt+Tab, dialog ยืนยันปิดแอปค้าง และ snap/BSP preview ด้วย obrender ไร้ GTK</td></tr>
-            <tr><td><strong>src/config/</strong></td><td>config_rules.c, config_gen.c</td><td>ตัวอ่าน settings.conf, shortcuts.conf, rules.conf และตัวสร้าง template แบบ atomic (0600)</td></tr>
-            <tr><td><strong>src/obrender/</strong></td><td>color.c, gradient.c, render.c, font.c, mask.c, image.c, button.c, instance.c, theme.c</td><td>เอนจินธีม Openbox ที่พอร์ตมา (11 ธีมใน themes/, PNG/SVG ผ่าน gdk-pixbuf-2.0, pangoxft/xft)</td></tr>
-            <tr><td><strong>src/settings/</strong></td><td>muzuwm_settings.c</td><td>โปรแกรมตั้งค่า C11/obrender ไร้ GTK (muzu -s) ตรวจสอบ title_layout (NLIMCDS) และบันทึกแบบ atomic</td></tr>
-          </tbody>
-        </table>
-      </div>
-
-      <h2 id="testing">การทดสอบและตรวจสอบ</h2>
-      <p class="doc-more"><a href="Development:-Testing.html">อ่านคู่มือการทดสอบฉบับเต็ม &rarr;</a></p>
-      <pre><code>make all tests po
-bash tests/test_runner.sh   # 28 C unit tests, CLI tests, install check &amp; Xvfb ASan+UBSan
-make asan</code></pre>
-
-      <h2 id="roadmap">Roadmap และชุมชน</h2>
-      <p class="doc-more"><a href="Development:-Roadmap.html">อ่าน Roadmap ฉบับเต็ม &rarr;</a></p>
-      <ul>
-        <li><strong>LTS 5.20 (ปัจจุบัน — LTS ตัวแรก): </strong>X11 WM สำหรับใช้งานจริงประจำวัน พร้อม reparenting obrender SSD (ไร้ GTK3/Cairo/Pixman), 84 EWMH atoms / 69 advertised, window shading, floating edge resistance, EWMH keyboard move/resize, obrender dialog ยืนยันปิดแอปค้าง และ GNU gettext ภาษาไทยก่อน (po/th.po) รองรับ backport security/stability</li>
-        <li><strong>0.6.0: </strong>ชุดอนิเมชันเต็มรูปแบบบน X11 (สไตล์ Hyprland บน X11) และการขัดเกลารูปลักษณ์</li>
-        <li><strong>0.7.x+: </strong>เมนูและสคริปต์แบบไดนามิกผ่าน JSON IPC (get_tree + subscribe), keychains, ปรับจูนประสิทธิภาพ และเพิ่มไฟล์แปลภาษาจากชุมชน (po/*.po)</li>
-        <li><strong>1.x: </strong>รุ่นสมบูรณ์ของ hybrid X11 window manager แบบ standalone</li>
-      </ul>
-      <p>พูดคุยและติดตามความคืบหน้าได้ที่ <a href="https://discord.gg/jc3QngErz8">MUZUwm Discord</a> หรือดูเอกสารเพิ่มเติมด้านล่าง</p>
-      {% else %}
-      <div class="custom-block">
-        <strong>First LTS Release &mdash; MUZUwm LTS 5.20</strong>
-        <code>LTS 5.20</code> is the first Long-Term Support release of MUZUwm, focused on daily-drivable X11 stability,
-        zero GTK3/Cairo/PangoCairo/Pixman dependencies, and Thai-first GNU <code>gettext</code> localization.
-        Security and stability backports are documented in <a href="https://github.com/peachyX86SABE7/MUZUwm/blob/Stable/SECURITY.md" target="_blank" rel="noopener noreferrer">SECURITY.md</a>.
-      </div>
-
-      <h2 id="comparison">MUZUwm vs. Openbox (and Pure Tiling WMs)</h2>
-      <p class="doc-more"><a href="Comparison.html">Read full comparison guide &rarr;</a></p>
-      <div class="table-wrap">
-        <table>
-          <thead><tr><th>Feature</th><th>Openbox</th><th>Pure Tiling (bspwm)</th><th>MUZUwm (LTS 5.20)</th></tr></thead>
-          <tbody>
-            <tr><td><strong>Window Layout</strong></td><td>Pure floating only</td><td>Pure tiling</td><td>Hybrid Floating + BSP Tiling (per-monitor / per-workspace)</td></tr>
-            <tr><td><strong>Snap &amp; Edge Resistance</strong></td><td>Edge resistance only</td><td>No built-in snap</td><td>Live snap + BSP drop preview + 10px floating resistance (Shift bypass)</td></tr>
-            <tr><td><strong>Window Shading</strong></td><td>Frame-level shading</td><td>None</td><td>Frame-level shading (_NET_WM_STATE_SHADED, optional S button)</td></tr>
-            <tr><td><strong>Resize Sync (XSync)</strong></td><td>Legacy resize</td><td>Varies by setup</td><td>Built-in _NET_WM_SYNC_REQUEST handshake + 120 ms fallback</td></tr>
-            <tr><td><strong>Hung-App Prompt</strong></td><td>Confirmation dialog</td><td>None built-in</td><td>Non-blocking obrender Wait / Force Kill dialog (_NET_WM_PING)</td></tr>
-            <tr><td><strong>Local IPC Control</strong></td><td>None built-in</td><td>bspc over UNIX socket</td><td>Built-in AF_UNIX JSON IPC (muzu msg, get_tree, subscribe)</td></tr>
-            <tr><td><strong>Configuration Format</strong></td><td>Verbose XML (rc.xml)</td><td>Shell + bspc/sxhkd</td><td>Flat .conf files + live reload + atomic generator</td></tr>
-            <tr><td><strong>Settings GUI</strong></td><td>obconf (legacy)</td><td>None built-in</td><td>Built-in zero-GTK obrender Settings (muzu -s)</td></tr>
-            <tr><td><strong>Localization</strong></td><td>GNU gettext (po/*.po)</td><td>None</td><td>GNU gettext (po/th.po Thai first, Openbox-style workflow)</td></tr>
-            <tr><td><strong>Border &amp; Decorations</strong></td><td>obrender themes</td><td>Solid border only</td><td>Reparenting obrender SSD (CSD/Motif/shaped stay frameless)</td></tr>
-            <tr><td><strong>Memory &amp; Security</strong></td><td>Standard C packaging</td><td>Minimal checks</td><td>Hardened flags, bounded limits, Xvfb ASan+UBSan suite</td></tr>
-          </tbody>
-        </table>
-      </div>
-
-      <h2 id="install">Install &amp; Quick Start</h2>
-      <p class="doc-more"><a href="Getting-Started.html">Read full getting started guide &rarr;</a></p>
-      <h3>Dependencies (Debian / Ubuntu)</h3>
-      <pre><code>sudo apt install build-essential pkg-config gettext \
-  libx11-dev libxrandr-dev libxext-dev libxinerama-dev \
-  libpango1.0-dev libgdk-pixbuf-2.0-dev libxft-dev xdg-user-dirs</code></pre>
-      <p>Optional build flags: <code>USE_XINERAMA=0</code>, <code>USE_SM=0</code>, <code>USE_XI2=0</code>.</p>
-      <h3>Compile &amp; Install</h3>
-      <pre><code>make
-sudo make install</code></pre>
-      <h3>Run in Nested Xephyr</h3>
-      <pre><code>./run-xephyr.sh 1280x720</code></pre>
-
-      <h2 id="keybindings">Default Keybindings</h2>
-      <p class="doc-more"><a href="Keybindings.html">Read full keybindings reference &rarr;</a></p>
-      <div class="table-wrap">
-        <table>
-          <thead><tr><th>Shortcut</th><th>Action</th></tr></thead>
-          <tbody>
-            <tr><td><strong>Super+Return</strong></td><td>Launch terminal (wezterm / alacritty / xterm)</td></tr>
-            <tr><td><strong>Super+b</strong></td><td>Launch browser (x-www-browser / firefox / google-chrome)</td></tr>
-            <tr><td><strong>Super+e</strong></td><td>Launch file manager (thunar / pcmanfm / nautilus)</td></tr>
-            <tr><td><strong>Super+d</strong></td><td>Launch app launcher (rofi -show drun / xfce4-appfinder / dmenu_run)</td></tr>
-            <tr><td><strong>Super+v</strong></td><td>Toggle clipboard history (copyq / xfce4-popup-clipman)</td></tr>
-            <tr><td><strong>Super+q / Super+x</strong></td><td>Close focused window (opens obrender prompt if unresponsive)</td></tr>
-            <tr><td><strong>Super+Left / Super+Right</strong></td><td>Half-snap / tile left or right</td></tr>
-            <tr><td><strong>Super+Up / Super+m</strong></td><td>Maximize</td></tr>
-            <tr><td><strong>Super+Down</strong></td><td>Float window</td></tr>
-            <tr><td><strong>Super+f</strong></td><td>Toggle fullscreen</td></tr>
-            <tr><td><strong>Super+z</strong></td><td>Minimize</td></tr>
-            <tr><td><strong>Super+MLEFT / Super+MRIGHT</strong></td><td>Move (snap/BSP preview + 10px resistance) / Resize</td></tr>
-            <tr><td><strong>Alt+Tab / Alt+grave</strong></td><td>Window switcher / same-app switcher</td></tr>
-            <tr><td><strong>Super+1..0</strong></td><td>Recall window slot 1–10</td></tr>
-            <tr><td><strong>Super+Ctrl+1..4</strong></td><td>Switch workspace 1–4</td></tr>
-            <tr><td><strong>Super+Shift+1..4</strong></td><td>Move window to workspace 1–4</td></tr>
-            <tr><td><strong>Super+Page_Up / Page_Down</strong></td><td>Previous / Next workspace</td></tr>
-            <tr><td><strong>Super+Alt+Left / Right</strong></td><td>Focus previous / next monitor</td></tr>
-            <tr><td><strong>Super+Alt+Shift+Left / Right</strong></td><td>Move window to previous / next monitor</td></tr>
-            <tr><td><strong>Super+Space</strong></td><td>Cycle keyboard layout (layout_next)</td></tr>
-            <tr><td><strong>Print / Shift+Print / Alt+Print</strong></td><td>Screenshot (region / full screen / active window)</td></tr>
-            <tr><td><strong>XF86AudioRaise/Lower/Mute</strong></td><td>Adjust or mute audio via wpctl or pactl</td></tr>
-            <tr><td><strong>Super+Shift+e</strong></td><td>Log out</td></tr>
-          </tbody>
-        </table>
-      </div>
-
-      <h2 id="config">Configuration Files (<code>~/.config/muzuwm/</code>)</h2>
-      <p class="doc-more"><a href="Configuration:-Introduction.html">Read full configuration guide &rarr;</a></p>
-      <div class="table-wrap">
-        <table>
-          <thead><tr><th>File</th><th>Purpose &amp; Key Defaults</th></tr></thead>
-          <tbody>
-            <tr><td><strong>settings.conf</strong></td><td>Session options, compositor, Polkit, XKB layouts, workspace_count = 4, ob_theme = Clearlooks-3.4, title_layout = NLIMC (accepts NLIMCDS for shade S button), new_window_behavior = float|tile, min_window_width/height = 100, theme_mode = light.</td></tr>
-            <tr><td><strong>shortcuts.conf</strong></td><td>Flat MODS+KEY = ACTION bindings (Super, Alt, Ctrl, Shift; mouse MLEFT, MRIGHT, MMIDDLE). Supports toggle_shade, BSP actions, built-in WM actions, and exec &lt;cmd&gt;.</td></tr>
-            <tr><td><strong>rules.conf</strong></td><td>Per-app rules matching class:, instance:, title:, or role: to control workspace, mode (float|tile), sticky, layer (normal|above|below), border, fullscreen, center, focus, and size (WxH).</td></tr>
-            <tr><td><strong>picom.conf</strong></td><td>Optional external compositor config (picom v12.5+/v13): backend = "glx", vsync = false, shadows, and fade/slide rules driven by _MUZU_WS_SLIDE (excludes menus, docks, desktop, notifications).</td></tr>
-          </tbody>
-        </table>
-      </div>
-      <pre><code>muzuwm --gen-config all
-class:Gimp = workspace=2, mode=float, center=1
-class:pavucontrol = mode=float, center=1, size=720x520
-class:Picture-in-Picture = mode=float, sticky=1, layer=above
-instance:scratchterm = mode=float, center=1, size=900x540</code></pre>
-
-      <h2 id="cli-ipc">CLI &amp; Local IPC (<code>muzu msg</code>)</h2>
-      <p class="doc-more"><a href="IPC.html">Read full IPC reference &rarr;</a></p>
-      <pre><code>muzu -v                                   # MUZUwm LTS 5.20
-muzu -s                                   # Open obrender Settings GUI (alias: muzu-s)
-muzu msg [--socket PATH] [--json] &lt;cmd&gt;   # Control WM over AF_UNIX JSON IPC
-muzu --reset-config [target]              # all|settings|shortcuts|rules
-muzu --uninstall [--dry-run]              # Uninstall (--purge removes user configs)</code></pre>
-      <div class="table-wrap">
-        <table>
-          <thead><tr><th>Command</th><th>Description</th></tr></thead>
-          <tbody>
-            <tr><td><strong>version</strong></td><td>Return the running MUZUwm version string (LTS 5.20).</td></tr>
-            <tr><td><strong>state</strong></td><td>Summary: version, workspace, num_workspaces, monitor_count, mode, client_count, focused_window, sm_client_id, xi2.</td></tr>
-            <tr><td><strong>workspaces</strong></td><td>List workspaces and their active status.</td></tr>
-            <tr><td><strong>monitors</strong></td><td>List detected monitors, CRTC IDs, and geometry.</td></tr>
-            <tr><td><strong>clients</strong></td><td>List managed client windows (including frame ID).</td></tr>
-            <tr><td><strong>get_tree</strong></td><td>Export full per-monitor / per-workspace BSP layout tree as JSON.</td></tr>
-            <tr><td><strong>subscribe &lt;events&gt;</strong></td><td>Stream live events (focus, workspace, window, title, monitor, shutdown, all).</td></tr>
-            <tr><td><strong>reload / restart</strong></td><td>Live reload configuration or perform an in-place WM restart.</td></tr>
-            <tr><td><strong>focus / ping &lt;window_id&gt;</strong></td><td>Focus a window or send an asynchronous _NET_WM_PING probe.</td></tr>
-            <tr><td><strong>cmd &lt;action&gt;</strong></td><td>Dispatch an allowlisted WM/BSP action (shell exec is disallowed).</td></tr>
-          </tbody>
-        </table>
-      </div>
-
-      <h2 id="i18n">Localization (GNU <code>gettext</code>)</h2>
-      <p class="doc-more"><a href="Localization.html">Read full localization guide &rarr;</a></p>
-      <p>Shared textdomain <code>"muzuwm"</code> covers both <code>muzuwm</code> and <code>muzuwm-settings</code>. Thai (<code>po/th.po</code>) is the first bundled translation.</p>
-      <pre><code>LANGUAGE=th muzuwm-settings   # Preview Thai UI
-make pot                      # Extract po/muzuwm.pot
-make update-po                # Merge into po/*.po
-make po                       # Compile po/&lt;lang&gt;/LC_MESSAGES/muzuwm.mo</code></pre>
-
-      <h2 id="internals">Architecture (47 C files &middot; 31 headers &middot; 11 themes)</h2>
-      <p class="doc-more"><a href="Development:-Architecture.html">Read full architecture overview &rarr;</a></p>
-      <div class="table-wrap">
-        <table>
-          <thead><tr><th>Module</th><th>Files</th><th>Responsibility</th></tr></thead>
-          <tbody>
-            <tr><td><strong>src/core/</strong></td><td>main.c, wm.c, atoms.c, i18n.c, ipc.c, ping.c, wm_sync.c, startup_notify.c, colormap.c, session.c, wm_selection.c, xi2.c</td><td>Main poll loop, 84 X11/EWMH atoms (69 supported), GNU gettext init, AF_UNIX IPC, _NET_WM_PING, XSync, startup notify, WM_S0, XSMP, XI2.</td></tr>
-            <tr><td><strong>src/eventcore/</strong></td><td>events.c, events_keys.c, events_pointer.c, events_property.c, events_ewmh.c</td><td>X11 event routing, shortcuts, focus-follows-mouse, property sync, ICCCM 4.1.4 synthetic UnmapNotify, EWMH ClientMessages.</td></tr>
-            <tr><td><strong>src/actions/</strong></td><td>actions.c, actions_client.c, actions_layout.c, actions_stack.c</td><td>Window lifecycle, shade/maximize/fullscreen, hung-app prompt trigger, BSP reflow, group-transient modal stacking &amp; focus.</td></tr>
-            <tr><td><strong>src/client/</strong></td><td>client_props.c, ewmh.c, frame.c, framerender.c, moveresize.c</td><td>UTF-8-safe Thai title truncation, desktop layout/icon geometry/visible name, obrender reparenting SSD + shade, 10px edge resistance, keyboard moveresize (9/10).</td></tr>
-            <tr><td><strong>src/layout/</strong></td><td>bsp.c, monitors.c, workspace.c, struts.c</td><td>bspwm-derived BSP tree (256-leaf cap), XRandR + Xinerama fallback, workspaces (max 10), struts (64-entry cap).</td></tr>
-            <tr><td><strong>src/ui/</strong></td><td>theme.c, menu.c, alttab.c, prompt.c, snap_preview.c</td><td>Zero-GTK obrender menu, Alt+Tab switcher, non-blocking hung-app Wait/Force Kill dialog, snap/BSP drop overlays.</td></tr>
-            <tr><td><strong>src/config/</strong></td><td>config_rules.c, config_gen.c</td><td>settings.conf, shortcuts.conf, rules.conf parsers and atomic 0600 config template generator.</td></tr>
-            <tr><td><strong>src/obrender/</strong></td><td>color.c, gradient.c, render.c, font.c, mask.c, image.c, button.c, instance.c, theme.c</td><td>Ported Openbox theme engine (11 themes under themes/, PNG/SVG via gdk-pixbuf-2.0, pangoxft/xft shaping).</td></tr>
-            <tr><td><strong>src/settings/</strong></td><td>muzuwm_settings.c</td><td>Standalone zero-GTK C11/obrender Settings GUI (muzu -s) validating title_layout (NLIMCDS) and saving atomically.</td></tr>
-          </tbody>
-        </table>
-      </div>
-
-      <h2 id="testing">Testing &amp; Verification</h2>
-      <p class="doc-more"><a href="Development:-Testing.html">Read full testing guide &rarr;</a></p>
-      <pre><code>make all tests po
-bash tests/test_runner.sh   # 28 C unit tests, CLI tests, install check &amp; Xvfb ASan+UBSan
-make asan</code></pre>
-
-      <h2 id="roadmap">Roadmap &amp; Community</h2>
-      <p class="doc-more"><a href="Development:-Roadmap.html">Read full roadmap &rarr;</a></p>
-      <ul>
-        <li><strong>LTS 5.20 (Current — First LTS): </strong>Daily-drivable, hardened standalone X11 WM with reparenting obrender SSD (zero GTK3/Cairo/Pixman), 84 EWMH atoms / 69 advertised, window shading, floating edge resistance, EWMH keyboard move/resize, obrender hung-app confirmation dialog, and Thai-first GNU gettext i18n (po/th.po). Receives security and stability backports.</li>
-        <li><strong>0.6.0: </strong>Full X11 animation suite (Hyprland-style animations on X11) and visual polish.</li>
-        <li><strong>0.7.x+: </strong>Dynamic/extensible menus and scripting over JSON IPC (get_tree + subscribe), keychains, performance tuning, and additional community translations (po/*.po).</li>
-        <li><strong>1.x: </strong>Mature standalone hybrid X11 window manager release.</li>
-      </ul>
-      <p>Join the <a href="https://discord.gg/jc3QngErz8">MUZUwm Discord</a> or read the project docs linked below.</p>
-      {% endif %}
-    </div>
-
-    <footer class="footer">
-      <p>MUZUwm LTS 5.20 &mdash; Standalone Hybrid X11 Window Manager (<code>Stable</code>)</p>
-      <p>
-        <a href="https://github.com/peachyX86SABE7/MUZUwm" target="_blank" rel="noopener noreferrer">GitHub</a> &middot;
-        <a href="https://github.com/peachyX86SABE7/MUZUwm/blob/Stable/README.md" target="_blank" rel="noopener noreferrer">README</a> &middot;
-        <a href="https://github.com/peachyX86SABE7/MUZUwm/blob/Stable/Changelog.md" target="_blank" rel="noopener noreferrer">Changelog</a> &middot;
-        <a href="https://github.com/peachyX86SABE7/MUZUwm/blob/Stable/CONTRIBUTING.md" target="_blank" rel="noopener noreferrer">Contributing</a> &middot;
-        <a href="https://github.com/peachyX86SABE7/MUZUwm/blob/Stable/CODE_OF_CONDUCT.md" target="_blank" rel="noopener noreferrer">Code of Conduct</a> &middot;
-        <a href="https://github.com/peachyX86SABE7/MUZUwm/blob/Stable/SECURITY.md" target="_blank" rel="noopener noreferrer">Security</a> &middot;
-        <a href="https://github.com/peachyX86SABE7/MUZUwm/blob/Stable/AUTHORS" target="_blank" rel="noopener noreferrer">Authors</a> &middot;
-        <a href="https://github.com/peachyX86SABE7/MUZUwm/blob/Stable/LICENSE" target="_blank" rel="noopener noreferrer">License</a>
-      </p>
-      {% if is_th %}
-      <p>อัลกอริทึม BSP ใน <code>src/layout/bsp.c</code> ใช้ BSD-2-Clause และ <code>obrender</code> ใช้ GPLv2+</p>
-      {% else %}
-      <p>BSP algorithms in <code>src/layout/bsp.c</code> preserve their BSD-2-Clause notice. Ported <code>obrender</code> under GPLv2+.</p>
-      {% endif %}
-    </footer>
-  </main>
+      if (toggleBtn && container) {
+        toggleBtn.addEventListener("click", function () {
+          container.classList.toggle("sidebar-open");
+        });
+      }
+      if (mask && container) {
+        mask.addEventListener("click", function () {
+          container.classList.remove("sidebar-open");
+        });
+      }
+    })();
+  </script>
 </body>
 </html>
