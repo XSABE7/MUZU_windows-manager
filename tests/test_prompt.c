@@ -208,6 +208,50 @@ static void test_prompt_auto_dismiss_on_ping_reply(Display *dpy, RrTheme *ob_the
     assert(ctx.called == 0);
 }
 
+static void test_prompt_ignores_modified_shortcuts(Display *dpy, RrTheme *ob_theme) {
+    TestCbCtx ctx;
+    memset(&ctx, 0, sizeof(ctx));
+
+    PromptDialog p;
+    prompt_init(&p, ob_theme, record_cb, &ctx);
+    assert(prompt_show(dpy, &p, 0xC01UL, "Shortcut Test", 1280, 720) == 1);
+    assert(p.is_visible == 1);
+    assert(p.selected == PROMPT_WAIT);
+
+    XEvent ev;
+    memset(&ev, 0, sizeof(ev));
+    ev.type = KeyPress;
+    ev.xkey.display = dpy;
+    ev.xkey.window = p.win;
+
+    /* Alt+Tab must not toggle selection */
+    ev.xkey.state = Mod1Mask;
+    ev.xkey.keycode = XKeysymToKeycode(dpy, XK_Tab);
+    assert(prompt_handle_event(dpy, &p, &ev) == 0);
+    assert(p.is_visible == 1 && p.selected == PROMPT_WAIT && ctx.called == 0);
+
+    /* Move selection to PROMPT_KILL and verify modified activate/escape keys are ignored */
+    prompt_select_step(dpy, &p, 1);
+    assert(p.selected == PROMPT_KILL);
+
+    ev.xkey.state = Mod4Mask;
+    ev.xkey.keycode = XKeysymToKeycode(dpy, XK_Return);
+    assert(prompt_handle_event(dpy, &p, &ev) == 0);
+    assert(p.is_visible == 1 && p.selected == PROMPT_KILL && ctx.called == 0);
+
+    ev.xkey.state = ControlMask;
+    ev.xkey.keycode = XKeysymToKeycode(dpy, XK_space);
+    assert(prompt_handle_event(dpy, &p, &ev) == 0);
+    assert(p.is_visible == 1 && p.selected == PROMPT_KILL && ctx.called == 0);
+
+    ev.xkey.state = Mod1Mask;
+    ev.xkey.keycode = XKeysymToKeycode(dpy, XK_Escape);
+    assert(prompt_handle_event(dpy, &p, &ev) == 0);
+    assert(p.is_visible == 1 && p.selected == PROMPT_KILL && ctx.called == 0);
+
+    prompt_hide(dpy, &p);
+}
+
 int main(void) {
     muzu_i18n_init("po");
 
@@ -224,6 +268,7 @@ int main(void) {
     test_prompt_wait_clears_hung_and_pending(dpy, ob_theme);
     test_prompt_background_ipc_ping_timeout_no_popup();
     test_prompt_auto_dismiss_on_ping_reply(dpy, ob_theme);
+    test_prompt_ignores_modified_shortcuts(dpy, ob_theme);
 
     RrThemeFree(ob_theme);
     if (font) RrFontClose(font);

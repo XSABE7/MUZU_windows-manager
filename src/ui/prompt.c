@@ -398,6 +398,9 @@ int prompt_handle_event(Display *dpy, PromptDialog *p, const XEvent *ev) {
             }
             return 0;
         case KeyPress: {
+            if ((ev->xkey.state & (Mod1Mask | Mod4Mask | ControlMask)) != 0) {
+                return 0;
+            }
             XKeyEvent ke = ev->xkey;
             KeySym sym = XLookupKeysym(&ke, 0);
             if (sym == XK_Left || sym == XK_Up || sym == XK_ISO_Left_Tab) {
