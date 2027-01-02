@@ -2,6 +2,15 @@
 
 All notable changes to **MUZUwm** are documented in this file.
 
+## LTS 5.20 (2027-01-02)
+
+### Scope
+
+- **First Long-Term Support (LTS) Release (`LTS 5.20`):** Establishes `MUZUwm LTS 5.20` (`lts-5.20`) as the first supported LTS branch receiving security and stability backports (`0.5.19` and earlier remain EOL).
+- **Daily-Driver X11 Reliability & EWMH/ICCCM Completeness:** Closes remaining protocol and lifecycle edge cases (`_NET_WM_MOVERESIZE` keyboard move/size modes, `_NET_DESKTOP_LAYOUT`, `_NET_WM_ICON_GEOMETRY`, `_NET_WM_VISIBLE_NAME`, UTF-8-safe title truncation, `WM_CLIENT_LEADER` group-transient handling, nested modals, circular transient protection, and fake `UnmapNotify` resilience).
+- **Window Management UX:** Adds full frame-level window shading (`_NET_WM_STATE_SHADED`, `'S'` titlebar button), floating edge resistance, and an `obrender` hung-application confirmation prompt (`Wait` / `Force Kill`) without reintroducing GTK3, Cairo, PangoCairo, or Pixman.
+- **GNU `gettext` i18n:** Introduces shared `"muzuwm"` textdomain localization (`po/th.po` Thai translation first) across `muzuwm` and `muzuwm-settings`.
+
 ## `0.5.19 (Cheetah project)` (2027-01-02)
 
 ### Changed
