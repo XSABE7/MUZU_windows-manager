@@ -40,13 +40,13 @@ jobs:
         run: uv run mkdocs build --strict
 
       - name: Upload Pages artifact
-        if: github.event_name == 'push' && github.ref == 'refs/heads/Stable' && github.repository == 'peachyX86SABE7/MUZUwm'
+        if: (github.event_name == 'push' || github.event_name == 'workflow_dispatch') && github.ref == 'refs/heads/Stable' && github.repository == 'peachyX86SABE7/MUZUwm'
         uses: actions/upload-pages-artifact@v3
         with:
           path: docs/site
 
   publish-docs:
-    if: github.event_name == 'push' && github.ref == 'refs/heads/Stable' && github.repository == 'peachyX86SABE7/MUZUwm'
+    if: (github.event_name == 'push' || github.event_name == 'workflow_dispatch') && github.ref == 'refs/heads/Stable' && github.repository == 'peachyX86SABE7/MUZUwm'
     needs:
       - build-docs
     permissions:
@@ -62,7 +62,7 @@ jobs:
         uses: actions/deploy-pages@v4
 
   publish-wiki:
-    if: github.event_name == 'push' && github.ref == 'refs/heads/Stable' && github.repository == 'peachyX86SABE7/MUZUwm'
+    if: (github.event_name == 'push' || github.event_name == 'workflow_dispatch') && github.ref == 'refs/heads/Stable' && github.repository == 'peachyX86SABE7/MUZUwm'
     needs:
       - publish-docs
     permissions:
