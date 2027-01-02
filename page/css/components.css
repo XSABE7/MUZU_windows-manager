@@ -1,0 +1,136 @@
+/* Language Switcher */
+.lang-switch {
+  display: inline-flex;
+  border: 1px solid var(--border);
+  border-radius: 4px;
+  overflow: hidden;
+  flex-shrink: 0;
+  background: var(--surface);
+}
+
+.lang-btn {
+  border: none;
+  background: transparent;
+  color: var(--muted);
+  font-family: inherit;
+  font-size: 0.78rem;
+  font-weight: 600;
+  padding: 0.25rem 0.55rem;
+  cursor: pointer;
+  line-height: 1.4;
+}
+
+.lang-btn:hover {
+  color: var(--text);
+}
+
+html[data-lang="en"] .lang-btn[data-set-lang="en"],
+html[data-lang="th"] .lang-btn[data-set-lang="th"] {
+  background: var(--accent);
+  color: var(--accent-text);
+}
+
+/* Action Buttons */
+.action-button {
+  display: inline-block;
+  font-size: 1.04rem;
+  font-weight: 600;
+  color: var(--accent-text);
+  background-color: var(--accent);
+  padding: 0.62rem 1.45rem;
+  border-radius: 40px;
+  border: 1px solid var(--accent-hover);
+}
+
+.action-button:hover {
+  background-color: var(--accent-hover);
+  color: var(--accent-text);
+  text-decoration: none;
+}
+
+.action-button-secondary {
+  background-color: var(--surface);
+  color: var(--text);
+  border: 1px solid var(--border);
+}
+
+.action-button-secondary:hover {
+  background-color: var(--code-bg);
+  color: var(--accent);
+  text-decoration: none;
+}
+
+/* Callout Box */
+.custom-block {
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-left: 4px solid var(--accent);
+  padding: 0.85rem 1.1rem;
+  margin: 1.2rem 0;
+  font-size: 0.95rem;
+}
+
+.custom-block strong {
+  display: block;
+  margin-bottom: 0.25rem;
+  color: var(--heading);
+}
+
+/* Inline & Block Code */
+code {
+  font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, "Liberation Mono", monospace;
+  font-size: 0.86em;
+  color: var(--code-color);
+  background-color: var(--code-bg);
+  padding: 0.12rem 0.35rem;
+  border-radius: 3px;
+}
+
+pre {
+  margin: 0.9rem 0 1.3rem;
+  padding: 1.1rem 1.3rem;
+  background-color: var(--pre-bg);
+  color: var(--pre-text);
+  border-radius: 6px;
+  overflow-x: auto;
+  font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, "Liberation Mono", monospace;
+  font-size: 0.86rem;
+  line-height: 1.55;
+}
+
+pre code {
+  background: none;
+  color: inherit;
+  padding: 0;
+  font-size: inherit;
+}
+
+/* Tables */
+.table-wrap {
+  overflow-x: auto;
+  margin: 0.9rem 0 1.4rem;
+}
+
+table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 0.93rem;
+}
+
+th,
+td {
+  border: 1px solid var(--border);
+  padding: 0.55rem 0.8rem;
+  text-align: left;
+  vertical-align: top;
+}
+
+th {
+  background: var(--surface);
+  color: var(--heading);
+  font-weight: 600;
+}
+
+tr:nth-child(even) td {
+  background: var(--surface);
+}

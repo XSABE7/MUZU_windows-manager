@@ -1,0 +1,197 @@
+<!DOCTYPE html>
+<html lang="en" data-lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>MUZUwm LTS 5.20</title>
+  <link rel="icon" type="image/jpeg" href="../muZU.jpg">
+  <link rel="stylesheet" href="css/theme.css">
+  <link rel="stylesheet" href="css/layout.css">
+  <link rel="stylesheet" href="css/components.css">
+</head>
+<body>
+  <header class="navbar">
+    <a href="#top" class="home-link">
+      <img src="../muZU.jpg" alt="MUZUwm logo" class="logo" width="35" height="35">
+      <span>MUZUwm</span>
+    </a>
+    <div class="nav-right">
+      <nav class="nav-links" aria-label="Primary navigation">
+        <a href="#comparison"><span class="lang-en">Compare</span><span class="lang-th">เปรียบเทียบ</span></a>
+        <a href="#install"><span class="lang-en">Install</span><span class="lang-th">ติดตั้ง</span></a>
+        <a href="#keybindings"><span class="lang-en">Keybindings</span><span class="lang-th">คีย์ลัด</span></a>
+        <a href="#config"><span class="lang-en">Config</span><span class="lang-th">คอนฟิก</span></a>
+        <a href="#cli-ipc">IPC</a>
+        <a href="#i18n">i18n</a>
+        <a href="#internals"><span class="lang-en">Architecture</span><span class="lang-th">สถาปัตยกรรม</span></a>
+        <a href="https://github.com/peachyX86SABE7/MUZUwm" target="_blank" rel="noopener noreferrer">GitHub</a>
+        <a href="https://discord.gg/jc3QngErz8" target="_blank" rel="noopener noreferrer">Discord</a>
+      </nav>
+      <div class="lang-switch" role="group" aria-label="Language switcher">
+        <button type="button" class="lang-btn" data-set-lang="en">EN</button>
+        <button type="button" class="lang-btn" data-set-lang="th">TH</button>
+      </div>
+    </div>
+  </header>
+
+  <main id="top" class="home">
+    <header class="hero">
+      <img src="../muZU.jpg" alt="MUZUwm mascot logo" width="200" height="200">
+      <h1>MUZUwm</h1>
+      <p class="description lang-en">
+        A lightweight, hardened hybrid X11 window manager combining floating usability with dynamic BSP tiling.
+      </p>
+      <p class="description lang-th">
+        X11 Window Manager ขนาดเบาที่รวมความใช้ง่ายแบบ Floating เข้ากับ Dynamic BSP Tiling
+      </p>
+      <p class="version-meta lang-en">MUZUwm LTS 5.20 (First LTS) &middot; Branch: Stable &middot; C11 / Xlib / obrender</p>
+      <p class="version-meta lang-th">MUZUwm LTS 5.20 (LTS ตัวแรก) &middot; Branch: Stable &middot; C11 / Xlib / obrender</p>
+      <p class="action">
+        <a href="#install" class="action-button">
+          <span class="lang-en">Getting Started &rarr;</span>
+          <span class="lang-th">เริ่มต้นใช้งาน &rarr;</span>
+        </a>
+        <a href="https://github.com/peachyX86SABE7/MUZUwm" class="action-button action-button-secondary" target="_blank" rel="noopener noreferrer">
+          <span class="lang-en">GitHub</span>
+          <span class="lang-th">กลับไปที่ GitHub</span>
+        </a>
+      </p>
+    </header>
+
+    <div id="mount-features" class="features"></div>
+
+    <div class="jump-bar" aria-label="On this page">
+      <a href="#comparison"><span class="lang-en">Comparison</span><span class="lang-th">เปรียบเทียบ</span></a> &middot;
+      <a href="#install"><span class="lang-en">Install</span><span class="lang-th">ติดตั้ง</span></a> &middot;
+      <a href="#keybindings"><span class="lang-en">Keybindings</span><span class="lang-th">คีย์ลัด</span></a> &middot;
+      <a href="#config"><span class="lang-en">Config</span><span class="lang-th">คอนฟิก</span></a> &middot;
+      <a href="#cli-ipc"><span class="lang-en">CLI &amp; IPC</span><span class="lang-th">CLI &amp; IPC</span></a> &middot;
+      <a href="#i18n"><span class="lang-en">i18n</span><span class="lang-th">ภาษาไทย</span></a> &middot;
+      <a href="#internals"><span class="lang-en">Architecture</span><span class="lang-th">สถาปัตยกรรม</span></a> &middot;
+      <a href="#testing"><span class="lang-en">Testing</span><span class="lang-th">ทดสอบ</span></a> &middot;
+      <a href="#roadmap"><span class="lang-en">Roadmap</span><span class="lang-th">Roadmap</span></a>
+    </div>
+
+    <div class="content-section">
+      <div class="custom-block lang-en">
+        <strong>First LTS Release &mdash; MUZUwm LTS 5.20</strong>
+        <code>LTS 5.20</code> is the first Long-Term Support release of MUZUwm, focused on daily-drivable X11 stability,
+        zero GTK3/Cairo/PangoCairo/Pixman dependencies, and Thai-first GNU <code>gettext</code> localization.
+        Security and stability backports are documented in <a href="../SECURITY.md">SECURITY.md</a>.
+      </div>
+      <div class="custom-block lang-th">
+        <strong>รุ่น LTS ตัวแรก &mdash; MUZUwm LTS 5.20</strong>
+        <code>LTS 5.20</code> คือรุ่น Long-Term Support ตัวแรกของ MUZUwm เน้นความเสถียรสำหรับใช้งานจริงทุกวันบน X11
+        ไร้ dependency GTK3/Cairo/PangoCairo/Pixman และรองรับ GNU <code>gettext</code> ภาษาไทยเป็นภาษาแรก
+        ดูนโยบาย backport ได้ที่ <a href="../SECURITY.md">SECURITY.md</a>
+      </div>
+
+      <h2 id="comparison">
+        <span class="lang-en">MUZUwm vs. Openbox (and Pure Tiling WMs)</span>
+        <span class="lang-th">เปรียบเทียบ MUZUwm กับ Openbox</span>
+      </h2>
+      <div id="mount-comparison"></div>
+
+      <h2 id="install">
+        <span class="lang-en">Install &amp; Quick Start</span>
+        <span class="lang-th">การติดตั้งและเริ่มต้นใช้งาน</span>
+      </h2>
+      <h3><span class="lang-en">Dependencies (Debian / Ubuntu)</span><span class="lang-th">Dependencies (Debian / Ubuntu)</span></h3>
+      <pre><code>sudo apt install build-essential pkg-config gettext \
+  libx11-dev libxrandr-dev libxext-dev libxinerama-dev \
+  libpango1.0-dev libgdk-pixbuf-2.0-dev libxft-dev xdg-user-dirs</code></pre>
+      <p class="lang-en">Optional build flags: <code>USE_XINERAMA=0</code>, <code>USE_SM=0</code>, <code>USE_XI2=0</code>.</p>
+      <p class="lang-th">ตัวเลือกเสริมตอนสั่ง <code>make</code>: <code>USE_XINERAMA=0</code>, <code>USE_SM=0</code>, <code>USE_XI2=0</code></p>
+
+      <h3><span class="lang-en">Compile &amp; Install</span><span class="lang-th">คอมไพล์และติดตั้ง</span></h3>
+      <pre><code>make
+sudo make install</code></pre>
+
+      <h3><span class="lang-en">Run in Nested Xephyr</span><span class="lang-th">ทดลองรันใน Xephyr</span></h3>
+      <pre><code>./run-xephyr.sh 1280x720</code></pre>
+
+      <h2 id="keybindings">
+        <span class="lang-en">Default Keybindings</span>
+        <span class="lang-th">คีย์ลัดเริ่มต้น</span>
+      </h2>
+      <div id="mount-keybindings"></div>
+
+      <h2 id="config">
+        <span class="lang-en">Configuration Files (<code>~/.config/muzuwm/</code>)</span>
+        <span class="lang-th">ไฟล์คอนฟิก (<code>~/.config/muzuwm/</code>)</span>
+      </h2>
+      <div id="mount-configs"></div>
+      <pre><code>muzuwm --gen-config all
+class:Gimp = workspace=2, mode=float, center=1
+class:pavucontrol = mode=float, center=1, size=720x520
+class:Picture-in-Picture = mode=float, sticky=1, layer=above
+instance:scratchterm = mode=float, center=1, size=900x540</code></pre>
+
+      <h2 id="cli-ipc">
+        <span class="lang-en">CLI &amp; Local IPC (<code>muzu msg</code>)</span>
+        <span class="lang-th">CLI และ Local IPC (<code>muzu msg</code>)</span>
+      </h2>
+      <pre><code>muzu -v                                   # MUZUwm LTS 5.20
+muzu -s                                   # Open obrender Settings GUI (alias: muzu-s)
+muzu msg [--socket PATH] [--json] &lt;cmd&gt;   # Control WM over AF_UNIX JSON IPC
+muzu --reset-config [target]              # all|settings|shortcuts|rules
+muzu --uninstall [--dry-run]              # Uninstall (--purge removes user configs)</code></pre>
+      <div id="mount-ipc"></div>
+
+      <h2 id="i18n">
+        <span class="lang-en">Localization (GNU <code>gettext</code>)</span>
+        <span class="lang-th">ระบบหลายภาษา (GNU <code>gettext</code>)</span>
+      </h2>
+      <p class="lang-en">Shared textdomain <code>"muzuwm"</code> covers both <code>muzuwm</code> and <code>muzuwm-settings</code>. Thai (<code>po/th.po</code>) is the first bundled translation.</p>
+      <p class="lang-th">ใช้ textdomain <code>"muzuwm"</code> ร่วมกันทั้ง <code>muzuwm</code> และ <code>muzuwm-settings</code> โดยมีภาษาไทย (<code>po/th.po</code>) เป็นภาษาแรก</p>
+      <pre><code>LANGUAGE=th muzuwm-settings   # Preview Thai UI
+make pot                      # Extract po/muzuwm.pot
+make update-po                # Merge into po/*.po
+make po                       # Compile po/&lt;lang&gt;/LC_MESSAGES/muzuwm.mo</code></pre>
+
+      <h2 id="internals">
+        <span class="lang-en">Architecture (47 C files &middot; 31 headers &middot; 11 themes)</span>
+        <span class="lang-th">สถาปัตยกรรม (47 ไฟล์ C &middot; 31 headers &middot; 11 ธีม)</span>
+      </h2>
+      <div id="mount-architecture"></div>
+
+      <h2 id="testing">
+        <span class="lang-en">Testing &amp; Verification</span>
+        <span class="lang-th">การทดสอบและตรวจสอบ</span>
+      </h2>
+      <pre><code>make all tests po
+bash tests/test_runner.sh   # 28 C unit tests, CLI tests, install check &amp; Xvfb ASan+UBSan
+make asan</code></pre>
+
+      <h2 id="roadmap">
+        <span class="lang-en">Roadmap &amp; Community</span>
+        <span class="lang-th">Roadmap และชุมชน</span>
+      </h2>
+      <div id="mount-roadmap"></div>
+      <p class="lang-en">Join the <a href="https://discord.gg/jc3QngErz8">MUZUwm Discord</a> or read the project docs linked below.</p>
+      <p class="lang-th">พูดคุยและติดตามความคืบหน้าได้ที่ <a href="https://discord.gg/jc3QngErz8">MUZUwm Discord</a> หรือดูเอกสารเพิ่มเติมด้านล่าง</p>
+    </div>
+
+    <footer class="footer">
+      <p class="lang-en">MUZUwm LTS 5.20 &mdash; Standalone Hybrid X11 Window Manager (<code>Stable</code>)</p>
+      <p class="lang-th">MUZUwm LTS 5.20 &mdash; Standalone Hybrid X11 Window Manager (<code>Stable</code>)</p>
+      <p>
+        <a href="https://github.com/peachyX86SABE7/MUZUwm" target="_blank" rel="noopener noreferrer">GitHub</a> &middot;
+        <a href="../README.md">README</a> &middot;
+        <a href="../Changelog.md">Changelog</a> &middot;
+        <a href="../CONTRIBUTING.md">Contributing</a> &middot;
+        <a href="../CODE_OF_CONDUCT.md">Code of Conduct</a> &middot;
+        <a href="../SECURITY.md">Security</a> &middot;
+        <a href="../AUTHORS">Authors</a> &middot;
+        <a href="../LICENSE">License</a>
+      </p>
+      <p class="lang-en">BSP algorithms in <code>src/layout/bsp.c</code> preserve their BSD-2-Clause notice. Ported <code>obrender</code> under GPLv2+.</p>
+      <p class="lang-th">อัลกอริทึม BSP ใน <code>src/layout/bsp.c</code> ใช้ BSD-2-Clause และ <code>obrender</code> ใช้ GPLv2+</p>
+    </footer>
+  </main>
+
+  <script src="js/data.js"></script>
+  <script src="js/render.js"></script>
+  <script src="js/lang.js"></script>
+</body>
+</html>
