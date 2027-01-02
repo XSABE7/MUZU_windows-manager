@@ -1,0 +1,475 @@
+:root {
+  --bg: #ffffff;
+  --surface: #f7f8fa;
+  --text: #2c3e50;
+  --heading: #3a5169;
+  --description: #5b7288;
+  --muted: #4e6e8e;
+  --border: #eaecef;
+  --accent: #2d7fb8;
+  --accent-hover: #246897;
+  --accent-text: #ffffff;
+  --code-color: #476582;
+  --code-bg: #f1f3f5;
+  --pre-bg: #282c34;
+  --pre-text: #e6e9ef;
+  --nav-bg: #ffffff;
+}
+
+@media (prefers-color-scheme: dark) {
+  :root {
+    --bg: #25262b;
+    --surface: #2c2e34;
+    --text: #e2e1db;
+    --heading: #d8d7cf;
+    --description: #ceccc2;
+    --muted: #b0ae9d;
+    --border: #4c525c;
+    --accent: #4aa3df;
+    --accent-hover: #64b5f0;
+    --accent-text: #1b1d21;
+    --code-color: #d8d7cf;
+    --code-bg: #32353d;
+    --pre-bg: #1c1e22;
+    --pre-text: #e2e1db;
+    --nav-bg: #25262b;
+  }
+}
+
+* {
+  box-sizing: border-box;
+}
+
+html {
+  scroll-behavior: auto;
+  scroll-padding-top: 4.5rem;
+}
+
+body {
+  margin: 0;
+  background: var(--bg);
+  color: var(--text);
+  font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", "Noto Sans Thai", Roboto, Oxygen, Ubuntu, Cantarell, "Helvetica Neue", sans-serif;
+  font-size: 16px;
+  line-height: 1.7;
+}
+
+a {
+  color: var(--accent);
+  font-weight: 500;
+  text-decoration: none;
+}
+
+a:hover {
+  text-decoration: underline;
+}
+
+/* Fixed Top Navbar */
+.navbar {
+  position: fixed;
+  top: 0;
+  left: 0;
+  right: 0;
+  z-index: 20;
+  height: 3.6rem;
+  padding: 0.7rem 1.5rem;
+  line-height: 2.2rem;
+  background: var(--nav-bg);
+  border-bottom: 1px solid var(--border);
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 1rem;
+}
+
+.home-link {
+  display: flex;
+  align-items: center;
+  color: var(--text);
+  font-weight: 600;
+  font-size: 1.25rem;
+  white-space: nowrap;
+  flex-shrink: 0;
+}
+
+.home-link:hover {
+  text-decoration: none;
+}
+
+.navbar .logo {
+  height: 2.2rem;
+  width: 2.2rem;
+  margin-right: 0.65rem;
+  border-radius: 4px;
+  display: block;
+}
+
+.nav-right {
+  display: flex;
+  align-items: center;
+  gap: 1rem;
+  min-width: 0;
+}
+
+.nav-links {
+  display: flex;
+  align-items: center;
+  gap: 1.15rem;
+  font-size: 0.9rem;
+  white-space: nowrap;
+  overflow-x: auto;
+}
+
+.nav-links a {
+  color: var(--text);
+  font-weight: 500;
+}
+
+.nav-links a:hover {
+  color: var(--accent);
+  text-decoration: none;
+  border-bottom: 2px solid var(--accent);
+  padding-bottom: 2px;
+}
+
+/* Language Switcher */
+.lang-switch {
+  display: inline-flex;
+  border: 1px solid var(--border);
+  border-radius: 4px;
+  overflow: hidden;
+  flex-shrink: 0;
+  background: var(--surface);
+}
+
+.lang-btn {
+  border: none;
+  background: transparent;
+  color: var(--muted);
+  font-family: inherit;
+  font-size: 0.78rem;
+  font-weight: 600;
+  padding: 0.25rem 0.55rem;
+  cursor: pointer;
+  line-height: 1.4;
+  text-decoration: none;
+  display: inline-block;
+}
+
+.lang-btn:hover {
+  color: var(--text);
+  text-decoration: none;
+}
+
+.lang-btn.active {
+  background: var(--accent);
+  color: var(--accent-text);
+}
+
+.lang-btn.active:hover {
+  color: var(--accent-text);
+}
+
+/* Main Container */
+main.home {
+  padding: 3.6rem 2rem 0;
+  max-width: 960px;
+  margin: 0 auto;
+  display: block;
+}
+
+/* Hero */
+.hero {
+  text-align: center;
+  padding: 0.5rem 0 0;
+}
+
+.hero img {
+  max-width: 220px;
+  max-height: 220px;
+  width: 200px;
+  height: 200px;
+  display: block;
+  margin: 2.6rem auto 1.4rem;
+  border-radius: 16px;
+  border: 1px solid var(--border);
+}
+
+.hero h1 {
+  font-size: 3rem;
+  line-height: 1.15;
+  margin: 1.2rem auto 0.9rem;
+  color: var(--heading);
+}
+
+.hero .description {
+  max-width: 42rem;
+  font-size: 1.32rem;
+  line-height: 1.45;
+  color: var(--description);
+  margin: 0 auto 1rem;
+}
+
+.hero .version-meta {
+  font-size: 0.88rem;
+  color: var(--muted);
+  font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+  margin: 0 auto 1.7rem;
+}
+
+.hero .action {
+  margin: 1.5rem auto 2rem;
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 0.75rem;
+}
+
+/* Action Buttons */
+.action-button {
+  display: inline-block;
+  font-size: 1.04rem;
+  font-weight: 600;
+  color: var(--accent-text);
+  background-color: var(--accent);
+  padding: 0.62rem 1.45rem;
+  border-radius: 40px;
+  border: 1px solid var(--accent-hover);
+}
+
+.action-button:hover {
+  background-color: var(--accent-hover);
+  color: var(--accent-text);
+  text-decoration: none;
+}
+
+.action-button-secondary {
+  background-color: var(--surface);
+  color: var(--text);
+  border: 1px solid var(--border);
+}
+
+.action-button-secondary:hover {
+  background-color: var(--code-bg);
+  color: var(--accent);
+  text-decoration: none;
+}
+
+/* 3-Column Feature Grid */
+.features {
+  border-top: 1px solid var(--border);
+  padding: 1.6rem 0 0.8rem;
+  margin-top: 2rem;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-start;
+  align-content: stretch;
+  justify-content: space-between;
+  gap: 0.5rem 2rem;
+}
+
+.feature {
+  flex: 1 1 28%;
+  max-width: 30%;
+  margin-bottom: 1.2rem;
+}
+
+.feature h2 {
+  font-size: 1.2rem;
+  font-weight: 500;
+  border-bottom: none;
+  padding-bottom: 0;
+  margin: 0 0 0.45rem;
+  color: var(--heading);
+}
+
+.feature p {
+  color: var(--muted);
+  margin: 0;
+  font-size: 0.94rem;
+  line-height: 1.6;
+}
+
+/* Inline Quick Jump Bar */
+.jump-bar {
+  border-top: 1px solid var(--border);
+  border-bottom: 1px solid var(--border);
+  padding: 0.85rem 0;
+  margin: 0.8rem 0 2rem;
+  font-size: 0.9rem;
+  color: var(--muted);
+  text-align: center;
+}
+
+.jump-bar a {
+  margin: 0 0.5rem;
+  color: var(--text);
+  white-space: nowrap;
+}
+
+.jump-bar a:hover {
+  color: var(--accent);
+}
+
+/* Documentation Body */
+.content-section {
+  padding: 0.5rem 0 1.4rem;
+}
+
+.content-section h2 {
+  font-size: 1.55rem;
+  font-weight: 600;
+  color: var(--heading);
+  padding-bottom: 0.35rem;
+  border-bottom: 1px solid var(--border);
+  margin: 1.8rem 0 1rem;
+}
+
+.content-section h3 {
+  font-size: 1.15rem;
+  font-weight: 600;
+  color: var(--heading);
+  margin: 1.5rem 0 0.6rem;
+}
+
+.content-section p {
+  margin: 0 0 0.9rem;
+}
+
+.content-section ul,
+.content-section ol {
+  margin: 0 0 1rem;
+  padding-left: 1.5rem;
+}
+
+.content-section li {
+  margin-bottom: 0.35rem;
+}
+
+.doc-more {
+  font-size: 0.9rem;
+  color: var(--muted);
+  margin: -0.4rem 0 1rem;
+}
+
+/* Callout Box */
+.custom-block {
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-left: 4px solid var(--accent);
+  padding: 0.85rem 1.1rem;
+  margin: 1.2rem 0;
+  font-size: 0.95rem;
+}
+
+.custom-block strong {
+  display: block;
+  margin-bottom: 0.25rem;
+  color: var(--heading);
+}
+
+/* Inline & Block Code */
+code {
+  font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, "Liberation Mono", monospace;
+  font-size: 0.86em;
+  color: var(--code-color);
+  background-color: var(--code-bg);
+  padding: 0.12rem 0.35rem;
+  border-radius: 3px;
+}
+
+pre {
+  margin: 0.9rem 0 1.3rem;
+  padding: 1.1rem 1.3rem;
+  background-color: var(--pre-bg);
+  color: var(--pre-text);
+  border-radius: 6px;
+  overflow-x: auto;
+  font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, "Liberation Mono", monospace;
+  font-size: 0.86rem;
+  line-height: 1.55;
+}
+
+pre code {
+  background: none;
+  color: inherit;
+  padding: 0;
+  font-size: inherit;
+}
+
+/* Tables */
+.table-wrap {
+  overflow-x: auto;
+  margin: 0.9rem 0 1.4rem;
+}
+
+table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 0.93rem;
+}
+
+th,
+td {
+  border: 1px solid var(--border);
+  padding: 0.55rem 0.8rem;
+  text-align: left;
+  vertical-align: top;
+}
+
+th {
+  background: var(--surface);
+  color: var(--heading);
+  font-weight: 600;
+}
+
+tr:nth-child(even) td {
+  background: var(--surface);
+}
+
+/* Footer */
+footer.footer {
+  padding: 2rem 1rem 2.5rem;
+  margin-top: 2.5rem;
+  border-top: 1px solid var(--border);
+  text-align: center;
+  color: var(--muted);
+  font-size: 0.9rem;
+}
+
+footer.footer p {
+  margin: 0.35rem 0;
+}
+
+@media (max-width: 780px) {
+  .navbar {
+    padding: 0.6rem 0.9rem;
+  }
+
+  .nav-links {
+    gap: 0.75rem;
+    font-size: 0.82rem;
+  }
+
+  main.home {
+    padding: 3.6rem 1.2rem 0;
+  }
+
+  .hero h1 {
+    font-size: 2.2rem;
+  }
+
+  .hero .description {
+    font-size: 1.1rem;
+  }
+
+  .features {
+    flex-direction: column;
+  }
+
+  .feature {
+    max-width: 100%;
+    flex-basis: 100%;
+    padding: 0 0.5rem;
+  }
+}
