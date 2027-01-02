@@ -1,7 +1,7 @@
 #include <assert.h>
 #include <stdio.h>
+#include <stdlib.h>
 #include <string.h>
-#include <cairo/cairo.h>
 #include <X11/Xlib.h>
 #include <X11/Xutil.h>
 
@@ -28,25 +28,7 @@ static int image_has_variation(Display *dpy, Window win, int w, int h) {
 }
 
 int main(void) {
-    // 1. Cairo ARGB32 -> RrPixel32 conversion
-    cairo_surface_t *surf = cairo_image_surface_create(CAIRO_FORMAT_ARGB32, 16, 16);
-    cairo_t *cr = cairo_create(surf);
-    cairo_set_source_rgba(cr, 0.0, 0.25, 1.0, 1.0);
-    cairo_paint(cr);
-    cairo_destroy(cr);
-
-    RrPixel32 *rgba = NULL;
-    int iw = 0, ih = 0;
-    assert(frame_icon_rgba_from_cairo(surf, &rgba, &iw, &ih) == 1);
-    assert(rgba != NULL && iw == 16 && ih == 16);
-    unsigned int a = (rgba[0] >> RrDefaultAlphaOffset) & 0xFF;
-    unsigned int b = (rgba[0] >> RrDefaultBlueOffset) & 0xFF;
-    unsigned int r = (rgba[0] >> RrDefaultRedOffset) & 0xFF;
-    assert(a == 0xFF && b >= 250 && r == 0);
-    g_free(rgba);
-    cairo_surface_destroy(surf);
-
-    // 2. Live Xvfb frame render with Thai UTF-8 title & icon
+    // 1. Live Xvfb frame render with Thai UTF-8 title & raw ARGB32 icon
     Display *dpy = XOpenDisplay(NULL);
     Display *client_dpy = XOpenDisplay(NULL);
     assert(dpy != NULL && client_dpy != NULL);
@@ -88,12 +70,12 @@ int main(void) {
     c->is_focused = 1;
     snprintf(c->title, sizeof(c->title), "%s", "ทดสอบ กิ่งก้าน ภาษาไทย");
 
-    cairo_surface_t *icon = cairo_image_surface_create(CAIRO_FORMAT_ARGB32, 16, 16);
-    cairo_t *icr = cairo_create(icon);
-    cairo_set_source_rgba(icr, 0.2, 0.6, 0.9, 1.0);
-    cairo_paint(icr);
-    cairo_destroy(icr);
-    c->icon_surface = icon;
+    uint32_t *icon = malloc(16 * 16 * sizeof(uint32_t));
+    assert(icon != NULL);
+    for (int i = 0; i < 16 * 16; i++) icon[i] = 0xFF3399E6u;
+    c->icon_data = icon;
+    c->icon_w = 16;
+    c->icon_h = 16;
 
     frame_create(&st, c);
     frame_render(&st, c);
@@ -118,8 +100,6 @@ int main(void) {
 
     frame_destroy(&st, c, 1);
     XSync(dpy, False);
-    cairo_surface_destroy(icon);
-    c->icon_surface = NULL;
     XDestroyWindow(client_dpy, win);
     client_remove(&st.clients, win);
 

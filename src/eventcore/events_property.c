@@ -175,11 +175,11 @@ void ev_handle_property_notify(WmState *st, XEvent *ev) {
                          (unsigned long)c->win, esc_title);
                 ipc_broadcast_event(st, IPC_EV_TITLE, "title", payload);
             } else if (w == c->win && atom == st->atoms.net_wm_icon) {
-                if (c->icon_surface) {
-                    cairo_surface_destroy(c->icon_surface);
-                    c->icon_surface = NULL;
-                }
-                c->icon_surface = alttab_load_icon(st->dpy, c->win, ALTTAB_ICON_SIZE);
+                free(c->icon_data);
+                c->icon_data = NULL;
+                c->icon_w = c->icon_h = 0;
+                c->icon_data = alttab_load_icon(st->dpy, c->win, ALTTAB_ICON_SIZE,
+                                                &c->icon_w, &c->icon_h);
                 if (c->frame != None) frame_render(st, c);
             } else if (w == c->win && atom == st->atoms.net_wm_pid) {
                 c->pid = client_get_pid(st->dpy, c->win, st->atoms.net_wm_pid);

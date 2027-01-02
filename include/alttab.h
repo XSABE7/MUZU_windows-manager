@@ -1,12 +1,13 @@
-// this for MUZU made in 11-20-2026 21:00:21 by peachyx86SABE7, Fix and verify by Gemini 4 Hydorgen, peachyX86SABE7
+// this for MUZU made in 11-20-2026 21:00:21 by peachyx86SABE7, Fix and verify by Gemini 4 Hydorgen, Gemini 4 Helium and peachyX86SABE7
 // MODIFINE AND PR ARE OPEN WITH APPOVE BY peachyX86SABE7 ONLY
 
 #ifndef MUZU_ALTTAB_H
 #define MUZU_ALTTAB_H
 
+#include <stdint.h>
 #include <X11/Xlib.h>
-#include <cairo/cairo.h>
 #include "wm.h"
+#include "obrender/theme.h"
 
 #define ALTTAB_MAX_APPS 32
 #define ALTTAB_MAX_WINS_PER_APP 32
@@ -22,8 +23,9 @@
 typedef struct {
     char app_class[128];
     char app_name[128];
-    cairo_surface_t *icon_surface;
-    int owns_icon_surface;
+    uint32_t *icon_data;
+    int icon_w, icon_h;
+    int owns_icon;
     Window wins[ALTTAB_MAX_WINS_PER_APP];
     char win_titles[ALTTAB_MAX_WINS_PER_APP][128];
     int win_count;
@@ -32,7 +34,6 @@ typedef struct {
 
 typedef struct {
     Window win;
-    cairo_surface_t *surface;
     int is_visible;
     int x, y, width, height;
     int cols;
@@ -42,11 +43,13 @@ typedef struct {
     int app_count;
     int selected_idx;
     const GtkTheme *theme;
+    RrTheme *ob_theme;
 } AltTab;
 
 void alttab_init(Display *dpy, AltTab *at, const GtkTheme *theme);
 void alttab_set_theme(AltTab *at, const GtkTheme *theme);
-cairo_surface_t *alttab_load_icon(Display *dpy, Window win, int target_size);
+void alttab_set_ob_theme(AltTab *at, RrTheme *ob_theme);
+uint32_t *alttab_load_icon(Display *dpy, Window win, int target_size, int *out_w, int *out_h);
 void alttab_populate(Display *dpy, AltTab *at, Client *clients);
 void alttab_populate_workspace(Display *dpy, AltTab *at, Client *clients, int workspace);
 void alttab_calculate_geometry(AltTab *at, int screen_w, int screen_h);

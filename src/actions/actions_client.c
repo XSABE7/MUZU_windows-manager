@@ -351,7 +351,7 @@ void wm_client_manage(WmState *st, Window w) {
     c->can_fullscreen = can_fs;
     c->can_resize = can_rsz;
     client_get_title(d, w, c->title, sizeof(c->title));
-    c->icon_surface = alttab_load_icon(d, w, ALTTAB_ICON_SIZE);
+    c->icon_data = alttab_load_icon(d, w, ALTTAB_ICON_SIZE, &c->icon_w, &c->icon_h);
 
     XAddToSaveSet(d, w);
     XSelectInput(d, w, CLIENT_EVENT_MASK);

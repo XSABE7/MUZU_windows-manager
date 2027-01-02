@@ -4,6 +4,9 @@
 #include <ctype.h>
 #include <dirent.h>
 #include <errno.h>
+#ifdef __GLIBC__
+#include <malloc.h>
+#endif
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -888,6 +891,9 @@ static int hit_find(const SettingsApp *app, int x, int y) {
 }
 
 int main(int argc, char **argv) {
+#ifdef __GLIBC__
+    mallopt(M_ARENA_MAX, 1);
+#endif
     const char *cat_arg = NULL;
     for (int i = 1; i < argc; i++) {
         if (strcmp(argv[i], "-h") == 0 || strcmp(argv[i], "--help") == 0) {
@@ -968,6 +974,9 @@ int main(int argc, char **argv) {
 
     XMapWindow(app.dpy, app.win);
     render(&app);
+#ifdef __GLIBC__
+    malloc_trim(0);
+#endif
 
     while (1) {
         XEvent ev;

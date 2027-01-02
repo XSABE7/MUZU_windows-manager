@@ -240,7 +240,7 @@ int main(void) {
     return 0;
 }
 EOF
-${CC:-gcc} -Iinclude -Isrc $(pkg-config --cflags cairo x11 xrandr xext glib-2.0 pangoxft xft) "$LDIR/print_launcher.c" -o "$LDIR/print_launcher"
+${CC:-gcc} -Iinclude -Isrc $(pkg-config --cflags x11 xrandr xext glib-2.0 pangoxft xft) "$LDIR/print_launcher.c" -o "$LDIR/print_launcher"
 LAUNCHER_CMD=$("$LDIR/print_launcher")
 printf '#!/bin/sh\nprintf "rofi %%s\\n" "$*" >> "%s/launcher.log"\n' "$LDIR" > "$LDIR/bin/rofi"
 printf '#!/bin/sh\nprintf "appfinder %%s\\n" "$*" >> "%s/launcher.log"\n' "$LDIR" > "$LDIR/bin/xfce4-appfinder"

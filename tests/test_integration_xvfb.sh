@@ -32,8 +32,8 @@ cleanup() {
 trap cleanup EXIT INT TERM
 
 MUZUWM_VERSION=$(tr -d '\r\n' < VERSION)
-CFLAGS=$(pkg-config --cflags cairo x11 xext xcursor xrandr fontconfig pangocairo)
-LIBS="$(pkg-config --libs cairo x11 xext xcursor xrandr fontconfig pangocairo gdk-pixbuf-2.0) -lm"
+CFLAGS=$(pkg-config --cflags x11 xext xcursor xrandr fontconfig)
+LIBS="$(pkg-config --libs x11 xext xcursor xrandr fontconfig gdk-pixbuf-2.0) -lm"
 if pkg-config --exists xinerama; then
     CFLAGS="$CFLAGS -DHAVE_XINERAMA=1 $(pkg-config --cflags xinerama)"
     LIBS="$LIBS $(pkg-config --libs xinerama)"
@@ -46,7 +46,7 @@ if pkg-config --exists xi; then
     CFLAGS="$CFLAGS -DHAVE_XI2=1 $(pkg-config --cflags xi)"
     LIBS="$LIBS $(pkg-config --libs xi)"
 fi
-SRCS="src/core/wm.c src/core/atoms.c src/core/ipc.c src/core/wm_sync.c src/core/startup_notify.c src/core/ping.c src/core/wm_selection.c src/core/colormap.c src/core/session.c src/core/xi2.c src/core/main.c src/eventcore/events.c src/eventcore/events_keys.c src/eventcore/events_pointer.c src/eventcore/events_property.c src/eventcore/events_ewmh.c src/actions/actions.c src/actions/actions_layout.c src/actions/actions_stack.c src/actions/actions_client.c src/client/client_props.c src/client/ewmh.c src/client/frame.c src/client/framerender.c src/client/moveresize.c src/layout/bsp.c src/layout/monitors.c src/layout/workspace.c src/layout/struts.c src/ui/theme.c src/ui/text_render.c src/ui/menu.c src/ui/alttab.c src/ui/snap_preview.c src/config/config_rules.c src/config/config_gen.c"
+SRCS="src/core/wm.c src/core/atoms.c src/core/ipc.c src/core/wm_sync.c src/core/startup_notify.c src/core/ping.c src/core/wm_selection.c src/core/colormap.c src/core/session.c src/core/xi2.c src/core/main.c src/eventcore/events.c src/eventcore/events_keys.c src/eventcore/events_pointer.c src/eventcore/events_property.c src/eventcore/events_ewmh.c src/actions/actions.c src/actions/actions_layout.c src/actions/actions_stack.c src/actions/actions_client.c src/client/client_props.c src/client/ewmh.c src/client/frame.c src/client/framerender.c src/client/moveresize.c src/layout/bsp.c src/layout/monitors.c src/layout/workspace.c src/layout/struts.c src/ui/theme.c src/ui/menu.c src/ui/alttab.c src/ui/snap_preview.c src/config/config_rules.c src/config/config_gen.c"
 OB_SRCS="src/obrender/color.c src/obrender/gradient.c src/obrender/render.c src/obrender/font.c src/obrender/mask.c src/obrender/image.c src/obrender/button.c src/obrender/instance.c src/obrender/theme.c"
 OB_CFLAGS="-Wall -std=gnu11 -O1 -g -fsanitize=address,undefined -Wno-pedantic -Wno-unused-parameter -Wno-sign-compare -Wno-cast-function-type -Wno-deprecated-declarations -Iinclude -Isrc -Isrc/obrender $(pkg-config --cflags x11 glib-2.0 gdk-pixbuf-2.0 pangoxft xft)"
 OB_OBJS=""
