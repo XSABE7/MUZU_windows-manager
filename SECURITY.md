@@ -2,13 +2,13 @@
 
 ## Supported Versions
 
-Security fixes and advisories apply to the current **`Stable`** branch release of **MUZUwm** (`XSABE7/MUZU_windows-manager`). Older releases and development branches are not guaranteed to receive backported security patches.
+Security fixes and advisories apply **only to the latest `Stable` release** of **MUZUwm** (`peachyX86SABE7/MUZUwm`). **There is no LTS (Long-Term Support)** — older releases do not receive backported security patches, so users must upgrade to the latest release to stay patched.
 
 | Version / Branch | Supported | Notes |
 | :--- | :--- | :--- |
-| `0.5.18` (`unstable`) | :white_check_mark: Yes | Current development release (`0.5.18 (Cheetah project)`) |
-| `unstable` | :warning: Best-effort | Pre-release development branches; fixes land during active development |
-| `0.5.17` and earlier | :x: No | Older releases — please upgrade to `0.5.18` |
+| `0.5.19` (`Stable`) | :white_check_mark: Yes | Latest release (`0.5.19 (Cheetah project)`) — **not LTS** |
+| `unstable` | :warning: Best-effort | Pre-release development branch; fixes land during active development |
+| `0.5.18` and earlier | :x: No | End-of-life (no LTS / no backports) — please upgrade to `0.5.19` |
 
 To check your installed version, run:
 
@@ -54,13 +54,13 @@ To help reproduce and triage the issue quickly, please include:
 ### Out of Scope
 
 * **X11 Server Architecture Limitations:** Inherent X11 protocol design traits (e.g., lack of strict per-client isolation compared to Wayland) that are outside a window manager's control.
-* **External / Third-Party Software:** Vulnerabilities in `picom`, `Xorg`, `Xephyr`, `Cairo`, `Fontconfig`, terminals, browsers, or external shells/desktop environments (such as Fluid LDE).
+* **External / Third-Party Software:** Vulnerabilities in `picom`, `Xorg`, `Xephyr`, `Pango`, `HarfBuzz`, `Fontconfig`, `gdk-pixbuf`, terminals, browsers, or external shells/desktop environments.
 * **Nested `Xephyr` GLX Visual Glitches:** Known rendering quirks with `picom` `backend = "glx"` inside nested `Xephyr` (`run-xephyr.sh` disables `picom` by default).
 * **User-Authored Commands:** Arbitrary commands intentionally configured by the user in `~/.config/muzuwm/shortcuts.conf` or `rules.conf`.
 
 ---
 
-## Built-in Security Practices (`0.5.18`)
+## Built-in Security Practices (`0.5.19`)
 
 * **Prefix Validation (`bin/muzu`):** Validates install prefixes and rejects unsafe characters or paths before uninstall operations.
 * **Sanitizer Verification (`Makefile`, `tests/test_runner.sh`, `tests/test_integration_xvfb.sh`):** Includes an `asan` build target and automated unit plus headless Xvfb ASan/UBSan integration tests.

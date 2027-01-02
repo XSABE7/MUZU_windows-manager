@@ -145,7 +145,7 @@ int main(void) {
     assert(at.height == at.rows * ALTTAB_ITEM_HEIGHT + ALTTAB_LABEL_HEIGHT + ALTTAB_PADDING_Y * 2);
     alttab_cleanup(&at);
 
-    // Test 7: Theme initialization, setter, and themed rendering
+    // Test 7: Live obrender Alt+Tab window lifecycle & Thai UTF-8 rendering
     GtkTheme light_theme = {0};
     GtkTheme dark_theme = {0};
     assert(theme_load_with_ini(&light_theme, "light", NULL) == 1);
@@ -156,41 +156,36 @@ int main(void) {
     alttab_set_theme(&at, &dark_theme);
     assert(at.theme == &dark_theme);
 
-    Client tc = {.win = 601, .workspace = 0};
-    strncpy(tc.title, "Terminal", sizeof(tc.title) - 1);
+    Display *dpy = XOpenDisplay(NULL);
+    assert(dpy != NULL);
+    int screen = DefaultScreen(dpy);
+    RrInstance *inst = RrInstanceNew(dpy, screen);
+    assert(inst != NULL);
+    RrFont *font = RrFontOpen(inst, "Sans", 10, RR_FONTWEIGHT_NORMAL, RR_FONTSLANT_NORMAL);
+    RrTheme *ob_theme = RrThemeNew(inst, "Clearlooks-3.4", TRUE, font, font, font, font, font, font);
+    assert(ob_theme != NULL);
+    alttab_set_ob_theme(&at, ob_theme);
+
+    uint32_t icon_px[16 * 16];
+    for (int i = 0; i < 16 * 16; i++) icon_px[i] = 0xFF2288EEu;
+    Client tc = {.win = 601, .workspace = 0, .icon_data = icon_px, .icon_w = 16, .icon_h = 16};
+    snprintf(tc.title, sizeof(tc.title), "%s", "ทดสอบ กิ่งก้าน ภาษาไทย");
     alttab_populate(NULL, &at, &tc);
-    alttab_calculate_geometry(&at, 1920, 1080);
-    at.surface = cairo_image_surface_create(CAIRO_FORMAT_ARGB32, at.width, at.height);
-    assert(at.surface != NULL);
+    assert(at.app_count == 1 && at.apps[0].icon_data == icon_px && at.apps[0].owns_icon == 0);
+    alttab_show(dpy, &at, 1280, 720);
+    assert(at.is_visible == 1 && at.win != None);
+    alttab_render(dpy, &at);
+    XSync(dpy, False);
+    alttab_hide(dpy, &at);
+    assert(at.is_visible == 0);
 
-    alttab_render(NULL, &at);
-    cairo_surface_flush(at.surface);
-    unsigned char *at_data = cairo_image_surface_get_data(at.surface);
-    int at_stride = cairo_image_surface_get_stride(at.surface);
-    unsigned int center_px = ((unsigned int *)(at_data + (at.height / 2) * at_stride))[at.width - 6];
-    assert(((center_px >> 16) & 0xFFu) == (unsigned int)(dark_theme.bg_surface.r * 255.0 + 0.5));
-    assert(((center_px >> 8) & 0xFFu) == (unsigned int)(dark_theme.bg_surface.g * 255.0 + 0.5));
-    assert((center_px & 0xFFu) == (unsigned int)(dark_theme.bg_surface.b * 255.0 + 0.5));
-
-    alttab_set_theme(&at, &light_theme);
-    assert(at.theme == &light_theme);
-    alttab_render(NULL, &at);
-    cairo_surface_flush(at.surface);
-    center_px = ((unsigned int *)(at_data + (at.height / 2) * at_stride))[at.width - 6];
-    assert(((center_px >> 16) & 0xFFu) == (unsigned int)(light_theme.bg_surface.r * 255.0 + 0.5));
-    assert(((center_px >> 8) & 0xFFu) == (unsigned int)(light_theme.bg_surface.g * 255.0 + 0.5));
-    assert((center_px & 0xFFu) == (unsigned int)(light_theme.bg_surface.b * 255.0 + 0.5));
-
-    alttab_set_theme(&at, NULL);
-    assert(at.theme == NULL);
-    alttab_render(NULL, &at);
-    cairo_surface_flush(at.surface);
-    center_px = ((unsigned int *)(at_data + (at.height / 2) * at_stride))[at.width - 6];
-    assert(((center_px >> 16) & 0xFFu) == (unsigned int)(light_theme.bg_surface.r * 255.0 + 0.5));
-    assert(((center_px >> 8) & 0xFFu) == (unsigned int)(light_theme.bg_surface.g * 255.0 + 0.5));
-    assert((center_px & 0xFFu) == (unsigned int)(light_theme.bg_surface.b * 255.0 + 0.5));
-
+    Window aw = at.win;
     alttab_cleanup(&at);
+    if (aw != None) XDestroyWindow(dpy, aw);
+    RrThemeFree(ob_theme);
+    if (font) RrFontClose(font);
+    RrInstanceFree(inst);
+    XCloseDisplay(dpy);
 
     printf("test_alttab passed!\n");
     return 0;

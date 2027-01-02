@@ -5,7 +5,7 @@
 #include <string.h>
 #include <X11/Xlib.h>
 #include <glib.h>
-#include <cairo/cairo.h>
+#include <gdk-pixbuf/gdk-pixbuf.h>
 #include <unistd.h>
 
 #include "obrender/render.h"
@@ -111,14 +111,11 @@ int main(void) {
         -1, NULL) == TRUE);
 
     char *png_path = g_build_filename(ob3, "max.png", NULL);
-    cairo_surface_t *psurf = cairo_image_surface_create(CAIRO_FORMAT_ARGB32, 16, 16);
-    cairo_t *pcr = cairo_create(psurf);
-    cairo_set_source_rgba(pcr, 0.2, 0.9, 0.3, 1.0);
-    cairo_rectangle(pcr, 2, 2, 12, 12);
-    cairo_fill(pcr);
-    cairo_destroy(pcr);
-    assert(cairo_surface_write_to_png(psurf, png_path) == CAIRO_STATUS_SUCCESS);
-    cairo_surface_destroy(psurf);
+    GdkPixbuf *pb = gdk_pixbuf_new(GDK_COLORSPACE_RGB, TRUE, 8, 16, 16);
+    assert(pb != NULL);
+    gdk_pixbuf_fill(pb, 0x33E64DFFu);
+    assert(gdk_pixbuf_save(pb, png_path, "png", NULL, NULL) == TRUE);
+    g_object_unref(pb);
 
     RrTheme *img_t = RrThemeNew(inst, tmp_base, FALSE,
                                 active_font, inactive_font,

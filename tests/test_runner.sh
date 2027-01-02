@@ -24,7 +24,6 @@ xvfb-run -a ./test_theme
 xvfb-run -a ./test_obrender
 xvfb-run -a ./test_frame
 xvfb-run -a ./test_framerender
-./test_text_render
 xvfb-run -a ./test_menu
 xvfb-run -a ./test_alttab
 ./test_bsp

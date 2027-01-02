@@ -36,7 +36,8 @@ void client_add(Client **head, Window win, ClientMode mode) {
     c->saved_fs_snap = SNAP_NONE;
     c->saved_fs_maximized = 0;
     c->title[0] = '\0';
-    c->icon_surface = NULL;
+    c->icon_data = NULL;
+    c->icon_w = c->icon_h = 0;
     c->mwm_funcs = 0x1FU;
     c->is_focused = 0;
     c->can_fullscreen = 1;
@@ -82,10 +83,9 @@ void client_remove(Client **head, Window win) {
         if ((*curr)->win == win) {
             Client *to_free = *curr;
             *curr = (*curr)->next;
-            if (to_free->icon_surface) {
-                cairo_surface_destroy(to_free->icon_surface);
-                to_free->icon_surface = NULL;
-            }
+            free(to_free->icon_data);
+            to_free->icon_data = NULL;
+            to_free->icon_w = to_free->icon_h = 0;
             free(to_free);
             return;
         }

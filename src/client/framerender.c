@@ -1,54 +1,10 @@
 #include <stdlib.h>
 #include <string.h>
 #include <X11/Xlib.h>
-#include <glib.h>
 
 #include "client_props.h"
 #include "frame.h"
 #include "framerender.h"
-
-int frame_icon_rgba_from_cairo(cairo_surface_t *surf, RrPixel32 **out_data, int *out_w, int *out_h) {
-    if (out_data) *out_data = NULL;
-    if (out_w) *out_w = 0;
-    if (out_h) *out_h = 0;
-    if (!surf || !out_data || cairo_surface_status(surf) != CAIRO_STATUS_SUCCESS) return 0;
-
-    cairo_surface_flush(surf);
-    if (cairo_image_surface_get_format(surf) != CAIRO_FORMAT_ARGB32) return 0;
-    int w = cairo_image_surface_get_width(surf);
-    int h = cairo_image_surface_get_height(surf);
-    int stride = cairo_image_surface_get_stride(surf);
-    const unsigned char *src = cairo_image_surface_get_data(surf);
-    if (!src || w <= 0 || h <= 0 || stride < w * 4) return 0;
-
-    RrPixel32 *buf = g_new(RrPixel32, (size_t)w * (size_t)h);
-    if (!buf) return 0;
-
-    for (int y = 0; y < h; y++) {
-        const guint32 *row = (const guint32 *)(src + (size_t)y * (size_t)stride);
-        for (int x = 0; x < w; x++) {
-            guint32 px = row[x];
-            guint32 a = (px >> 24) & 0xFFU;
-            guint32 r = (px >> 16) & 0xFFU;
-            guint32 g = (px >> 8) & 0xFFU;
-            guint32 b = px & 0xFFU;
-            if (a > 0 && a < 255) {
-                r = MIN(255U, (r * 255U + a / 2U) / a);
-                g = MIN(255U, (g * 255U + a / 2U) / a);
-                b = MIN(255U, (b * 255U + a / 2U) / a);
-            }
-            buf[y * w + x] = (a << RrDefaultAlphaOffset) |
-                             (r << RrDefaultRedOffset) |
-                             (g << RrDefaultGreenOffset) |
-                             (b << RrDefaultBlueOffset);
-        }
-    }
-
-    *out_data = buf;
-    if (out_w) *out_w = w;
-    if (out_h) *out_h = h;
-    return 1;
-}
 
 static void sync_parent_offset(Display *dpy, Window child, RrAppearance *parent_a,
                                RrAppearance *child_a, int *out_w, int *out_h) {
@@ -176,14 +132,12 @@ static void render_icon(WmState *st, Client *c, RrAppearance *title_a) {
     sync_parent_offset(st->dpy, c->icon, title_a, a, &w, &h);
     if (w <= 0 || h <= 0) return;
 
-    RrPixel32 *tmp_rgba = NULL;
-    int iw = 0, ih = 0;
-    if (c->icon_surface && frame_icon_rgba_from_cairo(c->icon_surface, &tmp_rgba, &iw, &ih)) {
+    if (c->icon_data && c->icon_w > 0 && c->icon_h > 0) {
         a->texture[0].type = RR_TEXTURE_RGBA;
-        a->texture[0].data.rgba.width = iw;
-        a->texture[0].data.rgba.height = ih;
+        a->texture[0].data.rgba.width = c->icon_w;
+        a->texture[0].data.rgba.height = c->icon_h;
         a->texture[0].data.rgba.alpha = 0xFF;
-        a->texture[0].data.rgba.data = tmp_rgba;
+        a->texture[0].data.rgba.data = c->icon_data;
         a->texture[0].data.rgba.tx = 0;
         a->texture[0].data.rgba.ty = 0;
         a->texture[0].data.rgba.twidth = w;
@@ -206,7 +160,6 @@ static void render_icon(WmState *st, Client *c, RrAppearance *title_a) {
     RrPaint(a, c->icon, w, h);
     a->texture[0].type = RR_TEXTURE_NONE;
     a->texture[0].data.rgba.data = NULL;
-    g_free(tmp_rgba);
 }
 
 void frame_render(WmState *st, Client *c) {

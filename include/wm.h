@@ -5,7 +5,7 @@
 #define MUZU_WM_H
 
 #include <X11/Xlib.h>
-#include <cairo/cairo.h>
+#include <stdint.h>
 #include <time.h>
 
 typedef struct {
@@ -67,7 +67,8 @@ typedef struct Client {
     Window left_grip;
     Window right_grip;
     Window transient_for;
-    cairo_surface_t *icon_surface;
+    uint32_t *icon_data;
+    int icon_w, icon_h;
     struct Client *next;
     int x, y, width, height;
     int frame_l, frame_r, frame_t, frame_b;

@@ -7,7 +7,6 @@
 #include <X11/Xlib.h>
 #include <X11/Xatom.h>
 #include <stddef.h>
-#include <cairo/cairo.h>
 #include "wm.h"
 
 #define DEFAULT_TITLE "MUZUwm Window"

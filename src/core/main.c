@@ -9,6 +9,9 @@
 #include <unistd.h>
 #include <errno.h>
 #include <fcntl.h>
+#ifdef __GLIBC__
+#include <malloc.h>
+#endif
 #include <poll.h>
 #include <pwd.h>
 #include <time.h>
@@ -482,6 +485,10 @@ static int run_gen_config_cli(int argc, char **argv) {
 }
 
 int main(int argc, char **argv) {
+#ifdef __GLIBC__
+    /* Avoid a secondary glibc malloc arena for Pango's fontconfig init thread. */
+    mallopt(M_ARENA_MAX, 1);
+#endif
     int replace_wm = 0;
     const char *sm_client_id = NULL, *restart_state_in = NULL, *val = NULL;
     for (int i = 1; i < argc; i++) {
@@ -621,6 +628,7 @@ int main(int argc, char **argv) {
     menu_add_separator(&st->desktop_menu);
     menu_add_item(&st->desktop_menu, "Log Out", DESKTOP_ACTION_LOGOUT);
     alttab_init(st->dpy, &st->alttab, &st->theme);
+    alttab_set_ob_theme(&st->alttab, st->ob_theme);
 
     st->new_window_behavior = config_get_new_window_behavior();
     wm_apply_global_keyboard_layout(st, 1);
@@ -635,6 +643,9 @@ int main(int argc, char **argv) {
     wm_refresh_struts_and_workarea(st);
     discover_existing_windows(st, restart_state_in != NULL);
     if (restart_state_in) load_and_apply_restart_state(st, restart_state_in);
+#ifdef __GLIBC__
+    malloc_trim(0);
+#endif
 
     char ipc_path[IPC_MAX_PATH_LEN];
     if (ipc_build_socket_path(getenv("MUZUWM_SOCKET"), getenv("XDG_RUNTIME_DIR"),

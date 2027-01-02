@@ -9,11 +9,11 @@ XSESSIONSDIR ?= $(DATADIR)/xsessions
 CC ?= gcc
 MUZUWM_VERSION := $(shell tr -d '\r\n"'\''\\$$' < VERSION)
 CFLAGS ?= -Wall -Wextra -Wformat -Wformat-security -pedantic -std=c11 -O2 -fstack-protector-strong -fstack-clash-protection -D_FORTIFY_SOURCE=2
-$(if $(shell pkg-config --exists pangocairo glib-2.0 gdk-pixbuf-2.0 pangoxft xft && echo 1),,$(error pangocairo, glib-2.0, gdk-pixbuf-2.0, pangoxft, and xft are required))
-CFLAGS += -Iinclude -Isrc -DMUZUWM_VERSION='"$(MUZUWM_VERSION)"' -DMUZUWM_THEMES_DIR='"$(PREFIX)/share/muzuwm/themes"' $(shell pkg-config --cflags cairo x11 xrandr xext pangocairo glib-2.0 pangoxft xft)
+$(if $(shell pkg-config --exists glib-2.0 gdk-pixbuf-2.0 pangoxft xft && echo 1),,$(error glib-2.0, gdk-pixbuf-2.0, pangoxft, and xft are required))
+CFLAGS += -Iinclude -Isrc -DMUZUWM_VERSION='"$(MUZUWM_VERSION)"' -DMUZUWM_THEMES_DIR='"$(PREFIX)/share/muzuwm/themes"' $(shell pkg-config --cflags x11 xrandr xext glib-2.0 pangoxft xft)
 OBRENDER_CFLAGS = -Wall -std=gnu11 -O2 -Wno-pedantic -Wno-unused-parameter -Wno-sign-compare -Wno-cast-function-type -Wno-deprecated-declarations -fstack-protector-strong -D_FORTIFY_SOURCE=2 -Iinclude -Isrc -Isrc/obrender -DDEFAULT_THEME='"Clearlooks-3.4"' -DMUZUWM_THEMES_DIR='"$(PREFIX)/share/muzuwm/themes"' $(shell pkg-config --cflags x11 glib-2.0 gdk-pixbuf-2.0 pangoxft xft)
 LDFLAGS ?= -Wl,-z,relro,-z,now,-z,noexecstack
-LIBS = $(shell pkg-config --libs cairo x11 xrandr xext pangocairo glib-2.0 gdk-pixbuf-2.0 pangoxft xft)
+LIBS = $(shell pkg-config --libs x11 xrandr xext glib-2.0 gdk-pixbuf-2.0 pangoxft xft)
 
 define opt_pkg
 USE_$(1) ?= auto
@@ -46,13 +46,13 @@ SRCS = \
 	src/actions/actions.c src/actions/actions_layout.c src/actions/actions_stack.c src/actions/actions_client.c \
 	src/client/client_props.c src/client/ewmh.c src/client/frame.c src/client/framerender.c src/client/moveresize.c \
 	src/layout/bsp.c src/layout/monitors.c src/layout/workspace.c src/layout/struts.c \
-	src/ui/theme.c src/ui/text_render.c src/ui/menu.c src/ui/alttab.c src/ui/snap_preview.c \
+	src/ui/theme.c src/ui/menu.c src/ui/alttab.c src/ui/snap_preview.c \
 	src/config/config_rules.c src/config/config_gen.c
 OBJS = $(SRCS:.c=.o) $(OBRENDER_OBJS)
 
 all: muzuwm muzuwm-settings
 
-tests: test_atoms test_struts test_snap_preview test_layout test_client_props test_ewmh test_monitors test_workspace test_config_rules test_config_gen test_theme test_text_render test_menu test_alttab test_bsp test_wm_sync test_moveresize test_startup_notify test_ping test_wm_selection test_colormap test_session test_xi2 test_ipc test_obrender test_frame test_framerender
+tests: test_atoms test_struts test_snap_preview test_layout test_client_props test_ewmh test_monitors test_workspace test_config_rules test_config_gen test_theme test_menu test_alttab test_bsp test_wm_sync test_moveresize test_startup_notify test_ping test_wm_selection test_colormap test_session test_xi2 test_ipc test_obrender test_frame test_framerender
 
 src/obrender/%.o: src/obrender/%.c
 	$(CC) $(OBRENDER_CFLAGS) -MMD -MP -c $< -o $@
@@ -61,7 +61,7 @@ src/obrender/%.o: src/obrender/%.c
 	$(CC) $(CFLAGS) -MMD -MP -c $< -o $@
 
 test_obrender: tests/test_obrender.c $(OBRENDER_OBJS)
-	$(CC) $(CFLAGS) $(LDFLAGS) $^ -o $@ $(LIBS)
+	$(CC) $(CFLAGS) $(shell pkg-config --cflags gdk-pixbuf-2.0) $(LDFLAGS) $^ -o $@ $(LIBS)
 
 test_frame: tests/test_frame.c src/client/frame.c src/core/wm.c $(OBRENDER_OBJS)
 	$(CC) $(CFLAGS) $(LDFLAGS) $^ -o $@ $(LIBS)
@@ -107,13 +107,10 @@ test_config_gen: tests/test_config_gen.c src/config/config_gen.c src/config/conf
 test_theme: tests/test_theme.c src/ui/theme.c
 	$(CC) $(CFLAGS) $(LDFLAGS) $^ -o $@ $(LIBS)
 
-test_text_render: tests/test_text_render.c src/ui/text_render.c
-	$(CC) $(CFLAGS) $(LDFLAGS) $^ -o $@ $(LIBS)
-
 test_menu: tests/test_menu.c src/ui/menu.c src/ui/theme.c $(OBRENDER_OBJS)
 	$(CC) $(CFLAGS) $(LDFLAGS) $^ -o $@ $(LIBS)
 
-test_alttab: tests/test_alttab.c src/ui/alttab.c src/ui/text_render.c src/ui/theme.c
+test_alttab: tests/test_alttab.c src/ui/alttab.c src/ui/theme.c $(OBRENDER_OBJS)
 	$(CC) $(CFLAGS) $(LDFLAGS) $^ -o $@ $(LIBS)
 
 test_bsp: tests/test_bsp.c src/layout/bsp.c
@@ -162,7 +159,7 @@ asan: LIBS += -fsanitize=address,undefined
 asan: clean all
 
 clean:
-	rm -f src/*.o src/*.d src/*/*.o src/*/*.d src/config/config_templates.h test_atoms test_struts test_snap_preview test_layout test_client_props test_ewmh test_monitors test_workspace test_config_rules test_config_gen test_theme test_text_render test_menu test_alttab test_bsp test_wm_sync test_moveresize test_startup_notify test_ping test_wm_selection test_colormap test_session test_xi2 test_ipc test_obrender test_frame test_framerender muzuwm muzuwm-settings
+	rm -f src/*.o src/*.d src/*/*.o src/*/*.d src/config/config_templates.h test_atoms test_struts test_snap_preview test_layout test_client_props test_ewmh test_monitors test_workspace test_config_rules test_config_gen test_theme test_menu test_alttab test_bsp test_wm_sync test_moveresize test_startup_notify test_ping test_wm_selection test_colormap test_session test_xi2 test_ipc test_obrender test_frame test_framerender muzuwm muzuwm-settings
 
 install: muzuwm muzuwm-settings
 	install -d "$(DESTDIR)$(BINDIR)"
