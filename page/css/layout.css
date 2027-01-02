@@ -1,0 +1,260 @@
+/* Fixed Top Navbar */
+.navbar {
+  position: fixed;
+  top: 0;
+  left: 0;
+  right: 0;
+  z-index: 20;
+  height: 3.6rem;
+  padding: 0.7rem 1.5rem;
+  line-height: 2.2rem;
+  background: var(--nav-bg);
+  border-bottom: 1px solid var(--border);
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 1rem;
+}
+
+.home-link {
+  display: flex;
+  align-items: center;
+  color: var(--text);
+  font-weight: 600;
+  font-size: 1.25rem;
+  white-space: nowrap;
+  flex-shrink: 0;
+}
+
+.home-link:hover {
+  text-decoration: none;
+}
+
+.navbar .logo {
+  height: 2.2rem;
+  width: 2.2rem;
+  margin-right: 0.65rem;
+  border-radius: 4px;
+  display: block;
+}
+
+.nav-right {
+  display: flex;
+  align-items: center;
+  gap: 1rem;
+  min-width: 0;
+}
+
+.nav-links {
+  display: flex;
+  align-items: center;
+  gap: 1.15rem;
+  font-size: 0.9rem;
+  white-space: nowrap;
+  overflow-x: auto;
+}
+
+.nav-links a {
+  color: var(--text);
+  font-weight: 500;
+}
+
+.nav-links a:hover {
+  color: var(--accent);
+  text-decoration: none;
+  border-bottom: 2px solid var(--accent);
+  padding-bottom: 2px;
+}
+
+/* Main Container */
+main.home {
+  padding: 3.6rem 2rem 0;
+  max-width: 960px;
+  margin: 0 auto;
+  display: block;
+}
+
+/* Hero */
+.hero {
+  text-align: center;
+  padding: 0.5rem 0 0;
+}
+
+.hero img {
+  max-width: 220px;
+  max-height: 220px;
+  width: 200px;
+  height: 200px;
+  display: block;
+  margin: 2.6rem auto 1.4rem;
+  border-radius: 16px;
+  border: 1px solid var(--border);
+}
+
+.hero h1 {
+  font-size: 3rem;
+  line-height: 1.15;
+  margin: 1.2rem auto 0.9rem;
+  color: var(--heading);
+}
+
+.hero .description {
+  max-width: 42rem;
+  font-size: 1.32rem;
+  line-height: 1.45;
+  color: var(--description);
+  margin: 0 auto 1rem;
+}
+
+.hero .version-meta {
+  font-size: 0.88rem;
+  color: var(--muted);
+  font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+  margin: 0 auto 1.7rem;
+}
+
+.hero .action {
+  margin: 1.5rem auto 2rem;
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 0.75rem;
+}
+
+/* 3-Column Feature Grid */
+.features {
+  border-top: 1px solid var(--border);
+  padding: 1.6rem 0 0.8rem;
+  margin-top: 2rem;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-start;
+  align-content: stretch;
+  justify-content: space-between;
+  gap: 0.5rem 2rem;
+}
+
+.feature {
+  flex: 1 1 28%;
+  max-width: 30%;
+  margin-bottom: 1.2rem;
+}
+
+.feature h2 {
+  font-size: 1.2rem;
+  font-weight: 500;
+  border-bottom: none;
+  padding-bottom: 0;
+  margin: 0 0 0.45rem;
+  color: var(--heading);
+}
+
+.feature p {
+  color: var(--muted);
+  margin: 0;
+  font-size: 0.94rem;
+  line-height: 1.6;
+}
+
+/* Inline Quick Jump Bar */
+.jump-bar {
+  border-top: 1px solid var(--border);
+  border-bottom: 1px solid var(--border);
+  padding: 0.85rem 0;
+  margin: 0.8rem 0 2rem;
+  font-size: 0.9rem;
+  color: var(--muted);
+  text-align: center;
+}
+
+.jump-bar a {
+  margin: 0 0.5rem;
+  color: var(--text);
+  white-space: nowrap;
+}
+
+.jump-bar a:hover {
+  color: var(--accent);
+}
+
+/* Documentation Body */
+.content-section {
+  padding: 0.5rem 0 1.4rem;
+}
+
+.content-section h2 {
+  font-size: 1.55rem;
+  font-weight: 600;
+  color: var(--heading);
+  padding-bottom: 0.35rem;
+  border-bottom: 1px solid var(--border);
+  margin: 1.8rem 0 1rem;
+}
+
+.content-section h3 {
+  font-size: 1.15rem;
+  font-weight: 600;
+  color: var(--heading);
+  margin: 1.5rem 0 0.6rem;
+}
+
+.content-section p {
+  margin: 0 0 0.9rem;
+}
+
+.content-section ul,
+.content-section ol {
+  margin: 0 0 1rem;
+  padding-left: 1.5rem;
+}
+
+.content-section li {
+  margin-bottom: 0.35rem;
+}
+
+/* Footer */
+footer.footer {
+  padding: 2rem 1rem 2.5rem;
+  margin-top: 2.5rem;
+  border-top: 1px solid var(--border);
+  text-align: center;
+  color: var(--muted);
+  font-size: 0.9rem;
+}
+
+footer.footer p {
+  margin: 0.35rem 0;
+}
+
+@media (max-width: 780px) {
+  .navbar {
+    padding: 0.6rem 0.9rem;
+  }
+
+  .nav-links {
+    gap: 0.75rem;
+    font-size: 0.82rem;
+  }
+
+  main.home {
+    padding: 3.6rem 1.2rem 0;
+  }
+
+  .hero h1 {
+    font-size: 2.2rem;
+  }
+
+  .hero .description {
+    font-size: 1.1rem;
+  }
+
+  .features {
+    flex-direction: column;
+  }
+
+  .feature {
+    max-width: 100%;
+    flex-basis: 100%;
+    padding: 0 0.5rem;
+  }
+}
