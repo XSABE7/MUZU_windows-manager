@@ -11,7 +11,6 @@ theme:
   logo: _assets/icons/muZU.jpg
   favicon: _assets/icons/muZU.jpg
   features:
-    - navigation.instant
     - search.suggest
     - content.code.copy
     - content.action.edit
@@ -65,6 +64,7 @@ plugins:
           build: true
           site_name: MUZUwm
           nav_translations:
+            Home: หน้าแรก
             Usage: การใช้งาน
             Getting Started: เริ่มต้นใช้งาน
             Comparison: เปรียบเทียบ
@@ -105,13 +105,15 @@ validation:
     absolute_links: relative_to_docs
     unrecognized_links: warn
 
-not_in_nav: |
+exclude_docs: |
   _Sidebar.md
   README.md
-  index.md
+
+not_in_nav: |
   index.th.md
 
 nav:
+  - Home: index.md
   - Usage:
       - Getting Started: Getting-Started.md
       - Comparison: Comparison.md
