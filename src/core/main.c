@@ -32,6 +32,7 @@
 #include "frame.h"
 #include "framerender.h"
 #include "config_gen.h"
+#include "anim_config.h"
 #include "theme.h"
 #include "ping.h"
 #include "wm_selection.h"
@@ -497,6 +498,13 @@ int main(int argc, char **argv) {
     const char *sm_client_id = NULL, *restart_state_in = NULL, *val = NULL;
     for (int i = 1; i < argc; i++) {
         if (strcmp(argv[i], "--gen-config") == 0) return run_gen_config_cli(argc, argv);
+        if (strcmp(argv[i], "--gen-picom-config") == 0) {
+            if (anim_config_sync_picom() < 0) {
+                fprintf(stderr, "muzuwm: warning: failed to sync picom animation config\n");
+                return 1;
+            }
+            return 0;
+        }
         if (strcmp(argv[i], "-v") == 0 || strcmp(argv[i], "--version") == 0) {
             printf("MUZUwm %s\n", MUZUWM_VERSION);
             return 0;
@@ -594,6 +602,9 @@ int main(int argc, char **argv) {
     st->cfg.screen_height = st->monitors[0].height > 0 ? st->monitors[0].height : st->total_screen_h;
 
     config_rules_ensure_files();
+    if (anim_config_sync_picom() < 0) {
+        fprintf(stderr, "muzuwm: warning: failed to sync picom animation config\n");
+    }
     char theme_mode[32], ob_name[128];
     config_get_theme_mode(theme_mode, sizeof(theme_mode));
     if (!theme_load(&st->theme, theme_mode)) { fprintf(stderr, "muzuwm: failed to initialize theme palette\n"); goto fail; }

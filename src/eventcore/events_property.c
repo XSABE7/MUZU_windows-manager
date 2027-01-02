@@ -14,6 +14,7 @@
 #include "wm_sync.h"
 #include "ping.h"
 #include "colormap.h"
+#include "anim_config.h"
 
 static void apply_settings_reload(WmState *st) {
     int new_ws_count = config_get_workspace_count();
@@ -86,6 +87,9 @@ static void apply_settings_reload(WmState *st) {
         }
     }
     wm_load_appearance_settings(st);
+    if (anim_config_sync_picom() < 0) {
+        fprintf(stderr, "muzuwm: warning: failed to sync picom animation config\n");
+    }
     ClientMode next_behavior = config_get_new_window_behavior();
     int behavior_changed = (next_behavior != st->new_window_behavior);
     st->new_window_behavior = next_behavior;

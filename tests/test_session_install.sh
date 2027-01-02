@@ -99,23 +99,29 @@ echo "Testing session script compositor launch, toggle, override, and duplicate 
 STUB_DIR=$(mktemp -d)
 trap 'rm -rf "$STUB_DIR"' EXIT
 mkdir -p "$STUB_DIR/bin" "$STUB_DIR/home/.config/muzuwm"
-printf '#!/bin/sh\nexit 0\n' > "$STUB_DIR/bin/muzuwm"
+printf '#!/bin/sh\nprintf "%%s\\n" "$*" >> "%s/muzuwm.log"\nprintf "muzuwm %%s\\n" "$*" >> "%s/order.log"\nexit 0\n' "$STUB_DIR" "$STUB_DIR" > "$STUB_DIR/bin/muzuwm"
 printf '#!/bin/sh\nexit 0\n' > "$STUB_DIR/bin/id"
 printf '#!/bin/sh\nprintf "%%s\\n" "$*" >> "%s/pgrep.log"\n[ "${STUB_PGREP_MATCH:-0}" = "1" ] && exit 0 || exit 1\n' "$STUB_DIR" > "$STUB_DIR/bin/pgrep"
-printf '#!/bin/sh\nprintf "%%s\\n" "$*" >> "%s/picom.log"\n' "$STUB_DIR" > "$STUB_DIR/bin/picom"
+printf '#!/bin/sh\nprintf "%%s\\n" "$*" >> "%s/picom.log"\nprintf "picom %%s\\n" "$*" >> "%s/order.log"\n' "$STUB_DIR" "$STUB_DIR" > "$STUB_DIR/bin/picom"
 chmod +x "$STUB_DIR/bin/"*
 printf '# stub picom.conf\n' > "$STUB_DIR/home/.config/muzuwm/picom.conf"
-# (a) Default enabled launches picom once with user config
+# (a) Default enabled invokes muzuwm --gen-picom-config before launching picom once with user config
+: > "$STUB_DIR/muzuwm.log"
+: > "$STUB_DIR/order.log"
 HOME="$STUB_DIR/home" PATH="$STUB_DIR/bin:/usr/bin:/bin" /bin/sh bin/muzu-session
 sleep 0.1
 test "$(wc -l < "$STUB_DIR/picom.log")" -eq 1
 grep -q -- "--config $STUB_DIR/home/.config/muzuwm/picom.conf" "$STUB_DIR/picom.log"
-# (b) enable_compositor=0 in muzuwm.conf suppresses launch
+grep -qx -- "--gen-picom-config" "$STUB_DIR/muzuwm.log"
+test "$(head -n 1 "$STUB_DIR/order.log")" = "muzuwm --gen-picom-config"
+# (b) enable_compositor=0 in muzuwm.conf suppresses launch and --gen-picom-config
 : > "$STUB_DIR/picom.log"
+: > "$STUB_DIR/muzuwm.log"
 printf 'enable_compositor = 0\n' > "$STUB_DIR/home/.config/muzuwm/muzuwm.conf"
 HOME="$STUB_DIR/home" PATH="$STUB_DIR/bin:/usr/bin:/bin" /bin/sh bin/muzu-session
 sleep 0.1
 test ! -s "$STUB_DIR/picom.log"
+! grep -qx -- "--gen-picom-config" "$STUB_DIR/muzuwm.log"
 # (c) settings.conf overrides muzuwm.conf
 printf 'enable_compositor = 1\n' > "$STUB_DIR/home/.config/muzuwm/settings.conf"
 HOME="$STUB_DIR/home" PATH="$STUB_DIR/bin:/usr/bin:/bin" /bin/sh bin/muzu-session
@@ -128,9 +134,31 @@ sleep 0.1
 test ! -s "$STUB_DIR/picom.log"
 # (e) MUZU_ENABLE_COMPOSITOR=0 env override suppresses launch even when settings.conf enables it
 : > "$STUB_DIR/picom.log"
+: > "$STUB_DIR/muzuwm.log"
 MUZU_ENABLE_COMPOSITOR=0 HOME="$STUB_DIR/home" PATH="$STUB_DIR/bin:/usr/bin:/bin" /bin/sh bin/muzu-session
 sleep 0.1
 test ! -s "$STUB_DIR/picom.log"
+! grep -qx -- "--gen-picom-config" "$STUB_DIR/muzuwm.log"
+# (f) When both picom.conf and picom.generated.conf exist, picom.conf wins
+: > "$STUB_DIR/picom.log"
+: > "$STUB_DIR/muzuwm.log"
+: > "$STUB_DIR/order.log"
+printf '# stub picom.generated.conf\n' > "$STUB_DIR/home/.config/muzuwm/picom.generated.conf"
+HOME="$STUB_DIR/home" PATH="$STUB_DIR/bin:/usr/bin:/bin" /bin/sh bin/muzu-session
+sleep 0.1
+test "$(wc -l < "$STUB_DIR/picom.log")" -eq 1
+grep -q -- "--config $STUB_DIR/home/.config/muzuwm/picom.conf" "$STUB_DIR/picom.log"
+# (g) When only picom.generated.conf exists, muzuwm --gen-picom-config runs before picom and picom.generated.conf is passed
+rm -f "$STUB_DIR/home/.config/muzuwm/picom.conf"
+: > "$STUB_DIR/picom.log"
+: > "$STUB_DIR/muzuwm.log"
+: > "$STUB_DIR/order.log"
+HOME="$STUB_DIR/home" PATH="$STUB_DIR/bin:/usr/bin:/bin" /bin/sh bin/muzu-session
+sleep 0.1
+test "$(wc -l < "$STUB_DIR/picom.log")" -eq 1
+grep -q -- "--config $STUB_DIR/home/.config/muzuwm/picom.generated.conf" "$STUB_DIR/picom.log"
+grep -qx -- "--gen-picom-config" "$STUB_DIR/muzuwm.log"
+test "$(head -n 1 "$STUB_DIR/order.log")" = "muzuwm --gen-picom-config"
 rm -rf "$STUB_DIR"
 trap - EXIT
 
@@ -286,6 +314,40 @@ make install DESTDIR="$TMP" >/dev/null
 test -f "$TMP/etc/muzuwm/VERSION"
 cmp -s VERSION "$TMP/etc/muzuwm/VERSION"
 rm -rf "$TMP"
+trap - EXIT
+
+echo "Testing --gen-picom-config CLI and config/picom.conf rules..."
+! grep -q "inactive-opacity" config/picom.conf
+! grep -q "dim = 0.04;" config/picom.conf
+grep -q "opacity = 0.94;" config/picom.conf
+FULLSCREEN_LINE=$(grep -n 'match = "fullscreen";' config/picom.conf | cut -d: -f1)
+LAST_SLIDE_LINE=$(grep -n '_MUZU_WS_SLIDE' config/picom.conf | tail -n 1 | cut -d: -f1)
+test -n "$FULLSCREEN_LINE"
+test -n "$LAST_SLIDE_LINE"
+test "$FULLSCREEN_LINE" -gt "$LAST_SLIDE_LINE"
+sed -n "${FULLSCREEN_LINE},\$p" config/picom.conf | grep -q 'animations = ();'
+
+GEN_HOME=$(mktemp -d)
+trap 'rm -rf "$GEN_HOME"' EXIT
+HOME="$GEN_HOME" ./muzuwm --gen-picom-config
+test -f "$GEN_HOME/.config/muzuwm/picom.generated.conf"
+HOME="$GEN_HOME" ./muzuwm --gen-picom-config
+if command -v picom >/dev/null 2>&1 && command -v Xvfb >/dev/null 2>&1 && command -v timeout >/dev/null 2>&1; then
+    Xvfb :96 -screen 0 640x480x24 >/dev/null 2>&1 &
+    XVFB_PID=$!
+    sleep 0.2
+    PICOM_GEN_ERR=$(DISPLAY=:96 timeout 1 picom --config "$GEN_HOME/.config/muzuwm/picom.generated.conf" --backend dummy --log-level warn 2>&1 || true)
+    kill "$XVFB_PID" 2>/dev/null || true
+    wait "$XVFB_PID" 2>/dev/null || true
+    ! echo "$PICOM_GEN_ERR" | grep -qiE "parse_config|invalid option|failed to get configuration|unknown option|syntax error|unexpected"
+fi
+set +e
+GEN_FAIL_ERR=$(env -u HOME -u XDG_CONFIG_HOME ./muzuwm --gen-picom-config 2>&1)
+GEN_FAIL_RC=$?
+set -e
+test "$GEN_FAIL_RC" -eq 1
+echo "$GEN_FAIL_ERR" | grep -qi "warning"
+rm -rf "$GEN_HOME"
 trap - EXIT
 
 echo "test_session_install passed!"

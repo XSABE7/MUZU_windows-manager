@@ -81,9 +81,14 @@ if [ "$ENABLE_COMP" = "1" ] && command -v picom >/dev/null 2>&1; then
         fi
     fi
     if [ "$_running" = "0" ]; then
+        if command -v muzuwm >/dev/null 2>&1; then
+            muzuwm --gen-picom-config >/dev/null 2>&1 || true
+        fi
         PICOM_CONF=""
         if [ -r "${MUZU_CONFIG_DIR}/picom.conf" ]; then
             PICOM_CONF="${MUZU_CONFIG_DIR}/picom.conf"
+        elif [ -r "${MUZU_CONFIG_DIR}/picom.generated.conf" ]; then
+            PICOM_CONF="${MUZU_CONFIG_DIR}/picom.generated.conf"
         elif [ -r "/etc/muzuwm/picom.conf" ]; then
             PICOM_CONF="/etc/muzuwm/picom.conf"
         fi
