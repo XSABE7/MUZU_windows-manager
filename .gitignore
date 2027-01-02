@@ -19,8 +19,8 @@ test_compositor
 test_tint2_panel
 for_imperment
 for_imperment/
-docs
-docs/
+docs/NOPUSH_NOGIT/
+docs/superpowers/
 MUZUwm.md
 *.d
 test_config_rules
