@@ -151,6 +151,32 @@ int main(void) {
     frame_render(&st, cn);
     XSync(dpy, False);
 
+    // Shade button ('S') renders in normal, hover, pressed, and toggled shaded states
+    strcpy(st.title_layout, "NLIMSC");
+    cw->is_focused = 1;
+    cw->hover_btn = FRAME_BTN_NONE;
+    cw->pressed_btn = FRAME_BTN_NONE;
+    cw->is_shaded = 0;
+    frame_layout_subwindows(&st, cw);
+    frame_render(&st, cw);
+    XSync(dpy, False);
+    XWindowAttributes shade_wa;
+    assert(cw->btn_shade != None);
+    assert(XGetWindowAttributes(dpy, cw->btn_shade, &shade_wa) &&
+           shade_wa.map_state != IsUnmapped && shade_wa.width > 4 && shade_wa.height > 4);
+    assert(image_has_variation(dpy, cw->btn_shade, shade_wa.width, shade_wa.height) == 1);
+    cw->hover_btn = FRAME_BTN_SHADE;
+    frame_render_button(&st, cw, FRAME_BTN_SHADE);
+    cw->pressed_btn = FRAME_BTN_SHADE;
+    cw->is_shaded = 1;
+    frame_render_button(&st, cw, FRAME_BTN_SHADE);
+    cw->hover_btn = FRAME_BTN_NONE;
+    cw->pressed_btn = FRAME_BTN_NONE;
+    frame_layout_subwindows(&st, cw);
+    frame_render(&st, cw);
+    XSync(dpy, False);
+    assert(image_has_variation(dpy, cw->btn_shade, shade_wa.width, shade_wa.height) == 1);
+
     frame_destroy(&st, cn, 1);
     frame_destroy(&st, cw, 1);
     XSync(dpy, False);

@@ -55,6 +55,7 @@ typedef struct Client {
     Window label;
     Window icon;
     Window btn_desk;
+    Window btn_shade;
     Window btn_iconify;
     Window btn_max;
     Window btn_close;
@@ -77,6 +78,7 @@ typedef struct Client {
     int frame_l, frame_r, frame_t, frame_b;
     int saved_x, saved_y, saved_width, saved_height;
     int saved_fs_x, saved_fs_y, saved_fs_w, saved_fs_h;
+    int saved_shade_h;
     int slot;
     int workspace;
     ClientMode mode;
@@ -89,6 +91,7 @@ typedef struct Client {
     unsigned int is_minimized : 1;
     unsigned int is_maximized : 1;
     unsigned int is_fullscreen : 1;
+    unsigned int is_shaded : 1;
     unsigned int saved_fs_maximized : 1;
     unsigned int is_focused : 1;
     unsigned int is_stack_top : 1;

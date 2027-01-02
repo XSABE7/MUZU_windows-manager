@@ -738,6 +738,37 @@ int main(void) {
     assert(ewmh_should_publish_visible_name("Terminal", "") == 0);
     ewmh_sync_visible_name(NULL, None, None, None, "a", "b");
 
+    // Test 24: _NET_WM_STATE_SHADED parsing (add/remove/toggle) and fullscreen preserves saved_shade_h
+    {
+        const Atom A_ABV = 20, A_BLW = 21, A_STK = 22, A_ATT = 23, A_STB = 24, A_SPG = 25, A_MOD = 26, A_SHD = 27;
+        EwmhExtStateFlags es = ewmh_parse_ext_state_atoms_ex2(
+            A_SHD, None, A_ABV, A_BLW, A_STK, A_ATT, A_STB, A_SPG, A_MOD, A_SHD);
+        assert(es.has_shaded == 1 && es.has_modal == 0 && es.has_above == 0);
+        EwmhExtStateFlags es2 = ewmh_parse_ext_state_atoms_ex2(
+            A_MOD, A_SHD, A_ABV, A_BLW, A_STK, A_ATT, A_STB, A_SPG, A_MOD, A_SHD);
+        assert(es2.has_shaded == 1 && es2.has_modal == 1);
+        EwmhExtStateFlags es3 = ewmh_parse_ext_state_atoms_ex2(
+            A_OTHER, None, A_ABV, A_BLW, A_STK, A_ATT, A_STB, A_SPG, A_MOD, A_SHD);
+        assert(es3.has_shaded == 0);
+        // Add / Remove / Toggle semantics for shaded state
+        assert(ewmh_resolve_state_action(1, 0) == 1);
+        assert(ewmh_resolve_state_action(0, 1) == 0);
+        assert(ewmh_resolve_state_action(2, 0) == 1);
+        assert(ewmh_resolve_state_action(2, 1) == 0);
+
+        // Fullscreen while shaded must not overwrite saved_shade_h
+        c->is_fullscreen = 0;
+        c->is_shaded = 1;
+        c->height = 420;
+        c->saved_shade_h = 420;
+        ewmh_apply_fullscreen(NULL, c, &cfg, 1);
+        assert(c->is_fullscreen == 1 && c->height == cfg.screen_height);
+        assert(c->saved_shade_h == 420 && c->is_shaded == 1);
+        ewmh_apply_fullscreen(NULL, c, &cfg, 0);
+        assert(c->is_fullscreen == 0 && c->height == 420);
+        assert(c->saved_shade_h == 420 && c->is_shaded == 1);
+    }
+
     client_remove(&t_head, 701);
     client_remove(&t_head, 702);
     client_remove(&t_head, 703);

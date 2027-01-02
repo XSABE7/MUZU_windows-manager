@@ -58,12 +58,12 @@ void ev_handle_client_message(WmState *st, XEvent *ev) {
                 if (!c) return;
             }
         }
-        EwmhExtStateFlags ext = ewmh_parse_ext_state_atoms_ex(
+        EwmhExtStateFlags ext = ewmh_parse_ext_state_atoms_ex2(
             (Atom)cm->data.l[1], (Atom)cm->data.l[2],
             st->atoms.net_wm_state_above, st->atoms.net_wm_state_below,
             st->atoms.net_wm_state_sticky, st->atoms.net_wm_state_demands_attention,
             st->atoms.net_wm_state_skip_taskbar, st->atoms.net_wm_state_skip_pager,
-            st->atoms.net_wm_state_modal);
+            st->atoms.net_wm_state_modal, st->atoms.net_wm_state_shaded);
         int state_changed = 0;
         int restack_needed = 0;
         int reflow_needed = 0;
@@ -122,6 +122,14 @@ void ev_handle_client_message(WmState *st, XEvent *ev) {
                 c->is_modal = (unsigned int)want;
                 state_changed = 1;
                 restack_needed = 1;
+            }
+        }
+        if (ext.has_shaded) {
+            int want = ewmh_resolve_state_action(action, (int)c->is_shaded);
+            if (want != (int)c->is_shaded) {
+                wm_set_client_shaded(st, c, want);
+                c = client_find_by_any(st->clients, cm->window);
+                if (!c) return;
             }
         }
         if (state_changed) {

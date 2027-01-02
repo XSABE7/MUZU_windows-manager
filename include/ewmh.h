@@ -23,6 +23,7 @@ typedef struct {
     int has_skip_taskbar;
     int has_skip_pager;
     int has_modal;
+    int has_shaded;
 } EwmhExtStateFlags;
 
 #define EWMH_ORIENTATION_HORZ 0
@@ -58,6 +59,12 @@ EwmhExtStateFlags ewmh_parse_ext_state_atoms_ex(Atom prop1, Atom prop2,
                                                 Atom a_above, Atom a_below, Atom a_sticky,
                                                 Atom a_attention, Atom a_skip_tb, Atom a_skip_pager,
                                                 Atom a_modal);
+
+// Same as ewmh_parse_ext_state_atoms_ex including _NET_WM_STATE_SHADED
+EwmhExtStateFlags ewmh_parse_ext_state_atoms_ex2(Atom prop1, Atom prop2,
+                                                 Atom a_above, Atom a_below, Atom a_sticky,
+                                                 Atom a_attention, Atom a_skip_tb, Atom a_skip_pager,
+                                                 Atom a_modal, Atom a_shaded);
 
 // Mutually exclusive layer state setter (above wins if both requested)
 void ewmh_apply_layer_state(Client *c, int want_above, int want_below);

@@ -39,6 +39,7 @@ static void show_desktop_menu_at(WmState *st, int x_root, int y_root, Time event
 static int frame_btn_is_allowed(const Client *c, int btn) {
     if (!c) return 0;
     if (btn == FRAME_BTN_DESK) return 1;
+    if (btn == FRAME_BTN_SHADE) return !c->is_fullscreen;
     if (btn == FRAME_BTN_ICONIFY) return (c->mwm_funcs & MWM_ALLOW_MIN) != 0;
     if (btn == FRAME_BTN_MAX) return c->can_fullscreen && (c->mwm_funcs & MWM_ALLOW_MAX) != 0;
     if (btn == FRAME_BTN_CLOSE) return (c->mwm_funcs & MWM_ALLOW_CLOSE) != 0;
@@ -449,6 +450,9 @@ void ev_handle_button_release(WmState *st, XEvent *ev) {
                 if (pbtn == FRAME_BTN_CLOSE) wm_close_client(st, pc);
                 else if (pbtn == FRAME_BTN_ICONIFY) wm_minimize_client(st, pc);
                 else if (pbtn == FRAME_BTN_MAX) wm_toggle_maximize_client(st, pc);
+                else if (pbtn == FRAME_BTN_SHADE) {
+                    wm_set_client_shaded(st, pc, !pc->is_shaded);
+                }
                 else if (pbtn == FRAME_BTN_DESK) {
                     int reflow = 0, restack = 0;
                     wm_set_client_sticky(st, pc, !pc->is_sticky, &reflow, &restack);

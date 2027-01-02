@@ -113,11 +113,11 @@ EwmhStateFlags ewmh_parse_state_atoms(Atom prop1, Atom prop2,
     return flags;
 }
 
-EwmhExtStateFlags ewmh_parse_ext_state_atoms_ex(Atom prop1, Atom prop2,
-                                                Atom a_above, Atom a_below, Atom a_sticky,
-                                                Atom a_attention, Atom a_skip_tb, Atom a_skip_pager,
-                                                Atom a_modal) {
-    EwmhExtStateFlags flags = {0, 0, 0, 0, 0, 0, 0};
+EwmhExtStateFlags ewmh_parse_ext_state_atoms_ex2(Atom prop1, Atom prop2,
+                                                 Atom a_above, Atom a_below, Atom a_sticky,
+                                                 Atom a_attention, Atom a_skip_tb, Atom a_skip_pager,
+                                                 Atom a_modal, Atom a_shaded) {
+    EwmhExtStateFlags flags = {0, 0, 0, 0, 0, 0, 0, 0};
     Atom props[2] = { prop1, prop2 };
     for (int i = 0; i < 2; i++) {
         Atom p = props[i];
@@ -129,8 +129,18 @@ EwmhExtStateFlags ewmh_parse_ext_state_atoms_ex(Atom prop1, Atom prop2,
         if (a_skip_tb != None && p == a_skip_tb) flags.has_skip_taskbar = 1;
         if (a_skip_pager != None && p == a_skip_pager) flags.has_skip_pager = 1;
         if (a_modal != None && p == a_modal) flags.has_modal = 1;
+        if (a_shaded != None && p == a_shaded) flags.has_shaded = 1;
     }
     return flags;
+}
+
+EwmhExtStateFlags ewmh_parse_ext_state_atoms_ex(Atom prop1, Atom prop2,
+                                                Atom a_above, Atom a_below, Atom a_sticky,
+                                                Atom a_attention, Atom a_skip_tb, Atom a_skip_pager,
+                                                Atom a_modal) {
+    return ewmh_parse_ext_state_atoms_ex2(prop1, prop2, a_above, a_below, a_sticky,
+                                          a_attention, a_skip_tb, a_skip_pager,
+                                          a_modal, None);
 }
 
 EwmhExtStateFlags ewmh_parse_ext_state_atoms(Atom prop1, Atom prop2,
@@ -567,6 +577,7 @@ void ewmh_sync_client_state_all(Display *dpy, const Client *c) {
     if (c->skip_taskbar) atoms[count++] = at->net_wm_state_skip_taskbar;
     if (c->skip_pager) atoms[count++] = at->net_wm_state_skip_pager;
     if (c->is_modal) atoms[count++] = at->net_wm_state_modal;
+    if (c->is_shaded) atoms[count++] = at->net_wm_state_shaded;
 
     if (count == 0) {
         XDeleteProperty(dpy, c->win, at->net_wm_state);
@@ -704,12 +715,13 @@ void ewmh_set_allowed_actions_mwm(Display *dpy, Window win, int can_fullscreen,
                                   unsigned int mwm_funcs) {
     if (!dpy || win == None) return;
     const EwmhAtoms *at = ewmh_atoms(dpy);
-    Atom atoms[11];
+    Atom atoms[12];
     int count = 0;
     if (mwm_funcs & MWM_ALLOW_MOVE) atoms[count++] = at->net_action_move;
     if (mwm_funcs & MWM_ALLOW_MIN) atoms[count++] = at->net_action_min;
     if (mwm_funcs & MWM_ALLOW_CLOSE) atoms[count++] = at->net_action_close;
     atoms[count++] = at->net_action_desk;
+    atoms[count++] = at->net_action_shade;
     atoms[count++] = at->net_action_above;
     atoms[count++] = at->net_action_below;
     atoms[count++] = at->net_action_stick;

@@ -30,6 +30,7 @@ int main(void) {
     c_plain.label = 203;
     c_plain.icon = 204;
     c_plain.btn_desk = 211;
+    c_plain.btn_shade = 217;
     c_plain.btn_iconify = 205;
     c_plain.btn_max = 206;
     c_plain.btn_close = 207;
@@ -44,6 +45,7 @@ int main(void) {
     c_plain.can_resize = 1;
 
     assert(frame_hit_button(&c_plain, 211) == FRAME_BTN_DESK);
+    assert(frame_hit_button(&c_plain, 217) == FRAME_BTN_SHADE);
     assert(frame_hit_button(&c_plain, 205) == FRAME_BTN_ICONIFY);
     assert(frame_hit_button(&c_plain, 206) == FRAME_BTN_MAX);
     assert(frame_hit_button(&c_plain, 207) == FRAME_BTN_CLOSE);
@@ -62,7 +64,8 @@ int main(void) {
     fc->handle = 608; fc->left_grip = 609; fc->right_grip = 610;
     fc->btn_desk = 611; fc->title_sep = 612;
     fc->cb_top = 613; fc->cb_bottom = 614; fc->cb_left = 615; fc->cb_right = 616;
-    for (Window w = 600; w <= 616; w++) {
+    fc->btn_shade = 617;
+    for (Window w = 600; w <= 617; w++) {
         assert(client_find_by_any(head, w) == fc);
     }
     assert(client_find_by_any(head, 500) == fc);
@@ -134,7 +137,71 @@ int main(void) {
     assert(XGetWindowAttributes(dpy, win, &wa));
     assert(wa.width == 400 && wa.height == 300);
 
-    // Fullscreen collapses extents to [0,0,0,0]
+    // Shaded height helper matches fb + title_height + fb
+    int th_fb = (theme->fbwidth > 0) ? theme->fbwidth : 0;
+    int th_h = (theme->title_height > 0) ? theme->title_height : 20;
+    int expected_shaded_h = th_fb + th_h + th_fb;
+    assert(frame_shaded_height(theme) == expected_shaded_h);
+    assert(frame_shaded_height(NULL) == 0);
+
+    // Under default title_layout "NLIMC", btn_shade is unmapped
+    XWindowAttributes swa, fwa, pwa;
+    assert(c->btn_shade != None);
+    assert(XGetWindowAttributes(dpy, c->btn_shade, &swa) && swa.map_state == IsUnmapped);
+
+    // Under "NLIMSC", btn_shade is mapped inside title_win
+    strcpy(st.title_layout, "NLIMSC");
+    frame_layout_subwindows(&st, c);
+    XSync(dpy, False);
+    assert(XGetWindowAttributes(dpy, c->btn_shade, &swa) && swa.map_state != IsUnmapped);
+    assert(XQueryTree(dpy, c->btn_shade, &rr, &parent, &ch, &nc) && parent == c->title_win);
+    if (ch) XFree(ch);
+
+    // Shading collapses frame height, hides plate, keeps c->win alive/reparented
+    XMapWindow(dpy, win);
+    XMapWindow(dpy, c->frame);
+    XSync(dpy, False);
+    int orig_h = c->height;
+    c->saved_shade_h = orig_h;
+    c->is_shaded = 1;
+    frame_layout_subwindows(&st, c);
+    XSync(dpy, False);
+    assert(XGetWindowAttributes(dpy, c->frame, &fwa) && fwa.height == expected_shaded_h);
+    assert(XGetWindowAttributes(dpy, c->plate, &pwa) && pwa.map_state == IsUnmapped);
+    assert(XQueryTree(dpy, win, &rr, &parent, &ch, &nc) && parent == c->plate);
+    if (ch) XFree(ch);
+    assert(XGetWindowAttributes(dpy, win, &wa) && wa.map_state != IsUnmapped && wa.height == 300);
+
+    // Entering fullscreen while shaded expands to fullscreen height without overwriting saved_shade_h
+    c->height = 720;
+    frame_set_fullscreen(&st, c, 1);
+    XSync(dpy, False);
+    assert(c->is_fullscreen == 1);
+    assert(c->saved_shade_h == orig_h);
+    assert(XGetWindowAttributes(dpy, c->frame, &fwa) && fwa.height == 720);
+    assert(XGetWindowAttributes(dpy, c->plate, &pwa) && pwa.map_state != IsUnmapped);
+    assert(c->frame_l == 0 && c->frame_r == 0 && c->frame_t == 0 && c->frame_b == 0);
+
+    // Exiting fullscreen restores shaded height cleanly without overwriting saved_shade_h
+    c->height = orig_h;
+    frame_set_fullscreen(&st, c, 0);
+    XSync(dpy, False);
+    assert(c->is_fullscreen == 0);
+    assert(c->is_shaded == 1);
+    assert(c->saved_shade_h == orig_h);
+    assert(XGetWindowAttributes(dpy, c->frame, &fwa) && fwa.height == expected_shaded_h);
+    assert(XGetWindowAttributes(dpy, c->plate, &pwa) && pwa.map_state == IsUnmapped);
+
+    // Unshading restores exact saved_shade_h and remaps plate
+    c->is_shaded = 0;
+    c->height = c->saved_shade_h;
+    frame_layout_subwindows(&st, c);
+    XSync(dpy, False);
+    assert(XGetWindowAttributes(dpy, c->frame, &fwa) && fwa.height == orig_h);
+    assert(XGetWindowAttributes(dpy, c->plate, &pwa) && pwa.map_state != IsUnmapped);
+
+    // Restore default layout and verify fullscreen collapses extents to [0,0,0,0]
+    strcpy(st.title_layout, "NLIMC");
     frame_set_fullscreen(&st, c, 1);
     XSync(dpy, False);
     assert(c->frame_l == 0 && c->frame_r == 0 && c->frame_t == 0 && c->frame_b == 0);

@@ -123,6 +123,26 @@ void wm_set_client_sticky(WmState *st, Client *c, int want, int *out_reflow, int
     }
 }
 
+void wm_set_client_shaded(WmState *st, Client *c, int want) {
+    if (!st || !st->dpy || !c || c->frame == None || c->is_fullscreen) return;
+    int norm = want ? 1 : 0;
+    if (norm == (int)c->is_shaded) return;
+
+    if (norm) {
+        c->saved_shade_h = c->height;
+        c->is_shaded = 1;
+    } else {
+        c->is_shaded = 0;
+        if (c->saved_shade_h > 0) {
+            c->height = c->saved_shade_h;
+        }
+    }
+    wm_client_sync_geometry(st, c);
+    frame_render(st, c);
+    ewmh_sync_client_state_all(st->dpy, c);
+    wm_send_synthetic_configure_notify(st, c);
+}
+
 void wm_sync_bypass_compositor(WmState *st, Client *c) {
     if (!st || !st->dpy || !c || c->win == None || st->atoms.net_wm_bypass_compositor == None) return;
     Atom actual_type = None;
