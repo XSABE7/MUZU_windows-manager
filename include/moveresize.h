@@ -102,6 +102,18 @@ static inline void muzu_apply_edge_resistance(int nx, int ny, int nw, int nh,
     if (out_y) *out_y = muzu_mr_clamp_coord(snap_y);
 }
 
+static inline void muzu_size_limits_add_frame(SizeLimits *lim, int fl, int fr, int ft, int fb) {
+    if (!lim) return;
+    int fw_extra = fl + fr;
+    int fh_extra = ft + fb;
+    if (lim->min_w < 1000000) lim->min_w += fw_extra;
+    if (lim->max_w > 0 && lim->max_w < 1000000) lim->max_w += fw_extra;
+    if ((lim->base_w > 0 || lim->has_aspect) && lim->base_w < 1000000) lim->base_w += fw_extra;
+    if (lim->min_h < 1000000) lim->min_h += fh_extra;
+    if (lim->max_h > 0 && lim->max_h < 1000000) lim->max_h += fh_extra;
+    if ((lim->base_h > 0 || lim->has_aspect) && lim->base_h < 1000000) lim->base_h += fh_extra;
+}
+
 static inline void muzu_kbd_resize_step(int *locked_dx, int *locked_dy,
                                         int arrow_dx, int arrow_dy, int step,
                                         int *x, int *y, int *w, int *h,

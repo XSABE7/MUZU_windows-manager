@@ -164,6 +164,43 @@ static void test_kbd_resize_edge_locking(void) {
     assert(h == 170 && ((h - inc_lim.base_h) % inc_lim.inc_h) == 0);
     muzu_kbd_resize_step(&ldx, &ldy, 0, -1, 16, &x, &y, &w, &h, &inc_lim);
     assert(h == 150 && ((h - inc_lim.base_h) % inc_lim.inc_h) == 0);
+
+    /* 5. Framed outer SizeLimits conversion (mirrors ev_handle_motion_notify) */
+    SizeLimits inner = {
+        .min_w = 100, .min_h = 80,
+        .max_w = 300, .max_h = 1000000,
+        .base_w = 20, .base_h = 0,
+        .inc_w = 10, .inc_h = 16,
+        .has_aspect = 0
+    };
+    const int fl = 4, fr = 4, ft = 24, fb = 6; /* fw_extra=8, fh_extra=30 */
+    muzu_size_limits_add_frame(&inner, fl, fr, ft, fb);
+    assert(inner.min_w == 108 && inner.min_h == 110);
+    assert(inner.max_w == 308 && inner.max_h == 1000000);
+    assert(inner.base_w == 28 && inner.base_h == 0);
+
+    /* base_h added when has_aspect is set; max_w == 0 left untouched */
+    SizeLimits aspect_lim = {
+        .min_w = 100, .min_h = 80,
+        .max_w = 0, .max_h = 400,
+        .base_w = 0, .base_h = 0,
+        .inc_w = 1, .inc_h = 1,
+        .has_aspect = 1
+    };
+    muzu_size_limits_add_frame(&aspect_lim, fl, fr, ft, fb);
+    assert(aspect_lim.max_w == 0 && aspect_lim.max_h == 430);
+    assert(aspect_lim.base_w == 8 && aspect_lim.base_h == 30);
+
+    /* Outer keyboard resize clamps/snaps cleanly against converted framed limits */
+    ldx = 0; ldy = 0; x = 50; y = 50; w = 298; h = 150;
+    muzu_kbd_resize_step(&ldx, &ldy, 1, 0, 16, &x, &y, &w, &h, &inner);
+    assert(w == 308 && ((w - inner.base_w) % inner.inc_w) == 0);
+    muzu_kbd_resize_step(&ldx, &ldy, 1, 0, 16, &x, &y, &w, &h, &inner);
+    assert(w == 308);
+    for (int i = 0; i < 30; i++) {
+        muzu_kbd_resize_step(&ldx, &ldy, -1, 0, 16, &x, &y, &w, &h, &inner);
+    }
+    assert(w == 108);
 }
 
 int main(void) {

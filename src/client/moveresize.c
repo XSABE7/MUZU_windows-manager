@@ -161,6 +161,7 @@ static void get_client_size_limits(WmState *st, const Client *c, SizeLimits *out
     int inner_h = (wh > ft + fb) ? (wh - ft - fb) : 1;
     client_get_size_limits_ex(st->dpy, c->win, inner_w, inner_h, 0,
                               def_min_w, def_min_h, out);
+    muzu_size_limits_add_frame(out, fl, fr, ft, fb);
 }
 
 static void show_bsp_drop_preview(WmState *st, BspRect r) {
