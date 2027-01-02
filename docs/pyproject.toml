@@ -1,0 +1,9 @@
+[project]
+name = "muzuwm-docs"
+version = "0.1.0"
+requires-python = ">=3.10"
+dependencies = [
+    "markdown-callouts>=0.4.0",
+    "mkdocs-material>=9.6.15",
+    "mkdocs-static-i18n[material]>=1.2.0",
+]

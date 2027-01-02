@@ -1,0 +1,134 @@
+site_name: MUZUwm
+docs_dir: wiki
+site_url: https://peachyX86SABE7.github.io/MUZUwm/
+repo_url: https://github.com/peachyX86SABE7/MUZUwm
+edit_uri: edit/Stable/docs/wiki/
+use_directory_urls: false
+
+theme:
+  name: material
+  custom_dir: overrides
+  logo: _assets/icons/muZU.jpg
+  favicon: _assets/icons/muZU.jpg
+  features:
+    - navigation.instant
+    - search.suggest
+    - content.code.copy
+    - content.action.edit
+  palette:
+    - media: "(prefers-color-scheme)"
+      primary: custom
+      toggle:
+        icon: material/brightness-auto
+        name: Switch to light mode
+    - media: "(prefers-color-scheme: light)"
+      primary: custom
+      scheme: default
+      toggle:
+        icon: material/brightness-7
+        name: Switch to dark mode
+    - media: "(prefers-color-scheme: dark)"
+      primary: custom
+      scheme: slate
+      toggle:
+        icon: material/brightness-4
+        name: Switch to system preference
+
+markdown_extensions:
+  - github-callouts
+  - pymdownx.highlight:
+      anchor_linenums: true
+      line_spans: __span
+      pygments_lang_class: true
+  - pymdownx.inlinehilite
+  - pymdownx.magiclink
+  - pymdownx.snippets
+  - pymdownx.superfences
+  - pymdownx.keys
+  - toc:
+      permalink: '#'
+
+plugins:
+  - search
+  - i18n:
+      docs_structure: suffix
+      fallback_to_default: true
+      reconfigure_material: true
+      reconfigure_search: true
+      languages:
+        - locale: en
+          default: true
+          name: EN
+          build: true
+        - locale: th
+          name: TH
+          build: true
+          site_name: MUZUwm
+          nav_translations:
+            Usage: การใช้งาน
+            Getting Started: เริ่มต้นใช้งาน
+            Comparison: เปรียบเทียบ
+            Keybindings: คีย์ลัด
+            Workspaces and Monitors: Workspaces และจอภาพ
+            IPC, muzu msg: IPC, muzu msg
+            Localization (i18n): ระบบหลายภาษา (i18n)
+            FAQ: คำถามที่พบบ่อย
+            Configuration: การตั้งค่า
+            Introduction: บทนำ
+            Settings: Settings (settings.conf)
+            Shortcuts: Shortcuts (shortcuts.conf)
+            Window Rules: Window Rules (rules.conf)
+            Compositor & Animations: Compositor & อนิเมชัน
+            Themes: ธีม (obrender)
+            Development: การพัฒนา
+            Architecture: สถาปัตยกรรม
+            Testing: การทดสอบ
+            Documenting MUZUwm: การเขียนเอกสาร
+            Roadmap: Roadmap
+
+hooks:
+  - hooks/shortcodes.py
+
+extra_css:
+  - _assets/stylesheets/muzuwm.css
+
+strict: true
+
+validation:
+  nav:
+    omitted_files: warn
+    not_found: warn
+    absolute_links: relative_to_docs
+  links:
+    not_found: warn
+    anchors: warn
+    absolute_links: relative_to_docs
+    unrecognized_links: warn
+
+not_in_nav: |
+  _Sidebar.md
+  README.md
+  index.md
+  index.th.md
+
+nav:
+  - Usage:
+      - Getting Started: Getting-Started.md
+      - Comparison: Comparison.md
+      - Keybindings: Keybindings.md
+      - Workspaces and Monitors: Workspaces-and-Monitors.md
+      - IPC, muzu msg: IPC.md
+      - Localization (i18n): Localization.md
+      - FAQ: FAQ.md
+  - Configuration:
+      - Introduction: Configuration:-Introduction.md
+      - Settings: Configuration:-Settings.md
+      - Shortcuts: Configuration:-Shortcuts.md
+      - Window Rules: Configuration:-Rules.md
+      - Compositor & Animations: Configuration:-Compositor.md
+      - Themes: Configuration:-Themes.md
+  - Development:
+      - Architecture: Development:-Architecture.md
+      - Testing: Development:-Testing.md
+      - Documenting MUZUwm: Development:-Documenting-MUZUwm.md
+      - Roadmap: Development:-Roadmap.md
