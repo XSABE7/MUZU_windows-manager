@@ -20,6 +20,7 @@ xvfb-run -a ./test_snap_preview
 ./test_workspace
 ./test_config_rules
 ./test_config_gen
+./test_anim_config
 xvfb-run -a ./test_theme
 xvfb-run -a ./test_obrender
 xvfb-run -a ./test_frame

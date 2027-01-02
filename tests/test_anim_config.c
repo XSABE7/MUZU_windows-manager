@@ -284,6 +284,70 @@ static void test_render_picom_safety_and_ordering(void) {
     assert(fs > ws);
     assert(strstr(fs, "animations = ();") != NULL);
 
+    /* Rule 2 must always exclude fullscreen, and omit hint exclusions when all active */
+    const char *normal_end = strstr(normal, "\";");
+    assert(normal_end != NULL);
+    char rule2_match[1024];
+    size_t mlen = (size_t)(normal_end - normal);
+    assert(mlen < sizeof(rule2_match));
+    memcpy(rule2_match, normal, mlen);
+    rule2_match[mlen] = '\0';
+    assert(strstr(rule2_match, "&& !fullscreen") != NULL);
+    assert(strstr(rule2_match, "!(_MUZU_ANIM_HINT") == NULL);
+    assert(strstr(rule2_match, "!(_MUZU_WS_SLIDE") == NULL);
+
+    /* Individually disabling minimize/shade/workspaces must exclude them from rule 2 */
+    const AnimLeaf leaves[3] = { ANIM_LEAF_MINIMIZE, ANIM_LEAF_SHADE, ANIM_LEAF_WORKSPACES };
+    const char *exclusions[3] = {
+        "&& !(_MUZU_ANIM_HINT = 'minimize' || _MUZU_ANIM_HINT = 'restore')",
+        "&& !(_MUZU_ANIM_HINT = 'shade' || _MUZU_ANIM_HINT = 'unshade')",
+        "&& !(_MUZU_WS_SLIDE = 'slide_out_left' || _MUZU_WS_SLIDE = 'slide_out_right' || _MUZU_WS_SLIDE = 'slide_in_right' || _MUZU_WS_SLIDE = 'slide_in_left')"
+    };
+    for (int i = 0; i < 3; i++) {
+        AnimConfig dcfg;
+        anim_config_init_preset(&dcfg, ANIM_PRESET_HYPRLAND);
+        dcfg.rules[leaves[i]].enabled = 0;
+        assert(anim_config_render_picom(&dcfg, out, sizeof(out)) == 0);
+        const char *m = strstr(out, "match = \"(window_type = 'normal' || window_type = 'dialog')");
+        assert(m != NULL);
+        const char *mend = strstr(m, "\";");
+        assert(mend != NULL);
+        mlen = (size_t)(mend - m);
+        assert(mlen < sizeof(rule2_match));
+        memcpy(rule2_match, m, mlen);
+        rule2_match[mlen] = '\0';
+        assert(strstr(rule2_match, "&& !fullscreen") != NULL);
+        for (int j = 0; j < 3; j++) {
+            if (j == i) {
+                assert(strstr(rule2_match, exclusions[j]) != NULL);
+            } else {
+                assert(strstr(rule2_match, exclusions[j]) == NULL);
+            }
+        }
+    }
+
+    /* All three individually disabled while windows_in stays enabled */
+    {
+        AnimConfig dcfg;
+        anim_config_init_preset(&dcfg, ANIM_PRESET_HYPRLAND);
+        dcfg.rules[ANIM_LEAF_MINIMIZE].enabled = 0;
+        dcfg.rules[ANIM_LEAF_SHADE].enabled = 0;
+        dcfg.rules[ANIM_LEAF_WORKSPACES].enabled = 0;
+        assert(anim_config_render_picom(&dcfg, out, sizeof(out)) == 0);
+        const char *m = strstr(out, "match = \"(window_type = 'normal' || window_type = 'dialog')");
+        assert(m != NULL);
+        const char *mend = strstr(m, "\";");
+        assert(mend != NULL);
+        mlen = (size_t)(mend - m);
+        assert(mlen < sizeof(rule2_match));
+        memcpy(rule2_match, m, mlen);
+        rule2_match[mlen] = '\0';
+        assert(strstr(rule2_match, "&& !fullscreen") != NULL);
+        for (int j = 0; j < 3; j++) {
+            assert(strstr(rule2_match, exclusions[j]) != NULL);
+        }
+    }
+
     /* Ensure decimal dots inside cubic-bezier expressions even if LC_NUMERIC changes */
     const char *old_loc = setlocale(LC_NUMERIC, NULL);
     char saved_loc[64] = "";

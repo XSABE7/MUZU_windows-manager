@@ -40,6 +40,7 @@ test_bsp
 test_wm_sync
 test_beb4u
 test_config_gen
+test_anim_config
 test_ipc
 test_moveresize
 test_shape

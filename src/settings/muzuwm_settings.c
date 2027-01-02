@@ -149,7 +149,7 @@ typedef struct {
 
 static const TreeNode TREE_NODES[] = {
     { "general_group",    N_("General"),          "general session polkit clipboard autostart compositor keyboard workspace", PAGE_SESSION,     -1, 1 },
-    { "session",          N_("Session"),          "session compositor picom polkit clipboard xdg autostart",                  PAGE_SESSION,      0, 0 },
+    { "session",          N_("Session"),          "session compositor picom polkit clipboard xdg autostart animation animations preset", PAGE_SESSION,      0, 0 },
     { "keyboard",         N_("Keyboard"),         "keyboard layout xkb us th switch super space",                             PAGE_KEYBOARD,     0, 0 },
     { "workspaces",       N_("Workspaces"),       "workspace count alttab desktop menu right click",                          PAGE_WORKSPACES,   0, 0 },
     { "wm_group",         N_("Window Manager"),   "window manager behavior tiling rules keybindings shortcuts bsp float",     PAGE_WM_BEHAVIOR, -1, 1 },

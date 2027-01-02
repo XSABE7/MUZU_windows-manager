@@ -2,7 +2,6 @@
 // MODIFINE AND PR ARE OPEN WITH APPOVE BY peachyX86SABE7 ONLY
 
 #define _POSIX_C_SOURCE 200809L
-#include <ctype.h>
 #include <errno.h>
 #include <stdarg.h>
 #include <stdio.h>
@@ -587,7 +586,8 @@ static int format_curve_expr(const AnimConfig *cfg, const char *name,
     }
     if (strcmp(c->name, "linear") == 0 &&
         c->x1 == 0.0 && c->y1 == 0.0 && c->x2 == 1.0 && c->y2 == 1.0) {
-        return snprintf(buf, cap, "linear") > 0;
+        int n = snprintf(buf, cap, "linear");
+        return (n > 0 && (size_t)n < cap);
     }
     char s1[16], s2[16], s3[16], s4[16];
     if (!format_bezier_coord(c->x1, s1, sizeof(s1)) ||
@@ -939,15 +939,30 @@ int anim_config_render_picom(const AnimConfig *cfg, char *out, size_t out_cap) {
         "        match = \"window_type = 'normal' && !focused && !fullscreen && class_g != 'mpv' && class_g != 'vlc' && class_g != 'firefox' && class_g != 'fluid-bar' && class_g != 'fluid-desktop' && class_g != 'fluid-notify'\";\n"
         "        opacity = 0.94;\n"
         "    },\n"
-        "\n"
-        "    # 2. Normal/dialog app window animations\n"
-        "    {\n"
-        "        match = \"(window_type = 'normal' || window_type = 'dialog') && class_g != 'fluid-bar' && class_g != 'fluid-desktop' && class_g != 'fluid-notify'\";\n");
+        "\n");
 
     int has_normal = leaf_active(cfg, ANIM_LEAF_WINDOWS_IN) ||
                      leaf_active(cfg, ANIM_LEAF_WINDOWS_OUT) ||
                      leaf_active(cfg, ANIM_LEAF_WINDOWS_MOVE) ||
                      leaf_active(cfg, ANIM_LEAF_FADE);
+
+    sb_puts(&sb,
+        "    # 2. Normal/dialog app window animations\n"
+        "    {\n"
+        "        match = \"(window_type = 'normal' || window_type = 'dialog') && !fullscreen && class_g != 'fluid-bar' && class_g != 'fluid-desktop' && class_g != 'fluid-notify'");
+    if (has_normal) {
+        if (!leaf_active(cfg, ANIM_LEAF_MINIMIZE)) {
+            sb_puts(&sb, " && !(_MUZU_ANIM_HINT = 'minimize' || _MUZU_ANIM_HINT = 'restore')");
+        }
+        if (!leaf_active(cfg, ANIM_LEAF_SHADE)) {
+            sb_puts(&sb, " && !(_MUZU_ANIM_HINT = 'shade' || _MUZU_ANIM_HINT = 'unshade')");
+        }
+        if (!leaf_active(cfg, ANIM_LEAF_WORKSPACES)) {
+            sb_puts(&sb, " && !(_MUZU_WS_SLIDE = 'slide_out_left' || _MUZU_WS_SLIDE = 'slide_out_right' || _MUZU_WS_SLIDE = 'slide_in_right' || _MUZU_WS_SLIDE = 'slide_in_left')");
+        }
+    }
+    sb_puts(&sb, "\";\n");
+
     if (!has_normal) {
         sb_puts(&sb, "        animations = ();\n    },\n\n");
     } else {

@@ -918,10 +918,10 @@ static int prop_eq_str(Display *dpy, Window w, Atom prop, const char *expected) 
 }
 
 static int prop_unset(Display *dpy, Window w, Atom prop) {
-    Atom t; int f; unsigned long n, af; unsigned char *d = NULL;
-    XGetWindowProperty(dpy, w, prop, 0, 32, False, AnyPropertyType, &t, &f, &n, &af, &d);
+    Atom t = None; int f = 0; unsigned long n = 0, af = 0; unsigned char *d = NULL;
+    int rc = XGetWindowProperty(dpy, w, prop, 0, 32, False, AnyPropertyType, &t, &f, &n, &af, &d);
     if (d) XFree(d);
-    return (t == None && n == 0);
+    return (rc == Success && t == None && n == 0);
 }
 
 int main(void) {
