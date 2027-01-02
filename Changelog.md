@@ -2,6 +2,31 @@
 
 All notable changes to **MUZUwm** are documented in this file.
 
+## `0.5.19 (Cheetah project)` (2027-01-02)
+
+### Changed
+
+- **Removed GTK3 Dependency (`Makefile`, `src/ui/theme.c`, `include/theme.h`, `src/core/main.c`):**
+  - Dropped `gtk+-3.0` from build flags and `pkg-config` checks; added `gdk-pixbuf-2.0` explicitly to `LIBS` so `obrender` PNG/SVG theme images keep linking.
+  - Replaced GTK3 style sampling and `settings.ini` parsing in `src/ui/theme.c` with the built-in neutral light/dark palette.
+  - Removed `<gtk/gtk.h>`, `gtk_events_pending()`/`gtk_main_iteration_do()`, and the 16ms menu poll timeout from `src/core/main.c` (kept `_GTK_FRAME_EXTENTS` atom for CSD detection).
+- **`obrender` Desktop Menu (`src/ui/menu.c`, `include/menu.h`, `src/eventcore/events*.c`):**
+  - Replaced `GtkMenu` with an X11 override-redirect popup rendered via `obrender` (`RrTheme` menu appearances, separator, hover, pointer grab/hit-test, and keyboard `Up`/`Down`/`Return`/`Escape`).
+- **`obrender` Settings GUI (`src/settings/muzuwm_settings.c`, `Makefile`, `bin/muzu`, `src/actions/actions.c`):**
+  - Replaced the GTK3 Python settings app (`Python/muzuwm_settings.py`) with a zero-GTK C11 + X11 + `obrender` binary (`muzuwm-settings`, launched via `muzu -s`, `muzu-s`, or the desktop menu `Settings` item).
+  - Mirrors the 780×520 REAPER-style layout: collapsible left category tree (`General`: Session/Keyboard/Workspaces; `Window Manager`: Behavior/Window Rules/Keybindings; `Appearance`: Theme/Wallpaper; `Backup & Restore`), right framed panel with all 18 `settings.conf` keys, scrollable `rules.conf`/`shortcuts.conf` viewers, wallpaper clear, config defaults reset, bottom `Find` box + `OK | Cancel | Apply` bar, `--category`, and `--list-categories`.
+  - Saves atomically (`mkstemp` + `fsync` + `rename`) while preserving comments and unknown keys, reloads its own `ob_theme`, and triggers `_MUZU_RELOAD_SETTINGS`.
+- **Trimmed `src/core/main.c` (1,037 → 743 lines):**
+  - Deduplicated startup cleanup via `close_sig_pipe()` + `goto fail;`, option parsing via `parse_opt_val()`, timeout clamping via `min_timeout()`, and poll fd setup via `add_poll_fd()`.
+  - Merged `IPC_REQ_FOCUS`/`IPC_REQ_PING` client lookup, looped `publish_wm_identity()` properties, and removed single-use `write_restart_state_err()` without changing behavior or security checks.
+- **Openbox Reparenting SSD & `obrender` Theme Images (`8b5dc8a`, `7db710e`):**
+  - Restored Openbox reparenting SSD with `obrender` themes, borderless toggle, PNG/SVG theme button images via `gdk-pixbuf-2.0`, title separator, client padding, and sticky `D` button.
+
+### Removed
+
+- Deleted `Python/muzuwm_settings.py`, `tests/test_settings_gui.py`, and `config/muzuwm-portals.conf` (also cleaned up stale `/usr/share/xdg-desktop-portal/muzuwm-portals.conf` on `make install`).
+- Updated `tests/test_theme.c`, `tests/test_menu.c`, `tests/test_runner.sh`, `tests/test_session_install.sh`, `tests/test_integration_xvfb.sh`, `README.md`, `SECURITY.md`, and `.gitignore`.
+
 ## `0.5.18 (Cheetah project)` (2027-01-01)
 
 ### Changed
