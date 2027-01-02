@@ -136,6 +136,8 @@ static void test_config_gen_templates_clean(void) {
 
     const char *settings = config_gen_template(CONFIG_GEN_SETTINGS);
     assert(strstr(settings, "enable_compositor") != NULL);
+    assert(strstr(settings, "enable_animations = 1") != NULL);
+    assert(strstr(settings, "animation_preset = hyprland") != NULL);
     assert(strstr(settings, "enable_polkit") != NULL);
     assert(strstr(settings, "desktop_shell") == NULL);
     assert(strstr(settings, "enable_clipboard = 1") != NULL);

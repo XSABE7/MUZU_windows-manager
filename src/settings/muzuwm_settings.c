@@ -41,7 +41,7 @@
 #define FORM_ROW_H 32
 #define VAL_OFFSET 240
 #define MAX_THEMES 64
-#define MAX_SETTINGS 18
+#define MAX_SETTINGS 20
 #define MAX_VIEW_LINES 256
 #define BTN_COUNT 3
 
@@ -170,6 +170,7 @@ static const char *const PAGE_TITLES[PAGE_COUNT] = {
 
 static const char *const OPT_BEHAVIOR[] = { "float", "tile" };
 static const char *const OPT_THEME_MODE[] = { "light", "dark" };
+static const char *const OPT_ANIM_PRESET[] = { "hyprland", "subtle", "snappy", "off" };
 static const char *const OPT_LAYOUT_OPT[] = {
     "none", "super_space", "alt_shift", "caps_toggle", "ctrl_shift"
 };
@@ -336,6 +337,8 @@ static void load_settings(SettingsApp *app) {
 
     // Session
     add_item(app, PAGE_SESSION,    "enable_compositor",    _("Compositor (picom)"),       KIND_BOOL, "1", 0, 1, 1, NULL, 0);
+    add_item(app, PAGE_SESSION,    "enable_animations",    _("Animations"),               KIND_BOOL, "1",        0, 1, 1, NULL,            0);
+    add_item(app, PAGE_SESSION,    "animation_preset",     _("Animation preset"),         KIND_ENUM, "hyprland", 0, 0, 0, OPT_ANIM_PRESET, 4);
     add_item(app, PAGE_SESSION,    "enable_polkit",        _("Polkit agent"),             KIND_BOOL, "1", 0, 1, 1, NULL, 0);
     add_item(app, PAGE_SESSION,    "enable_clipboard",     _("Clipboard daemon"),         KIND_BOOL, "1", 0, 1, 1, NULL, 0);
     add_item(app, PAGE_SESSION,    "enable_xdg_autostart", _("XDG autostart"),            KIND_BOOL, "0", 0, 1, 1, NULL, 0);
