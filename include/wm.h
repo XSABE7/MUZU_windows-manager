@@ -181,6 +181,8 @@ typedef struct {
 #define WM_MOVERESIZE_SIZE_BOTTOMLEFT  6
 #define WM_MOVERESIZE_SIZE_LEFT        7
 #define WM_MOVERESIZE_MOVE             8
+#define WM_MOVERESIZE_SIZE_KEYBOARD    9
+#define WM_MOVERESIZE_MOVE_KEYBOARD    10
 #define WM_MOVERESIZE_CANCEL           11
 
 int wm_clamp_monitor_index(int mon_idx, int max_monitors);

@@ -17,6 +17,7 @@
 
 #include "moveresize.h"
 #include "actions.h"
+#include "client_props.h"
 #include "events.h"
 #include "frame.h"
 #include "ewmh.h"
@@ -84,9 +85,82 @@ static BspPreselDir compute_drop_presel(BspRect leaf_r, int px, int py) {
 }
 
 static int clamp_coord(long v) {
-    if (v < -32768L) return -32768;
-    if (v > 32768L) return 32768;
-    return (int)v;
+    return muzu_mr_clamp_coord(v);
+}
+
+static int effective_client_height(const WmState *st, const Client *c) {
+    if (c && c->frame != None && c->is_shaded && !c->is_fullscreen && st && st->ob_theme) {
+        int sh = frame_shaded_height(st->ob_theme);
+        if (sh > 0) return sh;
+    }
+    return c ? c->height : 0;
+}
+
+static ResistRect get_rect_workarea(const WmState *st, int x, int y, int w, int h) {
+    LayoutConfig mon_cfg;
+    if (st->monitor_count > 0) {
+        int m = monitor_find_for_rect(st->monitors, st->monitor_count, x, y, w, h);
+        monitor_to_layout_config(&st->monitors[m], st->cfg.current_workspace, &mon_cfg);
+    } else {
+        mon_cfg = st->cfg;
+    }
+    int wx = 0, wy = 0, ww = 0, wh = 0;
+    wm_layout_workarea_bounds(&mon_cfg, &wx, &wy, &ww, &wh);
+    ResistRect r = { wx, wy, ww, wh };
+    return r;
+}
+
+static int gather_floating_siblings(const WmState *st, const Client *c,
+                                    ResistRect *out_rects, int max_rects) {
+    if (!st || !c || !out_rects || max_rects <= 0) return 0;
+    int ws = c->is_sticky ? st->cfg.current_workspace : c->workspace;
+    int count = 0;
+    for (const Client *cur = st->clients; cur && count < max_rects; cur = cur->next) {
+        if (cur == c) continue;
+        if (cur->mode != CLIENT_FLOATING) continue;
+        if (client_is_hidden(cur)) continue;
+        if (!cur->is_sticky && cur->workspace != ws) continue;
+        out_rects[count].x = cur->x;
+        out_rects[count].y = cur->y;
+        out_rects[count].w = cur->width;
+        out_rects[count].h = effective_client_height(st, cur);
+        count++;
+    }
+    return count;
+}
+
+static void apply_move_edge_resistance(const WmState *st, const Client *c,
+                                       int *nx, int *ny) {
+    if (!st || !c || !nx || !ny) return;
+    int nh = effective_client_height(st, c);
+    ResistRect siblings[128];
+    int n_sib = gather_floating_siblings(st, c, siblings, 128);
+    ResistRect wa = get_rect_workarea(st, *nx, *ny, c->width, nh);
+    muzu_apply_edge_resistance(*nx, *ny, c->width, nh,
+                               wa, siblings, n_sib, EDGE_RESISTANCE_PX,
+                               nx, ny);
+}
+
+static void get_client_size_limits(WmState *st, const Client *c, SizeLimits *out) {
+    LayoutConfig mon_cfg;
+    wm_monitor_layout_for_client(st, c, &mon_cfg);
+    int wx = 0, wy = 0, ww = 0, wh = 0;
+    wm_layout_workarea_bounds(&mon_cfg, &wx, &wy, &ww, &wh);
+    if (ww < 100) ww = 100;
+    if (wh < 100) wh = 100;
+    int def_min_w = (st->min_window_w > 0) ? st->min_window_w : 100;
+    int def_min_h = (st->min_window_h > 0) ? st->min_window_h : 100;
+    int fl = 0, fr = 0, ft = 0, fb = 0;
+    if (c->frame != None) {
+        fl = c->frame_l;
+        fr = c->frame_r;
+        ft = c->frame_t;
+        fb = c->frame_b;
+    }
+    int inner_w = (ww > fl + fr) ? (ww - fl - fr) : 1;
+    int inner_h = (wh > ft + fb) ? (wh - ft - fb) : 1;
+    client_get_size_limits_ex(st->dpy, c->win, inner_w, inner_h, 0,
+                              def_min_w, def_min_h, out);
 }
 
 static void show_bsp_drop_preview(WmState *st, BspRect r) {
@@ -436,11 +510,20 @@ static void run_move_loop(MoveResizeData *passdata, int *out_release_x, int *out
                 ewmh_sync_client_state_all(dpy, c);
             }
 
-            c->x = clamp_coord((long)passdata->ox + (long)dx);
-            c->y = clamp_coord((long)passdata->oy + (long)dy);
-            XMoveWindow(dpy, client_outer_win(c), c->x, c->y);
+            int nx = clamp_coord((long)passdata->ox + (long)dx);
+            int ny = clamp_coord((long)passdata->oy + (long)dy);
 
             update_move_snap_preview(passdata, ev.xmotion.x_root, ev.xmotion.y_root);
+
+            if (c->mode == CLIENT_FLOATING &&
+                st->snap_preview.current_snap == SNAP_NONE &&
+                !(ev.xmotion.state & ShiftMask)) {
+                apply_move_edge_resistance(st, c, &nx, &ny);
+            }
+
+            c->x = nx;
+            c->y = ny;
+            XMoveWindow(dpy, client_outer_win(c), c->x, c->y);
         } else if (ev.type == DestroyNotify &&
                    is_moved_client_event_win(c, passdata->moved_win, ev.xdestroywindow.window)) {
             moving = 0;
@@ -594,4 +677,178 @@ int muzu_client_move(WmState *st, Client *c, XEvent *start_ev) {
     XSync(dpy, False);
 
     return !passdata.cancelled && !passdata.client_gone;
+}
+
+static int run_keyboard_moveresize(WmState *st, Client *c, int is_resize) {
+    if (!st || !st->dpy || !c || !ewmh_can_drag_client(c)) return 0;
+    if (c->is_fullscreen || st->drag.client != NULL) return 0;
+    if (is_resize && (!c->can_resize || c->is_shaded)) return 0;
+
+    Display *dpy = st->dpy;
+    int g = XGrabKeyboard(dpy, st->root, False,
+                          GrabModeAsync, GrabModeAsync, st->last_x_time);
+    if (g != GrabSuccess) {
+        XBell(dpy, 0);
+        return 0;
+    }
+
+    MoveResizeData passdata;
+    memset(&passdata, 0, sizeof(passdata));
+    passdata.st = st;
+    passdata.c = c;
+    passdata.moved_win = c->win;
+    passdata.use_keys = 1;
+    passdata.cancel_x = passdata.ox = c->x;
+    passdata.cancel_y = passdata.oy = c->y;
+    passdata.cancel_w = c->width;
+    passdata.cancel_h = c->height;
+    passdata.cancel_maximized = c->is_maximized ? 1 : 0;
+    passdata.drop_target_win = None;
+    passdata.drop_presel = (int)BSP_PRESEL_NONE;
+    passdata.key_left = XKeysymToKeycode(dpy, XK_Left);
+    passdata.key_right = XKeysymToKeycode(dpy, XK_Right);
+    passdata.key_up = XKeysymToKeycode(dpy, XK_Up);
+    passdata.key_down = XKeysymToKeycode(dpy, XK_Down);
+    passdata.key_cancel = XKeysymToKeycode(dpy, XK_Escape);
+    KeyCode key_return = XKeysymToKeycode(dpy, XK_Return);
+    KeyCode key_kp_enter = XKeysymToKeycode(dpy, XK_KP_Enter);
+
+    st->drag.client = c;
+    st->drag.is_resize = is_resize ? 1 : 0;
+    st->drag.resize_dir = is_resize ? WM_MOVERESIZE_SIZE_KEYBOARD : WM_MOVERESIZE_MOVE_KEYBOARD;
+    st->drag.start_x = c->x;
+    st->drag.start_y = c->y;
+    st->drag.orig_x = c->x;
+    st->drag.orig_y = c->y;
+    st->drag.orig_w = c->width;
+    st->drag.orig_h = c->height;
+
+    SizeLimits lim;
+    memset(&lim, 0, sizeof(lim));
+    if (is_resize) {
+        get_client_size_limits(st, c, &lim);
+    }
+
+    int locked_dx = 0, locked_dy = 0;
+    int active = 1;
+    XEvent ev;
+
+    while (active && !move_should_stop(st)) {
+        if (!move_next_event(st, &ev)) {
+            passdata.cancelled = 1;
+            break;
+        }
+
+        if (ev.type == KeyPress) {
+            st->last_x_time = ev.xkey.time;
+            KeyCode kc = ev.xkey.keycode;
+            int arrow_dx = 0, arrow_dy = 0;
+
+            if (passdata.key_left != 0 && kc == passdata.key_left) arrow_dx = -1;
+            else if (passdata.key_right != 0 && kc == passdata.key_right) arrow_dx = 1;
+            else if (passdata.key_up != 0 && kc == passdata.key_up) arrow_dy = -1;
+            else if (passdata.key_down != 0 && kc == passdata.key_down) arrow_dy = 1;
+
+            if (arrow_dx != 0 || arrow_dy != 0) {
+                if (c->mode == CLIENT_TILED) {
+                    wm_bsp_remove_client(st, c);
+                    c->mode = CLIENT_FLOATING;
+                    c->snap_state = SNAP_NONE;
+                    passdata.detached_tile = 1;
+                    wm_reflow_all(st);
+                }
+                if (ewmh_begin_move_clears_maximized(c)) {
+                    ewmh_sync_client_state_all(dpy, c);
+                }
+                if (is_resize) {
+                    muzu_kbd_resize_step(&locked_dx, &locked_dy,
+                                         arrow_dx, arrow_dy, MOVERESIZE_KEY_STEP,
+                                         &c->x, &c->y, &c->width, &c->height, &lim);
+                    wm_client_sync_geometry(st, c);
+                } else {
+                    int nx = clamp_coord((long)c->x + (long)arrow_dx * MOVERESIZE_KEY_STEP);
+                    int ny = clamp_coord((long)c->y + (long)arrow_dy * MOVERESIZE_KEY_STEP);
+                    if (c->mode == CLIENT_FLOATING && !(ev.xkey.state & ShiftMask)) {
+                        apply_move_edge_resistance(st, c, &nx, &ny);
+                    }
+                    c->x = nx;
+                    c->y = ny;
+                    XMoveWindow(dpy, client_outer_win(c), c->x, c->y);
+                }
+            } else if ((key_return != 0 && kc == key_return) ||
+                       (key_kp_enter != 0 && kc == key_kp_enter)) {
+                active = 0;
+            } else if (passdata.key_cancel != 0 && kc == passdata.key_cancel) {
+                active = 0;
+                passdata.cancelled = 1;
+                c->x = passdata.cancel_x;
+                c->y = passdata.cancel_y;
+                c->width = passdata.cancel_w;
+                c->height = passdata.cancel_h;
+                c->is_maximized = passdata.cancel_maximized ? 1U : 0U;
+                ewmh_sync_client_state_all(dpy, c);
+                if (is_resize) {
+                    wm_client_sync_geometry(st, c);
+                } else {
+                    XMoveWindow(dpy, client_outer_win(c), c->x, c->y);
+                }
+            }
+        } else if (ev.type == DestroyNotify &&
+                   is_moved_client_event_win(c, passdata.moved_win, ev.xdestroywindow.window)) {
+            active = 0;
+            passdata.client_gone = 1;
+        } else if (ev.type == UnmapNotify &&
+                   is_moved_client_event_win(c, passdata.moved_win, ev.xunmap.window)) {
+            if (!ev.xunmap.send_event && ev.xunmap.event != passdata.moved_win) {
+                continue;
+            }
+            if (!ev.xunmap.send_event && c->ignore_unmap > 0) {
+                c->ignore_unmap--;
+                continue;
+            }
+            active = 0;
+            passdata.client_gone = 1;
+        } else if (ev.type == ClientMessage &&
+                   ev.xclient.message_type == st->atoms.net_wm_moveresize &&
+                   (int)ev.xclient.data.l[2] == WM_MOVERESIZE_CANCEL &&
+                   is_moved_client_event_win(c, passdata.moved_win, ev.xclient.window)) {
+            active = 0;
+            passdata.cancelled = 1;
+        } else if (ev.type == Expose || ev.type == ConfigureNotify || ev.type == PropertyNotify ||
+                   ev.type == DestroyNotify || ev.type == UnmapNotify ||
+                   ev.type == MapRequest || ev.type == ConfigureRequest ||
+                   (st->has_xrandr && ev.type == st->rr_event_base + RRScreenChangeNotify) ||
+                   (st->has_xsync && ev.type == st->xsync_event_base + XSyncAlarmNotify)) {
+            forward_background_event(&passdata, &ev);
+            if (passdata.client_gone) {
+                active = 0;
+            } else {
+                c = passdata.c;
+            }
+        }
+    }
+
+    if (!passdata.client_gone && passdata.c != NULL) {
+        wm_send_synthetic_configure_notify(st, passdata.c);
+    }
+
+    st->drag.client = NULL;
+    st->drag.drop_target_win = None;
+    st->drag.drop_presel = (int)BSP_PRESEL_NONE;
+
+    XUngrabKeyboard(dpy, CurrentTime);
+    if (passdata.client_gone && client_find(st->clients, passdata.moved_win) != NULL) {
+        wm_client_teardown(st, passdata.moved_win);
+    }
+    XSync(dpy, False);
+
+    return !passdata.cancelled && !passdata.client_gone;
+}
+
+int muzu_client_move_keyboard(WmState *st, Client *c) {
+    return run_keyboard_moveresize(st, c, 0);
+}
+
+int muzu_client_resize_keyboard(WmState *st, Client *c) {
+    return run_keyboard_moveresize(st, c, 1);
 }

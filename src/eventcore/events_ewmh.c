@@ -195,6 +195,16 @@ void ev_handle_client_message(WmState *st, XEvent *ev) {
                 wm_set_focused_client(st, c);
                 wm_raise_client_with_transients(st, c);
                 muzu_client_move(st, c, ev);
+            } else if (dir == WM_MOVERESIZE_MOVE_KEYBOARD) {
+                wm_set_focused_client(st, c);
+                wm_raise_client_with_transients(st, c);
+                muzu_client_move_keyboard(st, c);
+            } else if (dir == WM_MOVERESIZE_SIZE_KEYBOARD) {
+                if (c->can_resize && !c->is_shaded) {
+                    wm_set_focused_client(st, c);
+                    wm_raise_client_with_transients(st, c);
+                    muzu_client_resize_keyboard(st, c);
+                }
             } else if (dir >= WM_MOVERESIZE_SIZE_TOPLEFT &&
                        dir <= WM_MOVERESIZE_SIZE_LEFT && c->can_resize) {
                 wm_set_focused_client(st, c);
