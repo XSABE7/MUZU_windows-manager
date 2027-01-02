@@ -28,7 +28,8 @@ static void handle_map_request(WmState *st, XEvent *ev) {
     Window w = ev->xmaprequest.window;
     if (w == st->snap_preview.win ||
         (st->alttab.win != None && w == st->alttab.win) ||
-        (st->desktop_menu.win != None && w == st->desktop_menu.win)) {
+        (st->desktop_menu.win != None && w == st->desktop_menu.win) ||
+        (st->close_prompt.win != None && w == st->close_prompt.win)) {
         XMapWindow(st->dpy, w);
         return;
     }
@@ -173,7 +174,8 @@ static void handle_unmap_or_destroy(WmState *st, XEvent *ev) {
     Window w = (ev->type == DestroyNotify) ? ev->xdestroywindow.window : ev->xunmap.window;
     if (w == st->snap_preview.win ||
         (st->alttab.win != None && w == st->alttab.win) ||
-        (st->desktop_menu.win != None && w == st->desktop_menu.win)) {
+        (st->desktop_menu.win != None && w == st->desktop_menu.win) ||
+        (st->close_prompt.win != None && w == st->close_prompt.win)) {
         return;
     }
     Client *c = client_find_by_any(st->clients, w);
@@ -182,19 +184,25 @@ static void handle_unmap_or_destroy(WmState *st, XEvent *ev) {
             if (w != c->win) {
                 return;
             }
-            if (!ev->xunmap.send_event &&
-                ev->xunmap.event != c->win &&
-                ev->xunmap.event != c->plate &&
-                ev->xunmap.event != st->root) {
-                return;
-            }
-            if (!ev->xunmap.send_event && c->ignore_unmap > 0) {
-                c->ignore_unmap--;
-                return;
-            }
-            if (c->is_minimized || c->ws_hidden || c->hidden_by_show_desktop ||
-                (!c->is_sticky && c->workspace != st->cfg.current_workspace)) {
-                return;
+            /* ICCCM 4.1.4: synthetic UnmapNotify (send_event == True) signals explicit
+             * transition to WithdrawnState and must always unmanage the client, even if
+             * currently minimized or on another workspace. Non-synthetic UnmapNotify events
+             * may originate from our own XUnmapWindow/XReparentWindow calls and consume
+             * ignore_unmap instead. */
+            if (!ev->xunmap.send_event) {
+                if (ev->xunmap.event != c->win &&
+                    ev->xunmap.event != c->plate &&
+                    ev->xunmap.event != st->root) {
+                    return;
+                }
+                if (c->ignore_unmap > 0) {
+                    c->ignore_unmap--;
+                    return;
+                }
+                if (c->is_minimized || c->ws_hidden || c->hidden_by_show_desktop ||
+                    (!c->is_sticky && c->workspace != st->cfg.current_workspace)) {
+                    return;
+                }
             }
         } else if (ev->type == DestroyNotify && w != c->win) {
             return;
@@ -334,6 +342,11 @@ static void handle_randr_event(WmState *st, XEvent *ev) {
 
 void wm_handle_event(WmState *st, XEvent *ev) {
     if (!st || !ev) return;
+    if (st->close_prompt.is_visible &&
+        (ev->type != KeyPress || (!st->alttab.is_visible && !st->desktop_menu.is_visible)) &&
+        prompt_handle_event(st->dpy, &st->close_prompt, ev)) {
+        return;
+    }
     switch (ev->type) {
         case KeyPress:         ev_handle_key_press(st, ev); break;
         case KeyRelease:       ev_handle_key_release(st, ev); break;

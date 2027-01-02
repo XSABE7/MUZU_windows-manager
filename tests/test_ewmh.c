@@ -8,6 +8,241 @@
 #include "wm.h"
 #include "ewmh.h"
 
+static void test_group_leader_normal_windows_independent(void) {
+    Client *head = NULL;
+    client_add(&head, 801, CLIENT_FLOATING);
+    client_add(&head, 802, CLIENT_FLOATING);
+    Client *a = client_find(head, 801);
+    Client *b = client_find(head, 802);
+
+    assert(a->client_leader == None && a->is_group_transient == 0);
+    assert(b->client_leader == None && b->is_group_transient == 0);
+
+    a->client_leader = 0x100;
+    b->client_leader = 0x100;
+    a->is_group_transient = 0;
+    b->is_group_transient = 0;
+    a->is_modal = 1;
+    a->workspace = 0;
+    b->workspace = 0;
+
+    assert(ewmh_client_is_group_transient(a->win, None, 0x1, a->client_leader) == 0);
+    assert(ewmh_client_is_group_transient(a->win, a->win, 0x1, a->win) == 0);
+    assert(ewmh_client_is_group_transient(a->win, 0x1, 0x1, a->client_leader) == 1);
+    assert(ewmh_client_is_group_transient(a->win, 0x100, 0x1, a->client_leader) == 1);
+    assert(ewmh_client_is_group_transient(a->win, 0x999, 0x1, a->client_leader) == 0);
+
+    assert(ewmh_is_same_group_transient(a, b) == 0);
+    assert(ewmh_is_same_group_transient(b, a) == 0);
+    assert(ewmh_is_transient_descendant(a, b, head) == 0);
+    assert(ewmh_is_transient_descendant(b, a, head) == 0);
+    assert(ewmh_find_active_modal_descendant(head, b, 0) == NULL);
+
+    /* Ordinary windows sharing WM_CLIENT_LEADER do not leak layers or force stacking order. */
+    a->is_above = 1;
+    assert(ewmh_effective_client_layer(b, head) == 1);
+    Client *order[2] = { a, b };
+    a->is_above = 0;
+    ewmh_sort_clients_with_transients(order, 2, head);
+    assert(order[0] == a && order[1] == b);
+
+    client_remove(&head, 801);
+    client_remove(&head, 802);
+}
+
+static void test_group_transient_modal_redirects_focus(void) {
+    Client *head = NULL;
+    client_add(&head, 811, CLIENT_FLOATING); /* B: sibling sharing leader */
+    client_add(&head, 812, CLIENT_FLOATING); /* M: group-transient modal */
+    client_add(&head, 813, CLIENT_FLOATING); /* X: unrelated leader */
+    client_add(&head, 814, CLIENT_FLOATING); /* M2: peer group-transient modal */
+    client_add(&head, 0x100, CLIENT_FLOATING); /* L: leader window itself */
+    Client *b = client_find(head, 811);
+    Client *m = client_find(head, 812);
+    Client *x = client_find(head, 813);
+    Client *m2 = client_find(head, 814);
+    Client *l = client_find(head, 0x100);
+
+    b->client_leader = 0x100;
+    b->workspace = 0;
+    m->client_leader = 0x100;
+    m->is_group_transient = 1;
+    m->is_modal = 1;
+    m->workspace = 0;
+    x->client_leader = 0x200;
+    x->workspace = 0;
+    m2->client_leader = 0x100;
+    m2->is_group_transient = 1;
+    m2->is_modal = 0; /* keep m as the sole active modal when asserting == m */
+    m2->workspace = 0;
+    l->workspace = 0;
+
+    assert(ewmh_is_same_group_transient(m, b) == 1);
+    assert(ewmh_is_same_group_transient(m, l) == 1);
+    assert(ewmh_is_same_group_transient(m, x) == 0);
+    assert(ewmh_is_same_group_transient(m, m2) == 0);
+    assert(ewmh_is_same_group_transient(m2, m) == 0);
+    assert(ewmh_is_transient_descendant(m, b, head) == 1);
+    assert(ewmh_is_transient_descendant(b, m, head) == 0);
+    assert(ewmh_find_active_modal_descendant(head, b, 0) == m);
+    assert(ewmh_find_active_modal_descendant(head, l, 0) == m);
+    assert(ewmh_find_active_modal_descendant(head, x, 0) == NULL);
+    assert(ewmh_find_active_modal_descendant(head, m, 0) == NULL);
+
+    /* Peer group-transient modal must not mutually block m either. */
+    m2->is_modal = 1;
+    assert(ewmh_find_active_modal_descendant(head, m, 0) == NULL);
+    assert(ewmh_find_active_modal_descendant(head, m2, 0) == NULL);
+    m2->is_modal = 0;
+
+    /* Different workspace must not redirect focus. */
+    assert(ewmh_find_active_modal_descendant(head, b, 1) == NULL);
+
+    /* Group-transient dialog sorts above its group sibling. */
+    Client *arr[2] = { m, b };
+    ewmh_sort_clients_with_transients(arr, 2, head);
+    assert(arr[0] == b && arr[1] == m);
+
+    /* Group-transient dialog inherits group layer. */
+    b->is_above = 1;
+    assert(ewmh_effective_client_layer(m, head) == 2);
+
+    /* Hidden/minimized group-transient modal is skipped. */
+    m->is_minimized = 1;
+    m2->is_minimized = 1;
+    assert(ewmh_find_active_modal_descendant(head, b, 0) == NULL);
+
+    /* Explicit NULL client_leader on group-transient must not capture unrelated windows. */
+    m->is_minimized = 0;
+    m->client_leader = None;
+    assert(ewmh_is_same_group_transient(m, b) == 0);
+    assert(ewmh_find_active_modal_descendant(head, b, 0) == NULL);
+
+    client_remove(&head, 811);
+    client_remove(&head, 812);
+    client_remove(&head, 813);
+    client_remove(&head, 814);
+    client_remove(&head, 0x100);
+}
+
+static void test_multilevel_nested_modal_picks_deepest(void) {
+    Client *head = NULL;
+    client_add(&head, 821, CLIENT_FLOATING); /* P */
+    client_add(&head, 822, CLIENT_FLOATING); /* M1 */
+    client_add(&head, 823, CLIENT_FLOATING); /* M2 */
+    Client *p = client_find(head, 821);
+    Client *m1 = client_find(head, 822);
+    Client *m2 = client_find(head, 823);
+
+    p->workspace = 0;
+    m1->workspace = 0;
+    m1->transient_for = p->win;
+    m1->is_modal = 1;
+    m2->workspace = 0;
+    m2->transient_for = m1->win;
+    m2->is_modal = 1;
+
+    assert(ewmh_find_active_modal_descendant(head, p, 0) == m2);
+    m2->is_minimized = 1;
+    assert(ewmh_find_active_modal_descendant(head, p, 0) == m1);
+    m2->is_minimized = 0;
+    m2->ws_hidden = 1;
+    assert(ewmh_find_active_modal_descendant(head, p, 0) == m1);
+    m2->ws_hidden = 0;
+    m2->hidden_by_show_desktop = 1;
+    assert(ewmh_find_active_modal_descendant(head, p, 0) == m1);
+
+    /* Explicit modal child stacked on top of a group-transient modal picks deepest (M2). */
+    p->client_leader = 0x300;
+    m1->client_leader = 0x300;
+    m1->transient_for = None;
+    m1->is_group_transient = 1;
+    m2->hidden_by_show_desktop = 0;
+    assert(ewmh_find_active_modal_descendant(head, p, 0) == m2);
+    m2->is_minimized = 1;
+    assert(ewmh_find_active_modal_descendant(head, p, 0) == m1);
+
+    client_remove(&head, 821);
+    client_remove(&head, 822);
+    client_remove(&head, 823);
+}
+
+static void test_group_transient_cross_workspace_no_bridge(void) {
+    Client *head = NULL;
+    client_add(&head, 841, CLIENT_FLOATING); /* B: sibling on ws 0 */
+    client_add(&head, 842, CLIENT_FLOATING); /* M1: group-transient dialog on ws 1 */
+    client_add(&head, 843, CLIENT_FLOATING); /* M2: modal child of M1 on ws 0 */
+    Client *b = client_find(head, 841);
+    Client *m1 = client_find(head, 842);
+    Client *m2 = client_find(head, 843);
+
+    b->client_leader = 0x400;
+    b->workspace = 0;
+    m1->client_leader = 0x400;
+    m1->is_group_transient = 1;
+    m1->workspace = 1;
+    m2->client_leader = 0x400;
+    m2->transient_for = m1->win;
+    m2->is_modal = 1;
+    m2->workspace = 0;
+
+    /* Off-workspace group-transient M1 (ws 1) must NOT bridge M2 (ws 0) to B (ws 0) */
+    assert(ewmh_is_transient_descendant(m1, b, head) == 0);
+    assert(ewmh_is_transient_descendant(m2, b, head) == 0);
+    assert(ewmh_find_active_modal_descendant(head, b, 0) == NULL);
+
+    /* Moving M1 onto ws 0 or making it sticky restores the bridge */
+    m1->is_sticky = 1;
+    assert(ewmh_is_transient_descendant(m1, b, head) == 1);
+    assert(ewmh_is_transient_descendant(m2, b, head) == 1);
+    assert(ewmh_find_active_modal_descendant(head, b, 0) == m2);
+
+    m1->is_sticky = 0;
+    m1->workspace = 0;
+    assert(ewmh_is_transient_descendant(m2, b, head) == 1);
+    assert(ewmh_find_active_modal_descendant(head, b, 0) == m2);
+
+    client_remove(&head, 841);
+    client_remove(&head, 842);
+    client_remove(&head, 843);
+}
+
+static void test_circular_transient_no_hang(void) {
+    Client *head = NULL;
+    client_add(&head, 831, CLIENT_FLOATING); /* A */
+    client_add(&head, 832, CLIENT_FLOATING); /* B */
+    client_add(&head, 833, CLIENT_FLOATING); /* C */
+    Client *a = client_find(head, 831);
+    Client *b = client_find(head, 832);
+    Client *c = client_find(head, 833);
+
+    a->transient_for = b->win;
+    b->transient_for = c->win;
+    c->transient_for = a->win;
+    a->is_modal = 1;
+    b->is_modal = 1;
+    c->is_modal = 1;
+    a->workspace = 0;
+    b->workspace = 0;
+    c->workspace = 0;
+    c->is_above = 1;
+
+    assert(ewmh_effective_client_layer(a, head) == 2);
+    assert(ewmh_effective_client_layer(b, head) == 2);
+    assert(ewmh_effective_client_layer(c, head) == 2);
+
+    Client *cyc[3] = { c, b, a };
+    ewmh_sort_clients_with_transients(cyc, 3, head);
+    assert(cyc[0] != NULL && cyc[1] != NULL && cyc[2] != NULL);
+
+    Client *m = ewmh_find_active_modal_descendant(head, a, 0);
+    assert(m == b || m == c);
+
+    client_remove(&head, 831);
+    client_remove(&head, 832);
+    client_remove(&head, 833);
+}
+
 int main(void) {
     // Test 1: _NET_WM_STATE action resolution (0=REMOVE, 1=ADD, 2=TOGGLE)
     assert(ewmh_resolve_state_action(0, 1) == 0);
@@ -455,6 +690,125 @@ int main(void) {
     assert(client_is_hidden(&sd) == 1);
     assert(client_is_hidden(NULL) == 1);
 
+    // Test 21: _NET_DESKTOP_LAYOUT parsing and coordinate mapping
+    DesktopLayout dl;
+    memset(&dl, 0, sizeof(dl));
+    long dl_bad_neg[4] = { 0, -1, 2, 0 };
+    assert(ewmh_parse_desktop_layout(dl_bad_neg, 4, &dl) == 0 && dl.valid == 0);
+    long dl_bad_zero[4] = { 0, 0, 0, 0 };
+    assert(ewmh_parse_desktop_layout(dl_bad_zero, 4, &dl) == 0 && dl.valid == 0);
+    long dl_bad_ovf[4] = { 0, 100000, 2, 0 };
+    assert(ewmh_parse_desktop_layout(dl_bad_ovf, 4, &dl) == 0 && dl.valid == 0);
+    long dl_bad_ori[4] = { 2, 2, 2, 0 };
+    assert(ewmh_parse_desktop_layout(dl_bad_ori, 4, &dl) == 0 && dl.valid == 0);
+    long dl_bad_corner[4] = { 0, 2, 2, 4 };
+    assert(ewmh_parse_desktop_layout(dl_bad_corner, 4, &dl) == 0 && dl.valid == 0);
+    assert(ewmh_parse_desktop_layout(NULL, 4, &dl) == 0);
+    long dl_short[2] = { 0, 2 };
+    assert(ewmh_parse_desktop_layout(dl_short, 2, &dl) == 0);
+
+    // Auto-compute cols when cols == 0
+    long dl_auto_cols[4] = { 0, 0, 2, 0 };
+    assert(ewmh_parse_desktop_layout(dl_auto_cols, 4, &dl) == 1 && dl.valid == 1);
+    assert(dl.cols == 0 && dl.rows == 2 && dl.orientation == 0 && dl.starting_corner == 0);
+    int dcol = -1, drow = -1;
+    assert(ewmh_desktop_layout_coords(&dl, 5, 4, &dcol, &drow) == 1);
+    assert(dcol == 1 && drow == 1); /* 3x2 grid: 0=(0,0) 1=(1,0) 2=(2,0) 3=(0,1) 4=(1,1) */
+
+    // Auto-compute rows when rows == 0 (and 3-item property defaults starting_corner=0)
+    long dl_auto_rows[3] = { 0, 2, 0 };
+    assert(ewmh_parse_desktop_layout(dl_auto_rows, 3, &dl) == 1 && dl.valid == 1);
+    assert(dl.cols == 2 && dl.rows == 0 && dl.starting_corner == 0);
+    assert(ewmh_desktop_layout_coords(&dl, 5, 4, &dcol, &drow) == 1);
+    assert(dcol == 0 && drow == 2); /* 2x3 grid: 4=(0,2) */
+
+    // HORZ & VERT across all 4 starting corners on 2x2 grid
+    long dl_h_tl[4] = { 0, 2, 2, 0 };
+    assert(ewmh_parse_desktop_layout(dl_h_tl, 4, &dl) == 1);
+    assert(ewmh_desktop_layout_coords(&dl, 4, 1, &dcol, &drow) == 1 && dcol == 1 && drow == 0);
+    long dl_h_tr[4] = { 0, 2, 2, 1 };
+    assert(ewmh_parse_desktop_layout(dl_h_tr, 4, &dl) == 1);
+    assert(ewmh_desktop_layout_coords(&dl, 4, 0, &dcol, &drow) == 1 && dcol == 1 && drow == 0);
+    long dl_h_br[4] = { 0, 2, 2, 2 };
+    assert(ewmh_parse_desktop_layout(dl_h_br, 4, &dl) == 1);
+    assert(ewmh_desktop_layout_coords(&dl, 4, 0, &dcol, &drow) == 1 && dcol == 1 && drow == 1);
+    long dl_h_bl[4] = { 0, 2, 2, 3 };
+    assert(ewmh_parse_desktop_layout(dl_h_bl, 4, &dl) == 1);
+    assert(ewmh_desktop_layout_coords(&dl, 4, 0, &dcol, &drow) == 1 && dcol == 0 && drow == 1);
+
+    long dl_v_tl[4] = { 1, 2, 2, 0 };
+    assert(ewmh_parse_desktop_layout(dl_v_tl, 4, &dl) == 1);
+    assert(ewmh_desktop_layout_coords(&dl, 4, 1, &dcol, &drow) == 1 && dcol == 0 && drow == 1);
+    long dl_v_tr[4] = { 1, 2, 2, 1 };
+    assert(ewmh_parse_desktop_layout(dl_v_tr, 4, &dl) == 1);
+    assert(ewmh_desktop_layout_coords(&dl, 4, 1, &dcol, &drow) == 1 && dcol == 1 && drow == 1);
+    long dl_v_br[4] = { 1, 2, 2, 2 };
+    assert(ewmh_parse_desktop_layout(dl_v_br, 4, &dl) == 1);
+    assert(ewmh_desktop_layout_coords(&dl, 4, 1, &dcol, &drow) == 1 && dcol == 1 && drow == 0);
+    long dl_v_bl[4] = { 1, 2, 2, 3 };
+    assert(ewmh_parse_desktop_layout(dl_v_bl, 4, &dl) == 1);
+    assert(ewmh_desktop_layout_coords(&dl, 4, 1, &dcol, &drow) == 1 && dcol == 0 && drow == 0);
+    // Out-of-capacity workspace rejected
+    assert(ewmh_desktop_layout_coords(&dl, 5, 4, &dcol, &drow) == 0);
+    ewmh_read_desktop_layout(NULL, None, None, &dl);
+    assert(dl.valid == 0);
+
+    // Test 22: _NET_WM_ICON_GEOMETRY parsing
+    int igx = 0, igy = 0, igw = 0, igh = 0;
+    long ig_ok[4] = { 120, 1040, 48, 36 };
+    assert(ewmh_parse_icon_geometry(ig_ok, 4, &igx, &igy, &igw, &igh) == 1);
+    assert(igx == 120 && igy == 1040 && igw == 48 && igh == 36);
+    long ig_neg_w[4] = { 10, 10, -5, 20 };
+    assert(ewmh_parse_icon_geometry(ig_neg_w, 4, &igx, &igy, &igw, &igh) == 0);
+    long ig_zero_w[4] = { 10, 10, 0, 20 };
+    assert(ewmh_parse_icon_geometry(ig_zero_w, 4, &igx, &igy, &igw, &igh) == 0);
+    long ig_zero_h[4] = { 10, 10, 20, 0 };
+    assert(ewmh_parse_icon_geometry(ig_zero_h, 4, &igx, &igy, &igw, &igh) == 0);
+    assert(ewmh_parse_icon_geometry(ig_ok, 3, &igx, &igy, &igw, &igh) == 0);
+    assert(ewmh_parse_icon_geometry(NULL, 4, &igx, &igy, &igw, &igh) == 0);
+    ewmh_read_icon_geometry(NULL, c, None);
+    assert(c->has_icon_geom == 0);
+
+    // Test 23: _NET_WM_VISIBLE_NAME publication predicate
+    assert(ewmh_should_publish_visible_name("Terminal", "Terminal") == 0);
+    assert(ewmh_should_publish_visible_name("Long Thai Title...", "Long Thai") == 1);
+    assert(ewmh_should_publish_visible_name(NULL, "MUZUwm Window") == 1);
+    assert(ewmh_should_publish_visible_name("", "Fallback WM_NAME") == 1);
+    assert(ewmh_should_publish_visible_name("Terminal", NULL) == 0);
+    assert(ewmh_should_publish_visible_name("Terminal", "") == 0);
+    ewmh_sync_visible_name(NULL, None, None, None, "a", "b");
+
+    // Test 24: _NET_WM_STATE_SHADED parsing (add/remove/toggle) and fullscreen preserves saved_shade_h
+    {
+        const Atom A_ABV = 20, A_BLW = 21, A_STK = 22, A_ATT = 23, A_STB = 24, A_SPG = 25, A_MOD = 26, A_SHD = 27;
+        EwmhExtStateFlags es = ewmh_parse_ext_state_atoms_ex2(
+            A_SHD, None, A_ABV, A_BLW, A_STK, A_ATT, A_STB, A_SPG, A_MOD, A_SHD);
+        assert(es.has_shaded == 1 && es.has_modal == 0 && es.has_above == 0);
+        EwmhExtStateFlags es2 = ewmh_parse_ext_state_atoms_ex2(
+            A_MOD, A_SHD, A_ABV, A_BLW, A_STK, A_ATT, A_STB, A_SPG, A_MOD, A_SHD);
+        assert(es2.has_shaded == 1 && es2.has_modal == 1);
+        EwmhExtStateFlags es3 = ewmh_parse_ext_state_atoms_ex2(
+            A_OTHER, None, A_ABV, A_BLW, A_STK, A_ATT, A_STB, A_SPG, A_MOD, A_SHD);
+        assert(es3.has_shaded == 0);
+        // Add / Remove / Toggle semantics for shaded state
+        assert(ewmh_resolve_state_action(1, 0) == 1);
+        assert(ewmh_resolve_state_action(0, 1) == 0);
+        assert(ewmh_resolve_state_action(2, 0) == 1);
+        assert(ewmh_resolve_state_action(2, 1) == 0);
+
+        // Fullscreen while shaded must not overwrite saved_shade_h
+        c->is_fullscreen = 0;
+        c->is_shaded = 1;
+        c->height = 420;
+        c->saved_shade_h = 420;
+        ewmh_apply_fullscreen(NULL, c, &cfg, 1);
+        assert(c->is_fullscreen == 1 && c->height == cfg.screen_height);
+        assert(c->saved_shade_h == 420 && c->is_shaded == 1);
+        ewmh_apply_fullscreen(NULL, c, &cfg, 0);
+        assert(c->is_fullscreen == 0 && c->height == 420);
+        assert(c->saved_shade_h == 420 && c->is_shaded == 1);
+    }
+
     client_remove(&t_head, 701);
     client_remove(&t_head, 702);
     client_remove(&t_head, 703);
@@ -462,6 +816,13 @@ int main(void) {
     client_remove(&t_head, 705);
 
     client_remove(&head, 501);
+
+    test_group_leader_normal_windows_independent();
+    test_group_transient_modal_redirects_focus();
+    test_group_transient_cross_workspace_no_bridge();
+    test_multilevel_nested_modal_picks_deepest();
+    test_circular_transient_no_hang();
+
     printf("test_ewmh passed!\n");
     return 0;
 }

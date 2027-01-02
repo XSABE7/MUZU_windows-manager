@@ -2,6 +2,7 @@
 // MODIFINE AND PR ARE OPEN WITH APPOVE BY peachyX86SABE7 ONLY
 
 #include <stdint.h>
+#include <string.h>
 #include <X11/Xatom.h>
 #include <X11/Xutil.h>
 #include "ewmh.h"
@@ -112,11 +113,11 @@ EwmhStateFlags ewmh_parse_state_atoms(Atom prop1, Atom prop2,
     return flags;
 }
 
-EwmhExtStateFlags ewmh_parse_ext_state_atoms_ex(Atom prop1, Atom prop2,
-                                                Atom a_above, Atom a_below, Atom a_sticky,
-                                                Atom a_attention, Atom a_skip_tb, Atom a_skip_pager,
-                                                Atom a_modal) {
-    EwmhExtStateFlags flags = {0, 0, 0, 0, 0, 0, 0};
+EwmhExtStateFlags ewmh_parse_ext_state_atoms_ex2(Atom prop1, Atom prop2,
+                                                 Atom a_above, Atom a_below, Atom a_sticky,
+                                                 Atom a_attention, Atom a_skip_tb, Atom a_skip_pager,
+                                                 Atom a_modal, Atom a_shaded) {
+    EwmhExtStateFlags flags = {0, 0, 0, 0, 0, 0, 0, 0};
     Atom props[2] = { prop1, prop2 };
     for (int i = 0; i < 2; i++) {
         Atom p = props[i];
@@ -128,8 +129,18 @@ EwmhExtStateFlags ewmh_parse_ext_state_atoms_ex(Atom prop1, Atom prop2,
         if (a_skip_tb != None && p == a_skip_tb) flags.has_skip_taskbar = 1;
         if (a_skip_pager != None && p == a_skip_pager) flags.has_skip_pager = 1;
         if (a_modal != None && p == a_modal) flags.has_modal = 1;
+        if (a_shaded != None && p == a_shaded) flags.has_shaded = 1;
     }
     return flags;
+}
+
+EwmhExtStateFlags ewmh_parse_ext_state_atoms_ex(Atom prop1, Atom prop2,
+                                                Atom a_above, Atom a_below, Atom a_sticky,
+                                                Atom a_attention, Atom a_skip_tb, Atom a_skip_pager,
+                                                Atom a_modal) {
+    return ewmh_parse_ext_state_atoms_ex2(prop1, prop2, a_above, a_below, a_sticky,
+                                          a_attention, a_skip_tb, a_skip_pager,
+                                          a_modal, None);
 }
 
 EwmhExtStateFlags ewmh_parse_ext_state_atoms(Atom prop1, Atom prop2,
@@ -180,69 +191,151 @@ void ewmh_sort_clients_by_layer(Client **list, int count) {
     }
 }
 
+int ewmh_client_is_group_transient(Window win, Window transient_for, Window root, Window client_leader) {
+    if (transient_for == None || transient_for == win) return 0;
+    if (root != None && transient_for == root) return 1;
+    if (client_leader != None && transient_for == client_leader) return 1;
+    return 0;
+}
+
+int ewmh_is_same_group_transient(const Client *candidate, const Client *target) {
+    if (!candidate || !target || candidate == target) return 0;
+    if (!candidate->is_group_transient) return 0;
+    if (candidate->client_leader == None) return 0;
+    if (target->is_group_transient) return 0;
+    return (target->client_leader == candidate->client_leader ||
+            target->win == candidate->client_leader) ? 1 : 0;
+}
+
 int ewmh_effective_client_layer(const Client *c, Client *all) {
     int best = ewmh_client_layer(c);
-    if (!c || c->transient_for == None || !all) return best;
-    const Client *visited[64];
-    int vcount = 0;
-    visited[vcount++] = c;
-    Window parent_win = c->transient_for;
-    while (parent_win != None && vcount < 64) {
-        Client *p = client_find(all, parent_win);
-        if (!p) break;
-        int seen = 0;
-        for (int i = 0; i < vcount; i++) {
-            if (visited[i] == p) { seen = 1; break; }
+    if (!c || !all) return best;
+    if (c->transient_for == None && !c->is_group_transient) return best;
+    const Client *queue[64];
+    int qhead = 0, qtail = 0;
+    queue[qtail++] = c;
+    while (qhead < qtail) {
+        const Client *cur = queue[qhead++];
+        if (cur->transient_for != None) {
+            Client *p = client_find(all, cur->transient_for);
+            if (p) {
+                int seen = 0;
+                for (int i = 0; i < qtail; i++) {
+                    if (queue[i] == p) { seen = 1; break; }
+                }
+                if (!seen && qtail < 64) {
+                    queue[qtail++] = p;
+                    int pl = ewmh_client_layer(p);
+                    if (pl > best) best = pl;
+                }
+            }
         }
-        if (seen) break;
-        visited[vcount++] = p;
-        int pl = ewmh_client_layer(p);
-        if (pl > best) best = pl;
-        parent_win = p->transient_for;
+        if (cur->is_group_transient) {
+            for (Client *p = all; p; p = p->next) {
+                if (!ewmh_is_same_group_transient(cur, p)) continue;
+                if (!p->is_sticky && !cur->is_sticky && p->workspace != cur->workspace) continue;
+                int seen = 0;
+                for (int i = 0; i < qtail; i++) {
+                    if (queue[i] == p) { seen = 1; break; }
+                }
+                if (!seen && qtail < 64) {
+                    queue[qtail++] = p;
+                    int pl = ewmh_client_layer(p);
+                    if (pl > best) best = pl;
+                }
+            }
+        }
     }
     return best;
 }
 
 int ewmh_is_transient_descendant(const Client *child, const Client *ancestor, Client *all) {
     if (!child || !ancestor || child == ancestor || !all) return 0;
-    const Client *visited[64];
-    int vcount = 0;
-    visited[vcount++] = child;
-    Window parent_win = child->transient_for;
-    while (parent_win != None && vcount < 64) {
-        if (parent_win == ancestor->win) return 1;
-        Client *p = client_find(all, parent_win);
-        if (!p) break;
-        int seen = 0;
-        for (int i = 0; i < vcount; i++) {
-            if (visited[i] == p) { seen = 1; break; }
+    const Client *queue[64];
+    int qhead = 0, qtail = 0;
+    queue[qtail++] = child;
+    while (qhead < qtail) {
+        const Client *cur = queue[qhead++];
+        if (cur->transient_for != None) {
+            if (cur->transient_for == ancestor->win) return 1;
+            Client *p = client_find(all, cur->transient_for);
+            if (p) {
+                int seen = 0;
+                for (int i = 0; i < qtail; i++) {
+                    if (queue[i] == p) { seen = 1; break; }
+                }
+                if (!seen && qtail < 64) {
+                    queue[qtail++] = p;
+                }
+            }
         }
-        if (seen) break;
-        visited[vcount++] = p;
-        parent_win = p->transient_for;
+        if (cur->is_group_transient) {
+            if (ewmh_is_same_group_transient(cur, ancestor) &&
+                (ancestor->is_sticky || cur->is_sticky || ancestor->workspace == cur->workspace)) {
+                return 1;
+            }
+            for (Client *p = all; p; p = p->next) {
+                if (!ewmh_is_same_group_transient(cur, p)) continue;
+                if (!p->is_sticky && !cur->is_sticky && p->workspace != cur->workspace) continue;
+                int seen = 0;
+                for (int i = 0; i < qtail; i++) {
+                    if (queue[i] == p) { seen = 1; break; }
+                }
+                if (!seen && qtail < 64) {
+                    queue[qtail++] = p;
+                }
+            }
+        }
     }
     return 0;
 }
 
 static int transient_ancestor_depth(const Client *c, const Client *root, Client *all) {
-    if (!c || !root || !all) return -1;
-    const Client *visited[64];
-    int vcount = 0;
-    int depth = 0;
-    visited[vcount++] = c;
-    Window parent_win = c->transient_for;
-    while (parent_win != None && vcount < 64) {
-        depth++;
-        if (parent_win == root->win) return depth;
-        Client *p = client_find(all, parent_win);
-        if (!p) break;
-        int seen = 0;
-        for (int i = 0; i < vcount; i++) {
-            if (visited[i] == p) { seen = 1; break; }
+    if (!c || !root || !all || c == root) return -1;
+    const Client *queue[64];
+    int depths[64];
+    int qhead = 0, qtail = 0;
+    queue[qtail] = c;
+    depths[qtail] = 0;
+    qtail++;
+    while (qhead < qtail) {
+        const Client *cur = queue[qhead];
+        int cur_d = depths[qhead];
+        qhead++;
+        if (cur->transient_for != None) {
+            if (cur->transient_for == root->win) return cur_d + 1;
+            Client *p = client_find(all, cur->transient_for);
+            if (p) {
+                int seen = 0;
+                for (int i = 0; i < qtail; i++) {
+                    if (queue[i] == p) { seen = 1; break; }
+                }
+                if (!seen && qtail < 64) {
+                    queue[qtail] = p;
+                    depths[qtail] = cur_d + 1;
+                    qtail++;
+                }
+            }
         }
-        if (seen) break;
-        visited[vcount++] = p;
-        parent_win = p->transient_for;
+        if (cur->is_group_transient) {
+            if (ewmh_is_same_group_transient(cur, root) &&
+                (root->is_sticky || cur->is_sticky || root->workspace == cur->workspace)) {
+                return cur_d + 1;
+            }
+            for (Client *p = all; p; p = p->next) {
+                if (!ewmh_is_same_group_transient(cur, p)) continue;
+                if (!p->is_sticky && !cur->is_sticky && p->workspace != cur->workspace) continue;
+                int seen = 0;
+                for (int i = 0; i < qtail; i++) {
+                    if (queue[i] == p) { seen = 1; break; }
+                }
+                if (!seen && qtail < 64) {
+                    queue[qtail] = p;
+                    depths[qtail] = cur_d + 1;
+                    qtail++;
+                }
+            }
+        }
     }
     return -1;
 }
@@ -252,7 +345,7 @@ Client *ewmh_find_active_modal_descendant(Client *all, const Client *parent, int
     Client *best = NULL;
     int best_depth = 0;
     for (Client *c = all; c; c = c->next) {
-        if (c == parent || !c->is_modal || c->is_minimized || c->ws_hidden) continue;
+        if (c == parent || !c->is_modal || client_is_hidden(c)) continue;
         if (!c->is_sticky && c->workspace != current_ws) continue;
         int d = transient_ancestor_depth(c, parent, all);
         if (d > best_depth) {
@@ -492,6 +585,7 @@ void ewmh_sync_client_state_all(Display *dpy, const Client *c) {
     if (c->skip_taskbar) atoms[count++] = at->net_wm_state_skip_taskbar;
     if (c->skip_pager) atoms[count++] = at->net_wm_state_skip_pager;
     if (c->is_modal) atoms[count++] = at->net_wm_state_modal;
+    if (c->is_shaded) atoms[count++] = at->net_wm_state_shaded;
 
     if (count == 0) {
         XDeleteProperty(dpy, c->win, at->net_wm_state);
@@ -629,12 +723,13 @@ void ewmh_set_allowed_actions_mwm(Display *dpy, Window win, int can_fullscreen,
                                   unsigned int mwm_funcs) {
     if (!dpy || win == None) return;
     const EwmhAtoms *at = ewmh_atoms(dpy);
-    Atom atoms[11];
+    Atom atoms[12];
     int count = 0;
     if (mwm_funcs & MWM_ALLOW_MOVE) atoms[count++] = at->net_action_move;
     if (mwm_funcs & MWM_ALLOW_MIN) atoms[count++] = at->net_action_min;
     if (mwm_funcs & MWM_ALLOW_CLOSE) atoms[count++] = at->net_action_close;
     atoms[count++] = at->net_action_desk;
+    atoms[count++] = at->net_action_shade;
     atoms[count++] = at->net_action_above;
     atoms[count++] = at->net_action_below;
     atoms[count++] = at->net_action_stick;
@@ -837,4 +932,155 @@ void ewmh_set_active_window(Display *dpy, Window root, Window win) {
     const EwmhAtoms *at = ewmh_atoms(dpy);
     XChangeProperty(dpy, root, at->net_active, XA_WINDOW, 32, PropModeReplace,
                     (unsigned char *)&win, 1);
+}
+
+int ewmh_parse_desktop_layout(const long *vals, unsigned long nitems, DesktopLayout *out) {
+    if (!out) return 0;
+    memset(out, 0, sizeof(*out));
+    if (!vals || nitems < 3) return 0;
+
+    long ori = vals[0];
+    long cols = vals[1];
+    long rows = vals[2];
+    long corner = (nitems >= 4) ? vals[3] : EWMH_CORNER_TOPLEFT;
+
+    if (ori != EWMH_ORIENTATION_HORZ && ori != EWMH_ORIENTATION_VERT) return 0;
+    if (cols < 0 || rows < 0 || cols > 1024 || rows > 1024) return 0;
+    if (cols == 0 && rows == 0) return 0;
+    if (corner < EWMH_CORNER_TOPLEFT || corner > EWMH_CORNER_BOTTOMLEFT) return 0;
+
+    out->orientation = (int)ori;
+    out->cols = (int)cols;
+    out->rows = (int)rows;
+    out->starting_corner = (int)corner;
+    out->valid = 1;
+    return 1;
+}
+
+int ewmh_desktop_layout_coords(const DesktopLayout *layout, int num_desktops, int ws,
+                               int *out_col, int *out_row) {
+    if (!layout || !layout->valid || num_desktops <= 0 || ws < 0 || ws >= num_desktops) return 0;
+
+    int cols = layout->cols;
+    int rows = layout->rows;
+    if (cols < 0 || rows < 0 || (cols == 0 && rows == 0)) return 0;
+    if (cols == 0) cols = (num_desktops + rows - 1) / rows;
+    if (rows == 0) rows = (num_desktops + cols - 1) / cols;
+    if (cols <= 0 || rows <= 0) return 0;
+
+    int col = 0;
+    int row = 0;
+    if (layout->orientation == EWMH_ORIENTATION_VERT) {
+        col = ws / rows;
+        row = ws % rows;
+    } else {
+        row = ws / cols;
+        col = ws % cols;
+    }
+
+    switch (layout->starting_corner) {
+        case EWMH_CORNER_TOPLEFT:
+            break;
+        case EWMH_CORNER_TOPRIGHT:
+            col = cols - 1 - col;
+            break;
+        case EWMH_CORNER_BOTTOMRIGHT:
+            col = cols - 1 - col;
+            row = rows - 1 - row;
+            break;
+        case EWMH_CORNER_BOTTOMLEFT:
+            row = rows - 1 - row;
+            break;
+        default:
+            return 0;
+    }
+
+    if (col < 0 || col >= cols || row < 0 || row >= rows) return 0;
+    if (out_col) *out_col = col;
+    if (out_row) *out_row = row;
+    return 1;
+}
+
+int ewmh_parse_icon_geometry(const long *vals, unsigned long nitems,
+                             int *ox, int *oy, int *ow, int *oh) {
+    if (!vals || nitems < 4) return 0;
+    long x = vals[0];
+    long y = vals[1];
+    long w = vals[2];
+    long h = vals[3];
+    if (w <= 0 || h <= 0 || w > 16384 || h > 16384) return 0;
+    if (x < -32768 || x > 32768 || y < -32768 || y > 32768) return 0;
+
+    if (ox) *ox = (int)x;
+    if (oy) *oy = (int)y;
+    if (ow) *ow = (int)w;
+    if (oh) *oh = (int)h;
+    return 1;
+}
+
+int ewmh_should_publish_visible_name(const char *raw_net_wm_name, const char *displayed_title) {
+    if (!displayed_title || displayed_title[0] == '\0') return 0;
+    if (!raw_net_wm_name || raw_net_wm_name[0] == '\0') return 1;
+    return (strcmp(raw_net_wm_name, displayed_title) != 0) ? 1 : 0;
+}
+
+void ewmh_sync_visible_name(Display *dpy, Window win, Atom visible_atom, Atom utf8_atom,
+                            const char *raw_net_wm_name, const char *displayed_title) {
+    if (!dpy || win == None || visible_atom == None) return;
+    if (ewmh_should_publish_visible_name(raw_net_wm_name, displayed_title)) {
+        if (utf8_atom == None) return;
+        XChangeProperty(dpy, win, visible_atom, utf8_atom, 8, PropModeReplace,
+                        (const unsigned char *)displayed_title, (int)strlen(displayed_title));
+    } else {
+        XDeleteProperty(dpy, win, visible_atom);
+    }
+}
+
+void ewmh_read_desktop_layout(Display *dpy, Window root, Atom atom, DesktopLayout *out) {
+    if (!out) return;
+    memset(out, 0, sizeof(*out));
+    if (!dpy || root == None || atom == None) return;
+
+    Atom actual_type = None;
+    int actual_format = 0;
+    unsigned long nitems = 0, bytes_after = 0;
+    unsigned char *prop = NULL;
+    if (XGetWindowProperty(dpy, root, atom, 0, 4L, False, XA_CARDINAL,
+                           &actual_type, &actual_format, &nitems, &bytes_after,
+                           &prop) == Success && prop) {
+        if (actual_type == XA_CARDINAL && actual_format == 32 && nitems >= 3) {
+            ewmh_parse_desktop_layout((const long *)prop, nitems, out);
+        }
+        XFree(prop);
+    }
+}
+
+void ewmh_read_icon_geometry(Display *dpy, Client *c, Atom atom) {
+    if (!c) return;
+    c->has_icon_geom = 0;
+    c->icon_geom_x = 0;
+    c->icon_geom_y = 0;
+    c->icon_geom_w = 0;
+    c->icon_geom_h = 0;
+    if (!dpy || c->win == None || atom == None) return;
+
+    Atom actual_type = None;
+    int actual_format = 0;
+    unsigned long nitems = 0, bytes_after = 0;
+    unsigned char *prop = NULL;
+    if (XGetWindowProperty(dpy, c->win, atom, 0, 4L, False, XA_CARDINAL,
+                           &actual_type, &actual_format, &nitems, &bytes_after,
+                           &prop) == Success && prop) {
+        if (actual_type == XA_CARDINAL && actual_format == 32 && nitems >= 4) {
+            int gx = 0, gy = 0, gw = 0, gh = 0;
+            if (ewmh_parse_icon_geometry((const long *)prop, nitems, &gx, &gy, &gw, &gh)) {
+                c->icon_geom_x = gx;
+                c->icon_geom_y = gy;
+                c->icon_geom_w = gw;
+                c->icon_geom_h = gh;
+                c->has_icon_geom = 1;
+            }
+        }
+        XFree(prop);
+    }
 }

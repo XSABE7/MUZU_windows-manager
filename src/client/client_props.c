@@ -91,6 +91,35 @@ void client_sanitize_title(char *out_buf, size_t maxlen, const char *raw_title) 
     }
 }
 
+size_t client_utf8_truncate_len(const char *s, size_t max_bytes) {
+    if (!s || max_bytes == 0) return 0;
+
+    size_t len = 0;
+    while (len < max_bytes && s[len] != '\0') {
+        len++;
+    }
+    if (len == 0) return 0;
+
+    size_t back = len;
+    while (back > 0 && ((unsigned char)s[back - 1] & 0xC0) == 0x80) {
+        back--;
+    }
+    if (back == 0) return 0;
+
+    unsigned char lead = (unsigned char)s[back - 1];
+    size_t need = 0;
+    if ((lead & 0x80) == 0x00)      need = 1;
+    else if ((lead & 0xE0) == 0xC0) need = 2;
+    else if ((lead & 0xF0) == 0xE0) need = 3;
+    else if ((lead & 0xF8) == 0xF0) need = 4;
+    else return back - 1;
+
+    if ((back - 1) + need > len) {
+        return back - 1;
+    }
+    return len;
+}
+
 int client_copy_utf8_prop(char *out_buf, size_t maxlen, const unsigned char *prop,
                           unsigned long nitems, Atom actual_type, int actual_format, Atom utf8_string) {
     if (!out_buf || maxlen == 0 || !prop || nitems == 0) return 0;
@@ -103,6 +132,10 @@ int client_copy_utf8_prop(char *out_buf, size_t maxlen, const unsigned char *pro
         actual_len++;
     }
     out_buf[actual_len] = '\0';
+    if (actual_len > 0) {
+        actual_len = client_utf8_truncate_len(out_buf, actual_len);
+        out_buf[actual_len] = '\0';
+    }
     if (actual_len == 0) {
         client_sanitize_title(out_buf, maxlen, NULL);
     }

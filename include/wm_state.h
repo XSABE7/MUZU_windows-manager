@@ -8,12 +8,14 @@
 #include <X11/Xlib.h>
 #include "wm.h"
 #include "atoms.h"
+#include "ewmh.h"
 #include "monitors.h"
 #include "config_rules.h"
 #include "struts.h"
 #include "snap_preview.h"
 #include "menu.h"
 #include "alttab.h"
+#include "prompt.h"
 #include "bsp.h"
 #include "workspace.h"
 #include "startup_notify.h"
@@ -48,6 +50,7 @@ typedef struct WmState {
     Monitor monitors[MAX_MONITORS];
     int monitor_count;
     LayoutConfig cfg;
+    DesktopLayout desktop_layout;
     int num_workspaces;
     StrutList *strut_list;
 
@@ -59,6 +62,7 @@ typedef struct WmState {
     SnapPreview snap_preview;
     Menu desktop_menu;
     AltTab alttab;
+    PromptDialog close_prompt;
     GtkTheme theme;
     RrInstance *rr_inst;
     RrTheme *ob_theme;

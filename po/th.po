@@ -1,0 +1,287 @@
+# Thai translation for MUZUwm.
+# Copyright (C) 2027 MUZUwm contributors
+# This file is distributed under the same license as the MUZUwm package.
+#
+msgid ""
+msgstr ""
+"Project-Id-Version: muzuwm\n"
+"Report-Msgid-Bugs-To: \n"
+"POT-Creation-Date: 2027-01-02 12:41+0700\n"
+"PO-Revision-Date: 2027-01-02 12:20+0700\n"
+"Last-Translator: MUZUwm Team\n"
+"Language-Team: Thai\n"
+"Language: th\n"
+"MIME-Version: 1.0\n"
+"Content-Type: text/plain; charset=UTF-8\n"
+"Content-Transfer-Encoding: 8bit\n"
+"Plural-Forms: nplurals=1; plural=0;\n"
+
+#: src/core/main.c:628
+msgid "Terminal"
+msgstr "เทอร์มินัล"
+
+#: src/core/main.c:629
+msgid "Internet"
+msgstr "อินเทอร์เน็ต"
+
+#: src/core/main.c:631
+msgid "Settings"
+msgstr "การตั้งค่า"
+
+#: src/core/main.c:633
+msgid "Log Out"
+msgstr "ออกจากระบบ"
+
+#: src/ui/prompt.c:62 src/ui/prompt.c:247
+msgid "Application is not responding"
+msgstr "แอปพลิเคชันไม่ตอบสนอง"
+
+#: src/ui/prompt.c:63 src/ui/prompt.c:258
+msgid "Wait"
+msgstr "รอต่อ"
+
+#: src/ui/prompt.c:64 src/ui/prompt.c:260
+msgid "Force Kill"
+msgstr "บังคับปิด"
+
+#: src/settings/muzuwm_settings.c:151
+msgid "General"
+msgstr "ทั่วไป"
+
+#: src/settings/muzuwm_settings.c:152 src/settings/muzuwm_settings.c:167
+msgid "Session"
+msgstr "เซสชัน"
+
+#: src/settings/muzuwm_settings.c:153 src/settings/muzuwm_settings.c:167
+msgid "Keyboard"
+msgstr "แป้นพิมพ์"
+
+#: src/settings/muzuwm_settings.c:154 src/settings/muzuwm_settings.c:167
+msgid "Workspaces"
+msgstr "พื้นที่ทำงาน"
+
+#: src/settings/muzuwm_settings.c:155
+msgid "Window Manager"
+msgstr "ตัวจัดการหน้าต่าง"
+
+#: src/settings/muzuwm_settings.c:156
+msgid "Behavior"
+msgstr "พฤติกรรม"
+
+#: src/settings/muzuwm_settings.c:157 src/settings/muzuwm_settings.c:168
+msgid "Window Rules"
+msgstr "กฎของหน้าต่าง"
+
+#: src/settings/muzuwm_settings.c:158 src/settings/muzuwm_settings.c:168
+msgid "Keybindings"
+msgstr "ปุ่มลัด"
+
+#: src/settings/muzuwm_settings.c:159
+msgid "Appearance"
+msgstr "รูปลักษณ์"
+
+#: src/settings/muzuwm_settings.c:160 src/settings/muzuwm_settings.c:168
+msgid "Theme"
+msgstr "ธีม"
+
+#: src/settings/muzuwm_settings.c:161 src/settings/muzuwm_settings.c:168
+msgid "Wallpaper"
+msgstr "ภาพพื้นหลัง"
+
+#: src/settings/muzuwm_settings.c:162 src/settings/muzuwm_settings.c:168
+msgid "Backup & Restore"
+msgstr "สำรองและกู้คืน"
+
+#: src/settings/muzuwm_settings.c:167
+msgid "Window Manager Behavior"
+msgstr "พฤติกรรมตัวจัดการหน้าต่าง"
+
+#: src/settings/muzuwm_settings.c:177
+msgid "OK"
+msgstr "ตกลง"
+
+#: src/settings/muzuwm_settings.c:177
+msgid "Cancel"
+msgstr "ยกเลิก"
+
+#: src/settings/muzuwm_settings.c:177
+msgid "Apply"
+msgstr "นำไปใช้"
+
+#: src/settings/muzuwm_settings.c:338
+msgid "Compositor (picom)"
+msgstr "คอมโพซิเตอร์ (picom)"
+
+#: src/settings/muzuwm_settings.c:339
+msgid "Polkit agent"
+msgstr "เอเจนต์ Polkit"
+
+#: src/settings/muzuwm_settings.c:340
+msgid "Clipboard daemon"
+msgstr "บริการคลิปบอร์ด"
+
+#: src/settings/muzuwm_settings.c:341
+msgid "XDG autostart"
+msgstr "เริ่มอัตโนมัติตาม XDG"
+
+#: src/settings/muzuwm_settings.c:343
+msgid "Keyboard layouts"
+msgstr "ผังแป้นพิมพ์"
+
+#: src/settings/muzuwm_settings.c:344
+msgid "Layout switch option"
+msgstr "ตัวเลือกสลับภาษาแป้นพิมพ์"
+
+#: src/settings/muzuwm_settings.c:346
+msgid "Workspace count"
+msgstr "จำนวนพื้นที่ทำงาน"
+
+#: src/settings/muzuwm_settings.c:347
+msgid "Alt+Tab switcher"
+msgstr "ตัวสลับหน้าต่าง Alt+Tab"
+
+#: src/settings/muzuwm_settings.c:348
+msgid "Desktop right-click menu"
+msgstr "เมนูคลิกขวาบนเดสก์ท็อป"
+
+#: src/settings/muzuwm_settings.c:350
+msgid "New window behavior"
+msgstr "พฤติกรรมหน้าต่างใหม่"
+
+#: src/settings/muzuwm_settings.c:351
+msgid "Focus follows mouse"
+msgstr "โฟกัสตามเมาส์"
+
+#: src/settings/muzuwm_settings.c:352
+msgid "Min window width"
+msgstr "ความกว้างหน้าต่างต่ำสุด"
+
+#: src/settings/muzuwm_settings.c:353
+msgid "Min window height"
+msgstr "ความสูงหน้าต่างต่ำสุด"
+
+#: src/settings/muzuwm_settings.c:354
+msgid "Window gap (px)"
+msgstr "ระยะห่างหน้าต่าง (px)"
+
+#: src/settings/muzuwm_settings.c:356
+msgid "Palette mode"
+msgstr "โหมดชุดสี"
+
+#: src/settings/muzuwm_settings.c:357
+msgid "Window borders (SSD)"
+msgstr "ขอบหน้าต่าง (SSD)"
+
+#: src/settings/muzuwm_settings.c:358
+msgid "Openbox theme"
+msgstr "ธีม Openbox"
+
+#: src/settings/muzuwm_settings.c:359
+msgid "Title layout (NLIMCDS)"
+msgstr "รูปแบบแถบชื่อ (NLIMCDS)"
+
+#: src/settings/muzuwm_settings.c:393
+#, c-format
+msgid "Invalid value for %s"
+msgstr "ค่าไม่ถูกต้องสำหรับ %s"
+
+#: src/settings/muzuwm_settings.c:404
+#, c-format
+msgid "Save failed: %s"
+msgstr "บันทึกไม่สำเร็จ: %s"
+
+#: src/settings/muzuwm_settings.c:458
+msgid "Write error"
+msgstr "เกิดข้อผิดพลาดในการเขียนไฟล์"
+
+#: src/settings/muzuwm_settings.c:463
+msgid "Rename failed"
+msgstr "เปลี่ยนชื่อไฟล์ไม่สำเร็จ"
+
+#: src/settings/muzuwm_settings.c:525
+msgid "Saved & reloaded"
+msgstr "บันทึกและโหลดใหม่แล้ว"
+
+#: src/settings/muzuwm_settings.c:531
+msgid "Type a keyword to find"
+msgstr "พิมพ์คำค้นหา"
+
+#: src/settings/muzuwm_settings.c:541
+#, c-format
+msgid "Found: %s"
+msgstr "พบ: %s"
+
+#: src/settings/muzuwm_settings.c:545
+#, c-format
+msgid "No match for '%s'"
+msgstr "ไม่พบผลลัพธ์สำหรับ '%s'"
+
+#: src/settings/muzuwm_settings.c:551
+msgid "Wallpaper cleared"
+msgstr "ล้างภาพพื้นหลังแล้ว"
+
+#: src/settings/muzuwm_settings.c:553
+#, c-format
+msgid "Clear failed: %s"
+msgstr "ล้างไม่สำเร็จ: %s"
+
+#: src/settings/muzuwm_settings.c:562
+msgid "Defaults restored & reloaded"
+msgstr "คืนค่าเริ่มต้นและโหลดใหม่แล้ว"
+
+#: src/settings/muzuwm_settings.c:564
+msgid "Reset failed"
+msgstr "คืนค่าเริ่มต้นไม่สำเร็จ"
+
+#: src/settings/muzuwm_settings.c:654
+msgid "[x] On"
+msgstr "[x] เปิด"
+
+#: src/settings/muzuwm_settings.c:654
+msgid "[ ] Off"
+msgstr "[ ] ปิด"
+
+#: src/settings/muzuwm_settings.c:706
+#, c-format
+msgid "File: %s (%d entries, scroll wheel / Up / Down)"
+msgstr "ไฟล์: %s (%d รายการ, เลื่อนล้อเมาส์ / ขึ้น / ลง)"
+
+#: src/settings/muzuwm_settings.c:725
+#, c-format
+msgid "Current wallpaper: %s (%ld KB)"
+msgstr "ภาพพื้นหลังปัจจุบัน: %s (%ld KB)"
+
+#: src/settings/muzuwm_settings.c:728
+#, c-format
+msgid "No wallpaper set (%s)"
+msgstr "ยังไม่ได้ตั้งภาพพื้นหลัง (%s)"
+
+#: src/settings/muzuwm_settings.c:732
+msgid "Clear Wallpaper"
+msgstr "ล้างภาพพื้นหลัง"
+
+#: src/settings/muzuwm_settings.c:739
+#, c-format
+msgid "Config directory: %s"
+msgstr "โฟลเดอร์การตั้งค่า: %s"
+
+#: src/settings/muzuwm_settings.c:743
+msgid "Reset restores default settings.conf, shortcuts.conf, and rules.conf."
+msgstr "การรีเซ็ตจะคืนค่าเริ่มต้นให้ settings.conf, shortcuts.conf และ rules.conf"
+
+#: src/settings/muzuwm_settings.c:745
+msgid "Reset Defaults"
+msgstr "คืนค่าเริ่มต้น"
+
+#: src/settings/muzuwm_settings.c:808
+#, c-format
+msgid "Active obrender theme: %s"
+msgstr "ธีม obrender ที่ใช้อยู่: %s"
+
+#: src/settings/muzuwm_settings.c:836
+msgid "Find"
+msgstr "ค้นหา"
+
+#: src/settings/muzuwm_settings.c:967
+msgid "MUZUwm Settings"
+msgstr "การตั้งค่า MUZUwm"

@@ -19,7 +19,12 @@ void ev_handle_client_message(WmState *st, XEvent *ev) {
         cm->format == 32 && cm->window == st->root &&
         cm->message_type == st->atoms.wm_protocols &&
         (Atom)cm->data.l[0] == st->atoms.net_wm_ping) {
-        wm_ping_handle_reply(st, cm);
+        Window reply_win = (Window)cm->data.l[2];
+        if (wm_ping_handle_reply(st, cm) &&
+            st->close_prompt.is_visible &&
+            st->close_prompt.target_win == reply_win) {
+            prompt_hide(st->dpy, &st->close_prompt);
+        }
         return;
     }
     if (cm->message_type == st->atoms.net_active) {
@@ -58,12 +63,12 @@ void ev_handle_client_message(WmState *st, XEvent *ev) {
                 if (!c) return;
             }
         }
-        EwmhExtStateFlags ext = ewmh_parse_ext_state_atoms_ex(
+        EwmhExtStateFlags ext = ewmh_parse_ext_state_atoms_ex2(
             (Atom)cm->data.l[1], (Atom)cm->data.l[2],
             st->atoms.net_wm_state_above, st->atoms.net_wm_state_below,
             st->atoms.net_wm_state_sticky, st->atoms.net_wm_state_demands_attention,
             st->atoms.net_wm_state_skip_taskbar, st->atoms.net_wm_state_skip_pager,
-            st->atoms.net_wm_state_modal);
+            st->atoms.net_wm_state_modal, st->atoms.net_wm_state_shaded);
         int state_changed = 0;
         int restack_needed = 0;
         int reflow_needed = 0;
@@ -122,6 +127,14 @@ void ev_handle_client_message(WmState *st, XEvent *ev) {
                 c->is_modal = (unsigned int)want;
                 state_changed = 1;
                 restack_needed = 1;
+            }
+        }
+        if (ext.has_shaded) {
+            int want = ewmh_resolve_state_action(action, (int)c->is_shaded);
+            if (want != (int)c->is_shaded) {
+                wm_set_client_shaded(st, c, want);
+                c = client_find_by_any(st->clients, cm->window);
+                if (!c) return;
             }
         }
         if (state_changed) {
@@ -187,8 +200,18 @@ void ev_handle_client_message(WmState *st, XEvent *ev) {
                 wm_set_focused_client(st, c);
                 wm_raise_client_with_transients(st, c);
                 muzu_client_move(st, c, ev);
+            } else if (dir == WM_MOVERESIZE_MOVE_KEYBOARD) {
+                wm_set_focused_client(st, c);
+                wm_raise_client_with_transients(st, c);
+                muzu_client_move_keyboard(st, c);
+            } else if (dir == WM_MOVERESIZE_SIZE_KEYBOARD) {
+                if (c->can_resize && !c->is_shaded) {
+                    wm_set_focused_client(st, c);
+                    wm_raise_client_with_transients(st, c);
+                    muzu_client_resize_keyboard(st, c);
+                }
             } else if (dir >= WM_MOVERESIZE_SIZE_TOPLEFT &&
-                       dir <= WM_MOVERESIZE_SIZE_LEFT && c->can_resize) {
+                       dir <= WM_MOVERESIZE_SIZE_LEFT && c->can_resize && !c->is_shaded) {
                 wm_set_focused_client(st, c);
                 wm_raise_client_with_transients(st, c);
                 wm_start_client_drag(st, c, 1, dir, sx, sy);

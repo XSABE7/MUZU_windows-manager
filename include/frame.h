@@ -8,8 +8,11 @@ typedef enum {
     FRAME_BTN_ICONIFY = 1,
     FRAME_BTN_MAX = 2,
     FRAME_BTN_CLOSE = 3,
-    FRAME_BTN_DESK = 4
+    FRAME_BTN_DESK = 4,
+    FRAME_BTN_SHADE = 5
 } FrameBtn;
+
+int frame_shaded_height(const RrTheme *theme);
 
 void frame_compute_extents(const RrTheme *theme, int can_resize, int is_fullscreen,
                            int is_maximized, int is_decorated,

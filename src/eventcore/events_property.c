@@ -134,6 +134,50 @@ void wm_flush_pending_reloads(WmState *st) {
     }
 }
 
+static Window read_client_leader(Display *dpy, Window win, Atom leader_atom) {
+    if (!dpy || win == None || leader_atom == None) return None;
+    Atom actual_type = None;
+    int actual_format = 0;
+    unsigned long nitems = 0, bytes_after = 0;
+    unsigned char *prop = NULL;
+    Window leader = None;
+    if (XGetWindowProperty(dpy, win, leader_atom, 0, 1L, False, XA_WINDOW,
+                           &actual_type, &actual_format, &nitems, &bytes_after,
+                           &prop) == Success && prop) {
+        if (actual_type == XA_WINDOW && actual_format == 32 && nitems >= 1) {
+            leader = (Window)((const unsigned long *)prop)[0];
+        }
+        XFree(prop);
+    }
+    return leader;
+}
+
+static void sync_visible_name(const WmState *st, const Client *c) {
+    char raw_buf[1025];
+    raw_buf[0] = '\0';
+    Atom actual_type = None;
+    int actual_format = 0;
+    unsigned long nitems = 0, bytes_after = 0;
+    unsigned char *prop = NULL;
+    if (st->atoms.net_wm_name != None && st->atoms.utf8_string != None &&
+        XGetWindowProperty(st->dpy, c->win, st->atoms.net_wm_name, 0, 256L, False,
+                           st->atoms.utf8_string, &actual_type, &actual_format,
+                           &nitems, &bytes_after, &prop) == Success && prop) {
+        if (actual_type == st->atoms.utf8_string && actual_format == 8 && nitems > 0) {
+            size_t copy_n = (nitems < sizeof(raw_buf) - 1) ? (size_t)nitems : (sizeof(raw_buf) - 1);
+            size_t out_n = 0;
+            while (out_n < copy_n && prop[out_n] != '\0') {
+                raw_buf[out_n] = (char)prop[out_n];
+                out_n++;
+            }
+            raw_buf[out_n] = '\0';
+        }
+        XFree(prop);
+    }
+    ewmh_sync_visible_name(st->dpy, c->win, st->atoms.net_wm_visible_name,
+                           st->atoms.utf8_string, raw_buf[0] ? raw_buf : NULL, c->title);
+}
+
 void ev_handle_property_notify(WmState *st, XEvent *ev) {
     wm_update_x_time(st, ev->xproperty.time);
     Atom atom = ev->xproperty.atom;
@@ -153,6 +197,9 @@ void ev_handle_property_notify(WmState *st, XEvent *ev) {
         st->pending_settings_reload = 0;
         st->last_settings_reload_ms = now_ms;
         apply_settings_reload(st);
+    } else if (w == st->root && atom == st->atoms.net_desktop_layout) {
+        ewmh_read_desktop_layout(st->dpy, st->root, st->atoms.net_desktop_layout,
+                                 &st->desktop_layout);
     } else if (atom == st->atoms.net_wm_strut || atom == st->atoms.net_wm_strut_partial) {
         StrutPartial sp;
         if (strut_read_window_property(st->dpy, w, &sp)) {
@@ -167,6 +214,7 @@ void ev_handle_property_notify(WmState *st, XEvent *ev) {
         if (c) {
             if (atom == XA_WM_NAME || atom == st->atoms.net_wm_name) {
                 client_get_title(st->dpy, c->win, c->title, sizeof(c->title));
+                sync_visible_name(st, c);
                 if (c->frame != None) frame_render_title(st, c);
                 char esc_title[sizeof(c->title) * 6 + 1];
                 ipc_json_escape(c->title, esc_title, sizeof(esc_title));
@@ -174,6 +222,8 @@ void ev_handle_property_notify(WmState *st, XEvent *ev) {
                 snprintf(payload, sizeof(payload), "{\"window\":\"0x%lx\",\"title\":\"%s\"}",
                          (unsigned long)c->win, esc_title);
                 ipc_broadcast_event(st, IPC_EV_TITLE, "title", payload);
+            } else if (w == c->win && atom == st->atoms.net_wm_icon_geometry) {
+                ewmh_read_icon_geometry(st->dpy, c, st->atoms.net_wm_icon_geometry);
             } else if (w == c->win && atom == st->atoms.net_wm_icon) {
                 free(c->icon_data);
                 c->icon_data = NULL;
@@ -207,9 +257,23 @@ void ev_handle_property_notify(WmState *st, XEvent *ev) {
                     wm_colormap_install_for_client(st, c);
                 }
             } else if (w == c->win && atom == XA_WM_TRANSIENT_FOR) {
-                Window new_trans = client_get_transient_for(st->dpy, c->win);
-                if (new_trans != c->transient_for) {
-                    c->transient_for = (new_trans != c->win && new_trans != st->root) ? new_trans : None;
+                Window raw_trans = client_get_transient_for(st->dpy, c->win);
+                Window new_trans = (raw_trans != c->win && raw_trans != st->root) ? raw_trans : None;
+                unsigned int new_gt = (unsigned int)ewmh_client_is_group_transient(
+                    c->win, raw_trans, st->root, c->client_leader);
+                if (new_trans != c->transient_for || new_gt != c->is_group_transient) {
+                    c->transient_for = new_trans;
+                    c->is_group_transient = new_gt;
+                    wm_restack_layers(st);
+                }
+            } else if (w == c->win && atom == st->atoms.wm_client_leader) {
+                Window new_leader = read_client_leader(st->dpy, c->win, st->atoms.wm_client_leader);
+                Window raw_trans = client_get_transient_for(st->dpy, c->win);
+                unsigned int new_gt = (unsigned int)ewmh_client_is_group_transient(
+                    c->win, raw_trans, st->root, new_leader);
+                if (new_leader != c->client_leader || new_gt != c->is_group_transient) {
+                    c->client_leader = new_leader;
+                    c->is_group_transient = new_gt;
                     wm_restack_layers(st);
                 }
             } else if (w == c->win && atom == st->atoms.net_wm_user_time) {

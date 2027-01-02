@@ -21,6 +21,50 @@
 #include "workspace.h"
 #include "wm_sync.h"
 
+static Window read_client_leader(Display *dpy, Window win, Atom leader_atom) {
+    if (!dpy || win == None || leader_atom == None) return None;
+    Atom actual_type = None;
+    int actual_format = 0;
+    unsigned long nitems = 0, bytes_after = 0;
+    unsigned char *prop = NULL;
+    Window leader = None;
+    if (XGetWindowProperty(dpy, win, leader_atom, 0, 1L, False, XA_WINDOW,
+                           &actual_type, &actual_format, &nitems, &bytes_after,
+                           &prop) == Success && prop) {
+        if (actual_type == XA_WINDOW && actual_format == 32 && nitems >= 1) {
+            leader = (Window)((const unsigned long *)prop)[0];
+        }
+        XFree(prop);
+    }
+    return leader;
+}
+
+static void sync_visible_name(const WmState *st, const Client *c) {
+    char raw_buf[1025];
+    raw_buf[0] = '\0';
+    Atom actual_type = None;
+    int actual_format = 0;
+    unsigned long nitems = 0, bytes_after = 0;
+    unsigned char *prop = NULL;
+    if (st->atoms.net_wm_name != None && st->atoms.utf8_string != None &&
+        XGetWindowProperty(st->dpy, c->win, st->atoms.net_wm_name, 0, 256L, False,
+                           st->atoms.utf8_string, &actual_type, &actual_format,
+                           &nitems, &bytes_after, &prop) == Success && prop) {
+        if (actual_type == st->atoms.utf8_string && actual_format == 8 && nitems > 0) {
+            size_t copy_n = (nitems < sizeof(raw_buf) - 1) ? (size_t)nitems : (sizeof(raw_buf) - 1);
+            size_t out_n = 0;
+            while (out_n < copy_n && prop[out_n] != '\0') {
+                raw_buf[out_n] = (char)prop[out_n];
+                out_n++;
+            }
+            raw_buf[out_n] = '\0';
+        }
+        XFree(prop);
+    }
+    ewmh_sync_visible_name(st->dpy, c->win, st->atoms.net_wm_visible_name,
+                           st->atoms.utf8_string, raw_buf[0] ? raw_buf : NULL, c->title);
+}
+
 void wm_set_client_sticky(WmState *st, Client *c, int want, int *out_reflow, int *out_restack) {
     if (!st || !st->dpy || !c) return;
     int norm = want ? 1 : 0;
@@ -79,6 +123,29 @@ void wm_set_client_sticky(WmState *st, Client *c, int want, int *out_reflow, int
     }
 }
 
+void wm_set_client_shaded(WmState *st, Client *c, int want) {
+    if (!st || !st->dpy || !c || c->frame == None || c->is_fullscreen) return;
+    int norm = want ? 1 : 0;
+    if (norm == (int)c->is_shaded) return;
+
+    if (norm) {
+        c->saved_shade_h = c->height;
+        c->is_shaded = 1;
+    } else {
+        c->is_shaded = 0;
+        if (c->saved_shade_h > 0) {
+            c->height = c->saved_shade_h;
+        }
+    }
+    wm_client_sync_geometry(st, c);
+    if (!norm && (c->mode == CLIENT_TILED || c->is_maximized)) {
+        wm_reflow_all(st);
+    }
+    frame_render(st, c);
+    ewmh_sync_client_state_all(st->dpy, c);
+    wm_send_synthetic_configure_notify(st, c);
+}
+
 void wm_sync_bypass_compositor(WmState *st, Client *c) {
     if (!st || !st->dpy || !c || c->win == None || st->atoms.net_wm_bypass_compositor == None) return;
     Atom actual_type = None;
@@ -124,15 +191,71 @@ void wm_apply_fullscreen_monitors(WmState *st, Client *c, const int indices[4]) 
     }
 }
 
+void wm_hung_prompt_callback(Window target_win, PromptChoice choice, void *userdata) {
+    WmState *st = (WmState *)userdata;
+    if (!st || !st->dpy || target_win == None) return;
+    Client *c = client_find(st->clients, target_win);
+    if (choice == PROMPT_WAIT) {
+        if (c) {
+            c->is_hung = 0U;
+            c->close_prompt_pending = 0U;
+        }
+        return;
+    }
+    if (choice == PROMPT_KILL) {
+        if (c) {
+            c->close_prompt_pending = 0U;
+        }
+        fprintf(stderr, "muzuwm: warning: window 0x%lx is unresponsive; killing client\n",
+                (unsigned long)target_win);
+        XKillClient(st->dpy, target_win);
+    }
+}
+
+void wm_show_hung_prompt(WmState *st, Client *c) {
+    if (!st || !st->dpy || !c || c->win == None) return;
+    if (st->close_prompt.is_visible && st->close_prompt.target_win == c->win) return;
+    if (!st->close_prompt.callback) {
+        prompt_init(&st->close_prompt, st->ob_theme, wm_hung_prompt_callback, st);
+    } else {
+        prompt_set_ob_theme(&st->close_prompt, st->ob_theme);
+    }
+    int mon_idx = wm_client_monitor_idx(st, c);
+    int mon_x = 0, mon_y = 0;
+    int mon_w = st->total_screen_w;
+    int mon_h = st->total_screen_h;
+    if (st->monitor_count > 0 && mon_idx >= 0 && mon_idx < st->monitor_count) {
+        mon_x = st->monitors[mon_idx].x;
+        mon_y = st->monitors[mon_idx].y;
+        if (st->monitors[mon_idx].width > 0) mon_w = st->monitors[mon_idx].width;
+        if (st->monitors[mon_idx].height > 0) mon_h = st->monitors[mon_idx].height;
+    }
+    if (prompt_show(st->dpy, &st->close_prompt, c->win, c->title, mon_w, mon_h)) {
+        if ((mon_x != 0 || mon_y != 0) && st->close_prompt.win != None) {
+            st->close_prompt.x += mon_x;
+            st->close_prompt.y += mon_y;
+            XMoveWindow(st->dpy, st->close_prompt.win, st->close_prompt.x, st->close_prompt.y);
+        }
+        if (!st->alttab.is_visible && !st->desktop_menu.is_visible && !st->drag.client &&
+            st->root != None) {
+            if (XGrabKeyboard(st->dpy, st->root, True, GrabModeAsync, GrabModeAsync,
+                              CurrentTime) == GrabSuccess) {
+                st->close_prompt.has_kbd_grab = 1;
+            }
+        }
+        XFlush(st->dpy);
+    }
+}
+
 void wm_close_client(WmState *st, Client *c) {
     if (!st || !st->dpy || !c || c->win == None) return;
     if (c->is_hung) {
-        fprintf(stderr, "muzuwm: warning: window 0x%lx is unresponsive; killing client\n",
-                (unsigned long)c->win);
-        XKillClient(st->dpy, c->win);
+        c->close_prompt_pending = 1U;
+        wm_show_hung_prompt(st, c);
         return;
     }
     client_close(st->dpy, c->win);
+    c->close_prompt_pending = 1U;
     if (c->supports_ping && c->ping_serial == 0UL) {
         struct timespec ts;
         unsigned long long now_ms = 0ULL;
@@ -180,6 +303,9 @@ void wm_client_call_back_slot(WmState *st, int slot) {
 void wm_toggle_maximize_client(WmState *st, Client *c) {
     if (!st || !st->dpy || !c || !c->can_fullscreen || c->is_fullscreen) return;
     if (!(c->mwm_funcs & MWM_ALLOW_MAX)) return;
+    if (c->is_shaded) {
+        wm_set_client_shaded(st, c, 0);
+    }
     LayoutConfig mon_cfg;
     wm_monitor_layout_for_client(st, c, &mon_cfg);
     client_toggle_maximize(st->dpy, c, &mon_cfg);
@@ -243,7 +369,8 @@ void wm_client_manage(WmState *st, Window w) {
     if (!XGetWindowAttributes(d, w, &wa) || wa.override_redirect) return;
 
     WindowType wtype = client_get_window_type(d, w);
-    Window trans = client_get_transient_for(d, w);
+    Window raw_trans = client_get_transient_for(d, w);
+    Window client_leader = read_client_leader(d, w, st->atoms.wm_client_leader);
 
     if (!client_should_manage_as_normal(wtype)) {
         XMapWindow(d, w);
@@ -262,9 +389,8 @@ void wm_client_manage(WmState *st, Window w) {
         can_fs = 0;
     }
 
-    if (trans == w || trans == st->root) {
-        trans = None;
-    }
+    int is_group_trans = ewmh_client_is_group_transient(w, raw_trans, st->root, client_leader);
+    Window trans = (raw_trans != w && raw_trans != st->root) ? raw_trans : None;
     Client *parent = (trans != None) ? client_find(st->clients, trans) : NULL;
 
     int has_explicit_pos = 0;
@@ -344,6 +470,8 @@ void wm_client_manage(WmState *st, Window w) {
     c->is_splash = (wtype == WIN_TYPE_SPLASH) ? 1 : 0;
     c->workspace = parent ? parent->workspace : st->cfg.current_workspace;
     c->transient_for = trans;
+    c->client_leader = client_leader;
+    c->is_group_transient = (unsigned int)is_group_trans;
     c->x = init_x;
     c->y = init_y;
     c->width = win_w;
@@ -351,6 +479,8 @@ void wm_client_manage(WmState *st, Window w) {
     c->can_fullscreen = can_fs;
     c->can_resize = can_rsz;
     client_get_title(d, w, c->title, sizeof(c->title));
+    sync_visible_name(st, c);
+    ewmh_read_icon_geometry(d, c, st->atoms.net_wm_icon_geometry);
     c->icon_data = alttab_load_icon(d, w, ALTTAB_ICON_SIZE, &c->icon_w, &c->icon_h);
 
     XAddToSaveSet(d, w);
@@ -595,6 +725,10 @@ void wm_client_teardown_ex(WmState *st, Window w, int remap_client) {
     if (!st || !st->dpy || w == None) return;
     Client *c = client_find_by_any(st->clients, w);
     if (!c) return;
+
+    if (st->close_prompt.is_visible && st->close_prompt.target_win == c->win) {
+        prompt_hide(st->dpy, &st->close_prompt);
+    }
 
     if (st->drag.client == c) {
         wm_cancel_active_drag(st);

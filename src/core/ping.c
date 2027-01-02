@@ -78,6 +78,7 @@ int wm_ping_handle_reply(WmState *st, const XClientMessageEvent *cm) {
             c->ping_serial = 0UL;
             c->ping_sent_ms = 0ULL;
             c->is_hung = 0U;
+            c->close_prompt_pending = 0U;
             return 1;
         }
     }
@@ -93,6 +94,10 @@ void wm_ping_check_timeouts(WmState *st, unsigned long long now_ms) {
             c->ping_sent_ms = 0ULL;
         }
     }
+}
+
+int wm_ping_should_open_prompt(const Client *c) {
+    return (c && c->is_hung && c->close_prompt_pending) ? 1 : 0;
 }
 
 int wm_ping_next_timeout_ms(const WmState *st, unsigned long long now_ms) {

@@ -91,6 +91,7 @@ void wm_load_appearance_settings(WmState *st) {
             st->ob_theme = reloaded_ob;
             menu_set_ob_theme(&st->desktop_menu, st->ob_theme);
             alttab_set_ob_theme(&st->alttab, st->ob_theme);
+            prompt_set_ob_theme(&st->close_prompt, st->ob_theme);
         } else if (st->debug_enabled) {
             fprintf(stderr, "muzuwm: debug: Openbox theme '%s' reload failed, keeping previous theme\n", ob_name);
         }
@@ -315,6 +316,7 @@ static unsigned int resize_dir_cursor_shape(int dir) {
 void wm_start_client_drag(WmState *st, Client *c, int is_resize, int resize_dir,
                           int start_x, int start_y) {
     if (!st || !st->dpy || !c || !ewmh_can_drag_client(c)) return;
+    if (is_resize && c->is_shaded) return;
     if (!is_resize) {
         muzu_client_move(st, c, NULL);
         return;

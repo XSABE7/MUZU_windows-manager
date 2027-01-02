@@ -9,7 +9,7 @@ echo "       MUZUwm Automated Test & Benchmark         "
 echo "================================================="
 
 echo "1. Running Unit Tests..."
-make -s tests muzuwm
+make -s tests muzuwm po
 ./test_atoms
 ./test_struts
 xvfb-run -a ./test_snap_preview
@@ -26,6 +26,7 @@ xvfb-run -a ./test_frame
 xvfb-run -a ./test_framerender
 xvfb-run -a ./test_menu
 xvfb-run -a ./test_alttab
+xvfb-run -a ./test_prompt
 ./test_bsp
 ./test_wm_sync
 ./test_moveresize
@@ -36,6 +37,7 @@ xvfb-run -a ./test_alttab
 ./test_session
 ./test_xi2
 ./test_ipc
+./test_i18n
 python3 -m unittest tests/test_muzu_cli.py -v
 bash tests/test_session_install.sh
 echo "--> All Unit Tests & Verification Passed!"

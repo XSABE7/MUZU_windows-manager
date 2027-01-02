@@ -57,6 +57,8 @@ void client_add(Client **head, Window win, ClientMode mode) {
     c->user_time_win = None;
     c->ignore_unmap = 0;
     c->transient_for = None;
+    c->client_leader = None;
+    c->is_group_transient = 0;
 
     int used_slots[16] = {0};
     for (Client *curr = *head; curr; curr = curr->next) {
@@ -106,7 +108,7 @@ Client *client_find_by_any(Client *head, Window win) {
     for (Client *curr = head; curr; curr = curr->next) {
         if (curr->win == win || curr->frame == win || curr->plate == win ||
             curr->title_win == win || curr->label == win || curr->icon == win ||
-            curr->btn_desk == win || curr->btn_iconify == win ||
+            curr->btn_desk == win || curr->btn_shade == win || curr->btn_iconify == win ||
             curr->btn_max == win || curr->btn_close == win ||
             curr->title_sep == win || curr->cb_top == win || curr->cb_bottom == win ||
             curr->cb_left == win || curr->cb_right == win ||

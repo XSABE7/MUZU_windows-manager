@@ -19,7 +19,7 @@ int main(void) {
     const char *const *names = wm_atoms_names(&count);
     assert(names != NULL);
     assert(count == WM_ATOM_COUNT);
-    assert(count == 81);
+    assert(count == 84);
 
     for (size_t i = 0; i < count; i++) {
         assert(names[i] != NULL);
@@ -30,9 +30,12 @@ int main(void) {
         }
     }
     assert(strcmp(names[0], "_NET_SUPPORTED") == 0);
-    assert(strcmp(names[count - 1], "_NET_WM_ACTION_STICK") == 0);
-    assert(strcmp(names[count - 6], "_NET_WM_PID") == 0);
-    assert(strcmp(names[count - 12], "SM_CLIENT_ID") == 0);
+    assert(strcmp(names[count - 1], "_NET_WM_VISIBLE_NAME") == 0);
+    assert(strcmp(names[count - 2], "_NET_WM_ICON_GEOMETRY") == 0);
+    assert(strcmp(names[count - 3], "_NET_DESKTOP_LAYOUT") == 0);
+    assert(strcmp(names[count - 4], "_NET_WM_ACTION_STICK") == 0);
+    assert(strcmp(names[count - 9], "_NET_WM_PID") == 0);
+    assert(strcmp(names[count - 15], "SM_CLIENT_ID") == 0);
 
     // 2. NULL display zeroes all fields cleanly and NULL struct is safe
     WmAtoms atoms;
@@ -58,6 +61,9 @@ int main(void) {
     assert(atoms.wm_protocols == None);
     assert(atoms.wm_colormap_windows == None);
     assert(atoms.sm_client_id == None);
+    assert(atoms.net_desktop_layout == None);
+    assert(atoms.net_wm_icon_geometry == None);
+    assert(atoms.net_wm_visible_name == None);
     wm_atoms_init(NULL, NULL);
 
     // 3. Populate distinct synthetic IDs and check _NET_SUPPORTED list
@@ -143,12 +149,15 @@ int main(void) {
     atoms.net_wm_action_above = id++;
     atoms.net_wm_action_below = id++;
     atoms.net_wm_action_stick = id++;
+    atoms.net_desktop_layout = id++;
+    atoms.net_wm_icon_geometry = id++;
+    atoms.net_wm_visible_name = id++;
     assert(id == 100 + WM_ATOM_COUNT);
 
     Atom supported[80];
     int nsup = wm_atoms_get_supported_list(&atoms, supported, 80);
     assert(nsup == WM_SUPPORTED_ATOM_COUNT);
-    assert(nsup == 64);
+    assert(nsup == 69);
     for (int i = 0; i < nsup; i++) {
         assert(supported[i] != None);
         for (int j = i + 1; j < nsup; j++) {
@@ -185,6 +194,11 @@ int main(void) {
     assert(contains_atom(supported, nsup, atoms.net_wm_action_above) == 1);
     assert(contains_atom(supported, nsup, atoms.net_wm_action_below) == 1);
     assert(contains_atom(supported, nsup, atoms.net_wm_action_stick) == 1);
+    assert(contains_atom(supported, nsup, atoms.net_wm_state_shaded) == 1);
+    assert(contains_atom(supported, nsup, atoms.net_wm_action_shade) == 1);
+    assert(contains_atom(supported, nsup, atoms.net_desktop_layout) == 1);
+    assert(contains_atom(supported, nsup, atoms.net_wm_icon_geometry) == 1);
+    assert(contains_atom(supported, nsup, atoms.net_wm_visible_name) == 1);
 
     // Non-advertised internal/protocol atoms must stay excluded
     assert(contains_atom(supported, nsup, atoms.wm_change_state) == 0);
@@ -200,13 +214,11 @@ int main(void) {
     assert(contains_atom(supported, nsup, atoms.net_wm_window_opacity) == 0);
     assert(contains_atom(supported, nsup, atoms.net_wm_icon) == 0);
     assert(contains_atom(supported, nsup, atoms.manager) == 0);
-    assert(contains_atom(supported, nsup, atoms.net_wm_state_shaded) == 0);
-    assert(contains_atom(supported, nsup, atoms.net_wm_action_shade) == 0);
 
     // 4. Truncation and NULL guards
     assert(wm_atoms_get_supported_list(&atoms, supported, 5) == 5);
-    assert(wm_atoms_get_supported_list(NULL, supported, 64) == 0);
-    assert(wm_atoms_get_supported_list(&atoms, NULL, 64) == 0);
+    assert(wm_atoms_get_supported_list(NULL, supported, 69) == 0);
+    assert(wm_atoms_get_supported_list(&atoms, NULL, 69) == 0);
     assert(wm_atoms_get_supported_list(&atoms, supported, 0) == 0);
     assert(wm_atoms_get_supported_list(&atoms, supported, -1) == 0);
 

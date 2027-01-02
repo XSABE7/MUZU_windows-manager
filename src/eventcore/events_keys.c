@@ -53,6 +53,11 @@ void ev_dispatch_shortcut_action(WmState *st, ShortcutActionType type,
                 wm_apply_fullscreen_client(st, focused, !focused->is_fullscreen);
             }
             break;
+        case SHORTCUT_ACT_TOGGLE_SHADE:
+            if (focused) {
+                wm_set_client_shaded(st, focused, !focused->is_shaded);
+            }
+            break;
         case SHORTCUT_ACT_FLOAT:
             if (focused) {
                 wm_bsp_remove_client(st, focused);

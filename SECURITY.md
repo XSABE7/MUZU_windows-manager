@@ -2,13 +2,13 @@
 
 ## Supported Versions
 
-Security fixes and advisories apply **only to the latest `Stable` release** of **MUZUwm** (`peachyX86SABE7/MUZUwm`). **There is no LTS (Long-Term Support)** — older releases do not receive backported security patches, so users must upgrade to the latest release to stay patched.
+Security and stability fixes apply to **`MUZUwm LTS 5.20`**, the **first Long-Term Support (LTS) branch** of **MUZUwm** (`peachyX86SABE7/MUZUwm`), as well as the latest `Stable` release. Security and stability backports are maintained on the `LTS 5.20` (`lts-5.20`) branch; `0.5.19` and earlier releases remain End-of-Life (EOL) without backports.
 
 | Version / Branch | Supported | Notes |
 | :--- | :--- | :--- |
-| `0.5.19` (`Stable`) | :white_check_mark: Yes | Latest release (`0.5.19 (Cheetah project)`) — **not LTS** |
+| `LTS 5.20` (`lts-5.20`) | :white_check_mark: Yes (LTS) | First Long-Term Support branch — receives security and stability backports |
 | `unstable` | :warning: Best-effort | Pre-release development branch; fixes land during active development |
-| `0.5.18` and earlier | :x: No | End-of-life (no LTS / no backports) — please upgrade to `0.5.19` |
+| `0.5.19` and earlier | :x: No | End-of-life (EOL, no backports) — please upgrade to `LTS 5.20` |
 
 To check your installed version, run:
 
@@ -29,7 +29,7 @@ Instead, report vulnerabilities privately to the Lead Developer and Maintainer (
 
 To help reproduce and triage the issue quickly, please include:
 
-1. Affected version (`muzu -v`) and branch (`Stable`, `unstable`, or `Daily-mess`).
+1. Affected version (`muzu -v`) and branch (`lts-5.20`, `Stable`, or `unstable`).
 2. Environment details (Linux distribution, Xorg / Xephyr / Xvfb version, optional `picom` version if enabled).
 3. Component or file involved (for example, `src/core/ipc.c`, `bin/muzu`, or `bin/muzu-session`).
 4. Minimal reproduction steps, proof-of-concept (PoC) command or X11 client snippet, or ASan/UBSan crash trace if available.
@@ -38,8 +38,8 @@ To help reproduce and triage the issue quickly, please include:
 ### What to Expect
 
 * **Acknowledgment:** We aim to acknowledge private reports within a few days as a maintainer-run project.
-* **Triage & Fix:** Confirmed vulnerabilities affecting `Stable` will be patched and verified against the unit test and Xvfb ASan/UBSan integration suites (`bash tests/test_runner.sh`) before publication.
-* **Disclosure:** Please allow reasonable time for a fix and release on `Stable` before publicly disclosing details. Credit will be given in release notes or advisories if requested.
+* **Triage & Fix:** Confirmed vulnerabilities affecting `LTS 5.20` or `Stable` will be patched and verified against the unit test and Xvfb ASan/UBSan integration suites (`bash tests/test_runner.sh`) before publication.
+* **Disclosure:** Please allow reasonable time for a fix and release/backport on `LTS 5.20` and `Stable` before publicly disclosing details. Credit will be given in release notes or advisories if requested.
 
 ---
 
@@ -60,7 +60,7 @@ To help reproduce and triage the issue quickly, please include:
 
 ---
 
-## Built-in Security Practices (`0.5.19`)
+## Built-in Security Practices (`LTS 5.20`)
 
 * **Prefix Validation (`bin/muzu`):** Validates install prefixes and rejects unsafe characters or paths before uninstall operations.
 * **Sanitizer Verification (`Makefile`, `tests/test_runner.sh`, `tests/test_integration_xvfb.sh`):** Includes an `asan` build target and automated unit plus headless Xvfb ASan/UBSan integration tests.

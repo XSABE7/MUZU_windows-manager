@@ -13,6 +13,7 @@ int wm_ping_client_supports(Display *dpy, Window win, Atom ping_atom);
 int wm_ping_send(WmState *st, Client *c, unsigned long long now_ms);
 int wm_ping_handle_reply(WmState *st, const XClientMessageEvent *cm);
 void wm_ping_check_timeouts(WmState *st, unsigned long long now_ms);
+int wm_ping_should_open_prompt(const Client *c);
 int wm_ping_next_timeout_ms(const WmState *st, unsigned long long now_ms);
 
 #endif /* MUZU_PING_H */

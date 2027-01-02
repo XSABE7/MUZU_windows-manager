@@ -23,7 +23,24 @@ typedef struct {
     int has_skip_taskbar;
     int has_skip_pager;
     int has_modal;
+    int has_shaded;
 } EwmhExtStateFlags;
+
+#define EWMH_ORIENTATION_HORZ 0
+#define EWMH_ORIENTATION_VERT 1
+
+#define EWMH_CORNER_TOPLEFT     0
+#define EWMH_CORNER_TOPRIGHT    1
+#define EWMH_CORNER_BOTTOMRIGHT 2
+#define EWMH_CORNER_BOTTOMLEFT  3
+
+typedef struct {
+    int orientation;
+    int cols;
+    int rows;
+    int starting_corner;
+    int valid;
+} DesktopLayout;
 
 // Resolve EWMH _NET_WM_STATE action: 0=REMOVE, 1=ADD, 2=TOGGLE
 int ewmh_resolve_state_action(long action, int current_val);
@@ -43,6 +60,12 @@ EwmhExtStateFlags ewmh_parse_ext_state_atoms_ex(Atom prop1, Atom prop2,
                                                 Atom a_attention, Atom a_skip_tb, Atom a_skip_pager,
                                                 Atom a_modal);
 
+// Same as ewmh_parse_ext_state_atoms_ex including _NET_WM_STATE_SHADED
+EwmhExtStateFlags ewmh_parse_ext_state_atoms_ex2(Atom prop1, Atom prop2,
+                                                 Atom a_above, Atom a_below, Atom a_sticky,
+                                                 Atom a_attention, Atom a_skip_tb, Atom a_skip_pager,
+                                                 Atom a_modal, Atom a_shaded);
+
 // Mutually exclusive layer state setter (above wins if both requested)
 void ewmh_apply_layer_state(Client *c, int want_above, int want_below);
 
@@ -55,19 +78,27 @@ int ewmh_client_layer(const Client *c);
 // Stable ascending sort by ewmh_client_layer (bottom -> top)
 void ewmh_sort_clients_by_layer(Client **list, int count);
 
-// Effective layer including transient_for ancestors (cycle-guarded)
+// Returns 1 if transient_for marks a window as transient for its whole window group
+// (WM_TRANSIENT_FOR == root or == client_leader, excluding self-transients)
+int ewmh_client_is_group_transient(Window win, Window transient_for, Window root, Window client_leader);
+
+// Returns 1 strictly when candidate has is_group_transient == 1 and target belongs
+// to candidate's WM_CLIENT_LEADER group (never links two ordinary or two group-transient windows)
+int ewmh_is_same_group_transient(const Client *candidate, const Client *target);
+
+// Effective layer including transient_for and group-transient ancestors (cycle-guarded)
 int ewmh_effective_client_layer(const Client *c, Client *all);
 
 // Stable ascending sort by ewmh_effective_client_layer (bottom -> top)
 void ewmh_sort_clients_by_effective_layer(Client **list, int count, Client *all);
 
-// Returns 1 if child is a transient descendant of ancestor (cycle-guarded)
+// Returns 1 if child is a transient (or group-transient) descendant of ancestor (cycle-guarded)
 int ewmh_is_transient_descendant(const Client *child, const Client *ancestor, Client *all);
 
 // Sort clients bottom -> top by effective layer while keeping transient children above parents
 void ewmh_sort_clients_with_transients(Client **list, int count, Client *all);
 
-// Find deepest visible non-minimized modal transient descendant of parent (or NULL)
+// Find deepest visible non-minimized modal transient or group-transient descendant of parent (or NULL)
 Client *ewmh_find_active_modal_descendant(Client *all, const Client *parent, int current_ws);
 
 // Wrap-safe X11 Time comparison: returns 1 if a is strictly older than b
@@ -168,5 +199,29 @@ void ewmh_set_active_window(Display *dpy, Window root, Window win);
 
 // Enter or exit true fullscreen on the active monitor while preserving prior geometry/mode
 void ewmh_apply_fullscreen(Display *dpy, Client *c, LayoutConfig *cfg, int enable);
+
+// Parse _NET_DESKTOP_LAYOUT CARDINAL[3..4] (orientation, cols, rows, starting_corner)
+int ewmh_parse_desktop_layout(const long *vals, unsigned long nitems, DesktopLayout *out);
+
+// Map workspace index to (col, row) grid coordinate under a validated DesktopLayout
+int ewmh_desktop_layout_coords(const DesktopLayout *layout, int num_desktops, int ws,
+                               int *out_col, int *out_row);
+
+// Parse _NET_WM_ICON_GEOMETRY CARDINAL[4] (x, y, w, h) rejecting non-positive size
+int ewmh_parse_icon_geometry(const long *vals, unsigned long nitems,
+                             int *ox, int *oy, int *ow, int *oh);
+
+// Return 1 if displayed title differs from raw _NET_WM_NAME and should be published
+int ewmh_should_publish_visible_name(const char *raw_net_wm_name, const char *displayed_title);
+
+// Publish _NET_WM_VISIBLE_NAME when displayed differs from raw _NET_WM_NAME, else delete it
+void ewmh_sync_visible_name(Display *dpy, Window win, Atom visible_atom, Atom utf8_atom,
+                            const char *raw_net_wm_name, const char *displayed_title);
+
+// Read _NET_DESKTOP_LAYOUT from root into out
+void ewmh_read_desktop_layout(Display *dpy, Window root, Atom atom, DesktopLayout *out);
+
+// Read _NET_WM_ICON_GEOMETRY from c->win into c->icon_geom_* / c->has_icon_geom
+void ewmh_read_icon_geometry(Display *dpy, Client *c, Atom atom);
 
 #endif /* MUZU_EWMH_H */

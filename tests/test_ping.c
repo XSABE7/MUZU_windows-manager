@@ -73,14 +73,20 @@ int main(void) {
     cm.data.l[2] = (long)p1.win;
     assert(wm_ping_handle_reply(&st, &cm) == 0);
     assert(p1.ping_serial == 5UL);
-    /* Matching reply clears pending ping and hung flag */
+    /* Matching reply clears pending ping, hung flag, and close_prompt_pending */
     p1.is_hung = 1;
+    p1.close_prompt_pending = 1;
     cm.data.l[1] = 5L;
     assert(wm_ping_handle_reply(&st, &cm) == 1);
-    assert(p1.ping_serial == 0UL && p1.is_hung == 0);
-    /* Timeout marks p2 hung */
+    assert(p1.ping_serial == 0UL && p1.is_hung == 0 && p1.close_prompt_pending == 0);
+    /* Timeout marks p2 hung; prompt only opens if close_prompt_pending is set */
+    p2.close_prompt_pending = 0;
     wm_ping_check_timeouts(&st, 5000ULL);
     assert(p2.is_hung == 1 && p2.ping_serial == 0UL);
+    assert(wm_ping_should_open_prompt(&p2) == 0);
+    p2.close_prompt_pending = 1;
+    assert(wm_ping_should_open_prompt(&p2) == 1);
+    assert(wm_ping_should_open_prompt(NULL) == 0);
     assert(wm_ping_next_timeout_ms(&st, 5000ULL) == -1);
 
     /* Format != 32 reply rejected */

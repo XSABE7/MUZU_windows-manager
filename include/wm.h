@@ -55,6 +55,7 @@ typedef struct Client {
     Window label;
     Window icon;
     Window btn_desk;
+    Window btn_shade;
     Window btn_iconify;
     Window btn_max;
     Window btn_close;
@@ -67,13 +68,17 @@ typedef struct Client {
     Window left_grip;
     Window right_grip;
     Window transient_for;
+    Window client_leader;
     uint32_t *icon_data;
     int icon_w, icon_h;
+    int icon_geom_x, icon_geom_y, icon_geom_w, icon_geom_h;
+    unsigned int has_icon_geom : 1;
     struct Client *next;
     int x, y, width, height;
     int frame_l, frame_r, frame_t, frame_b;
     int saved_x, saved_y, saved_width, saved_height;
     int saved_fs_x, saved_fs_y, saved_fs_w, saved_fs_h;
+    int saved_shade_h;
     int slot;
     int workspace;
     ClientMode mode;
@@ -86,6 +91,7 @@ typedef struct Client {
     unsigned int is_minimized : 1;
     unsigned int is_maximized : 1;
     unsigned int is_fullscreen : 1;
+    unsigned int is_shaded : 1;
     unsigned int saved_fs_maximized : 1;
     unsigned int is_focused : 1;
     unsigned int is_stack_top : 1;
@@ -104,12 +110,14 @@ typedef struct Client {
     unsigned int skip_taskbar : 1;
     unsigned int skip_pager : 1;
     unsigned int is_modal : 1;
+    unsigned int is_group_transient : 1;
     unsigned int has_user_time : 1;
     unsigned int can_resize : 1;
     unsigned int hidden_by_show_desktop : 1;
     unsigned int has_fullscreen_monitors : 1;
     unsigned int is_hung : 1;
     unsigned int supports_ping : 1;
+    unsigned int close_prompt_pending : 1;
     unsigned int ignore_unmap;
     Time user_time;
     Window user_time_win;
@@ -174,6 +182,8 @@ typedef struct {
 #define WM_MOVERESIZE_SIZE_BOTTOMLEFT  6
 #define WM_MOVERESIZE_SIZE_LEFT        7
 #define WM_MOVERESIZE_MOVE             8
+#define WM_MOVERESIZE_SIZE_KEYBOARD    9
+#define WM_MOVERESIZE_MOVE_KEYBOARD    10
 #define WM_MOVERESIZE_CANCEL           11
 
 int wm_clamp_monitor_index(int mon_idx, int max_monitors);

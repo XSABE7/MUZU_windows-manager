@@ -46,7 +46,7 @@ if pkg-config --exists xi; then
     CFLAGS="$CFLAGS -DHAVE_XI2=1 $(pkg-config --cflags xi)"
     LIBS="$LIBS $(pkg-config --libs xi)"
 fi
-SRCS="src/core/wm.c src/core/atoms.c src/core/ipc.c src/core/wm_sync.c src/core/startup_notify.c src/core/ping.c src/core/wm_selection.c src/core/colormap.c src/core/session.c src/core/xi2.c src/core/main.c src/eventcore/events.c src/eventcore/events_keys.c src/eventcore/events_pointer.c src/eventcore/events_property.c src/eventcore/events_ewmh.c src/actions/actions.c src/actions/actions_layout.c src/actions/actions_stack.c src/actions/actions_client.c src/client/client_props.c src/client/ewmh.c src/client/frame.c src/client/framerender.c src/client/moveresize.c src/layout/bsp.c src/layout/monitors.c src/layout/workspace.c src/layout/struts.c src/ui/theme.c src/ui/menu.c src/ui/alttab.c src/ui/snap_preview.c src/config/config_rules.c src/config/config_gen.c"
+SRCS="src/core/wm.c src/core/atoms.c src/core/ipc.c src/core/wm_sync.c src/core/startup_notify.c src/core/ping.c src/core/wm_selection.c src/core/colormap.c src/core/session.c src/core/xi2.c src/core/i18n.c src/core/main.c src/eventcore/events.c src/eventcore/events_keys.c src/eventcore/events_pointer.c src/eventcore/events_property.c src/eventcore/events_ewmh.c src/actions/actions.c src/actions/actions_layout.c src/actions/actions_stack.c src/actions/actions_client.c src/client/client_props.c src/client/ewmh.c src/client/frame.c src/client/framerender.c src/client/moveresize.c src/layout/bsp.c src/layout/monitors.c src/layout/workspace.c src/layout/struts.c src/ui/theme.c src/ui/menu.c src/ui/alttab.c src/ui/prompt.c src/ui/snap_preview.c src/config/config_rules.c src/config/config_gen.c"
 OB_SRCS="src/obrender/color.c src/obrender/gradient.c src/obrender/render.c src/obrender/font.c src/obrender/mask.c src/obrender/image.c src/obrender/button.c src/obrender/instance.c src/obrender/theme.c"
 OB_CFLAGS="-Wall -std=gnu11 -O1 -g -fsanitize=address,undefined -Wno-pedantic -Wno-unused-parameter -Wno-sign-compare -Wno-cast-function-type -Wno-deprecated-declarations -Iinclude -Isrc -Isrc/obrender $(pkg-config --cflags x11 glib-2.0 gdk-pixbuf-2.0 pangoxft xft)"
 OB_OBJS=""
@@ -63,6 +63,7 @@ OB_PKG_LIBS="$(pkg-config --libs glib-2.0 pangoxft xft)"
 gcc -Wall -Wextra -pedantic -std=c11 -O1 -g -fsanitize=address,undefined -Iinclude -Isrc \
     -DMUZUWM_VERSION="\"$MUZUWM_VERSION\"" \
     -DMUZUWM_THEMES_DIR="\"$REPO_ROOT/themes\"" \
+    -DENABLE_NLS=1 -DMUZUWM_LOCALE_DIR="\"$REPO_ROOT/po\"" \
     $CFLAGS $OB_PKG_CFLAGS $SRCS $OB_OBJS -o "$TMP_DIR/muzuwm" -fsanitize=address,undefined $LIBS $OB_PKG_LIBS
 
 cat > "$TMP_DIR/x11_driver.c" << 'EOF'
@@ -2407,10 +2408,27 @@ static void send_cm(Display *dpy, Window root, Window win, Atom type,
 static int prop_has_atom(Display *dpy, Window win, Atom prop, Atom needle) {
     Atom type = None; int fmt = 0; unsigned long n = 0, after = 0; unsigned char *data = NULL;
     int found = 0;
-    if (XGetWindowProperty(dpy, win, prop, 0, 32, False, XA_ATOM, &type, &fmt, &n, &after, &data) == Success && data) {
-        Atom *as = (Atom *)data;
-        for (unsigned long i = 0; i < n; i++) {
-            if (as[i] == needle) { found = 1; break; }
+    if (XGetWindowProperty(dpy, win, prop, 0, 256, False, XA_ATOM, &type, &fmt, &n, &after, &data) == Success && data) {
+        if (type == XA_ATOM && fmt == 32) {
+            Atom *as = (Atom *)data;
+            for (unsigned long i = 0; i < n; i++) {
+                if (as[i] == needle) { found = 1; break; }
+            }
+        }
+        XFree(data);
+    }
+    return found;
+}
+
+static int prop_has_window(Display *dpy, Window win, Atom prop, Window needle) {
+    Atom type = None; int fmt = 0; unsigned long n = 0, after = 0; unsigned char *data = NULL;
+    int found = 0;
+    if (XGetWindowProperty(dpy, win, prop, 0, 256, False, XA_WINDOW, &type, &fmt, &n, &after, &data) == Success && data) {
+        if (type == XA_WINDOW && fmt == 32) {
+            Window *ws = (Window *)data;
+            for (unsigned long i = 0; i < n; i++) {
+                if (ws[i] == needle) { found = 1; break; }
+            }
         }
         XFree(data);
     }
@@ -2442,6 +2460,10 @@ int main(void) {
     Atom a_hidden = XInternAtom(dpy, "_NET_WM_STATE_HIDDEN", False);
     Atom a_above = XInternAtom(dpy, "_NET_WM_STATE_ABOVE", False);
     Atom a_shaded = XInternAtom(dpy, "_NET_WM_STATE_SHADED", False);
+    Atom a_action_shade = XInternAtom(dpy, "_NET_WM_ACTION_SHADE", False);
+    Atom a_supported = XInternAtom(dpy, "_NET_SUPPORTED", False);
+    Atom a_allowed = XInternAtom(dpy, "_NET_WM_ALLOWED_ACTIONS", False);
+    Atom a_client_list = XInternAtom(dpy, "_NET_CLIENT_LIST", False);
     Atom a_show = XInternAtom(dpy, "_NET_SHOWING_DESKTOP", False);
     Atom a_restack = XInternAtom(dpy, "_NET_RESTACK_WINDOW", False);
     Atom a_stack = XInternAtom(dpy, "_NET_CLIENT_LIST_STACKING", False);
@@ -2465,7 +2487,7 @@ int main(void) {
     XSync(dpy, False);
     usleep(120000);
 
-    /* Verify w1 is reparented into SSD frame (plate -> frame -> root) and _NET_WM_STATE_SHADED is unsupported */
+    /* Verify w1 is reparented into SSD frame (plate -> frame -> root) and shade roundtrip works */
     Window qroot = None, qparent = None, *children = NULL;
     unsigned int nchild = 0;
     assert(XQueryTree(dpy, w1, &qroot, &qparent, &children, &nchild) && qparent != root);
@@ -2475,9 +2497,68 @@ int main(void) {
     if (children) { XFree(children); children = NULL; }
     int ok = 0;
     assert(get_card(dpy, w1, a_bypass, &ok) == 1 && ok == 1);
+    assert(prop_has_atom(dpy, root, a_supported, a_shaded) == 1);
+    assert(prop_has_atom(dpy, root, a_supported, a_action_shade) == 1);
+    assert(prop_has_atom(dpy, w1, a_allowed, a_action_shade) == 1);
+    XWindowAttributes attr_before, attr_shaded, attr_after;
+    assert(XGetWindowAttributes(dpy, qgrand, &attr_before) != 0);
+    assert(attr_before.height > 100);
     send_cm(dpy, root, w1, a_state, 1, (long)a_shaded, 0, 0, 0);
-    usleep(80000);
+    for (int i = 0; i < 40; i++) {
+        if (prop_has_atom(dpy, w1, a_state, a_shaded)) break;
+        usleep(25000);
+    }
+    assert(prop_has_atom(dpy, w1, a_state, a_shaded) == 1);
+    assert(XGetWindowAttributes(dpy, qgrand, &attr_shaded) != 0);
+    assert(attr_shaded.height > 0 && attr_shaded.height < attr_before.height);
+    assert(attr_shaded.height <= 64);
+    assert(prop_has_window(dpy, root, a_client_list, w1) == 1);
+    send_cm(dpy, root, w1, a_state, 0, (long)a_shaded, 0, 0, 0);
+    for (int i = 0; i < 40; i++) {
+        if (!prop_has_atom(dpy, w1, a_state, a_shaded)) break;
+        usleep(25000);
+    }
     assert(prop_has_atom(dpy, w1, a_state, a_shaded) == 0);
+    assert(XGetWindowAttributes(dpy, qgrand, &attr_after) != 0);
+    assert(attr_after.height == attr_before.height);
+    assert(prop_has_window(dpy, root, a_client_list, w1) == 1);
+
+    /* Shade blocks _NET_WM_MOVERESIZE resize, and maximize unshades cleanly */
+    Atom a_moveresize = XInternAtom(dpy, "_NET_WM_MOVERESIZE", False);
+    Atom a_maxv = XInternAtom(dpy, "_NET_WM_STATE_MAXIMIZED_VERT", False);
+    Atom a_maxh = XInternAtom(dpy, "_NET_WM_STATE_MAXIMIZED_HORZ", False);
+    send_cm(dpy, root, w1, a_state, 1, (long)a_shaded, 0, 0, 0);
+    for (int i = 0; i < 40; i++) {
+        if (prop_has_atom(dpy, w1, a_state, a_shaded)) break;
+        usleep(25000);
+    }
+    assert(prop_has_atom(dpy, w1, a_state, a_shaded) == 1);
+    XWindowAttributes attr_mr;
+    assert(XGetWindowAttributes(dpy, qgrand, &attr_mr) != 0);
+    int shaded_h = attr_mr.height;
+    assert(shaded_h > 0 && shaded_h <= 64);
+    send_cm(dpy, root, w1, a_moveresize, 100, 100, 4 /* SIZE_BOTTOMRIGHT */, 1, 1);
+    usleep(80000);
+    assert(XGetWindowAttributes(dpy, qgrand, &attr_mr) != 0);
+    assert(attr_mr.height == shaded_h);
+    send_cm(dpy, root, w1, a_state, 1, (long)a_maxv, (long)a_maxh, 0, 0);
+    for (int i = 0; i < 40; i++) {
+        if (!prop_has_atom(dpy, w1, a_state, a_shaded) &&
+            prop_has_atom(dpy, w1, a_state, a_maxv)) break;
+        usleep(25000);
+    }
+    assert(prop_has_atom(dpy, w1, a_state, a_shaded) == 0);
+    assert(prop_has_atom(dpy, w1, a_state, a_maxv) == 1);
+    assert(XGetWindowAttributes(dpy, qgrand, &attr_after) != 0);
+    assert(attr_after.height > attr_before.height);
+    send_cm(dpy, root, w1, a_state, 0, (long)a_maxv, (long)a_maxh, 0, 0);
+    for (int i = 0; i < 40; i++) {
+        if (!prop_has_atom(dpy, w1, a_state, a_maxv)) break;
+        usleep(25000);
+    }
+    assert(prop_has_atom(dpy, w1, a_state, a_maxv) == 0);
+    assert(XGetWindowAttributes(dpy, qgrand, &attr_after) != 0);
+    assert(attr_after.height == attr_before.height);
 
     /* _NET_WM_FULLSCREEN_MONITORS accepts valid [0,0,0,0] and ignores invalid [9,9,9,9] */
     send_cm(dpy, root, w1, a_fm, 0, 0, 0, 0, 0);

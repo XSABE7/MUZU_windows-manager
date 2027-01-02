@@ -51,6 +51,11 @@ static void render_one_btn(WmState *st, Client *c, RrAppearance *title_a, int bt
         rb = t->btn_desk;
         disabled = 0;
         toggled = (int)c->is_sticky;
+    } else if (btn == FRAME_BTN_SHADE) {
+        win = c->btn_shade;
+        rb = t->btn_shade;
+        disabled = 0;
+        toggled = (int)c->is_shaded;
     } else if (btn == FRAME_BTN_ICONIFY) {
         win = c->btn_iconify;
         rb = t->btn_iconify;
@@ -183,7 +188,7 @@ void frame_render(WmState *st, Client *c) {
     }
 
     RrColor *cb_col = focused ? t->cb_focused_color : t->cb_unfocused_color;
-    if (cb_col) {
+    if (cb_col && !c->is_shaded) {
         unsigned long cb_px = RrColorPixel(cb_col);
         Window cbs[4] = { c->cb_top, c->cb_bottom, c->cb_left, c->cb_right };
         for (int i = 0; i < 4; i++) {
@@ -203,6 +208,7 @@ void frame_render(WmState *st, Client *c) {
         render_label_with_title(st, c, title_a);
         render_icon(st, c, title_a);
         render_one_btn(st, c, title_a, FRAME_BTN_DESK);
+        render_one_btn(st, c, title_a, FRAME_BTN_SHADE);
         render_one_btn(st, c, title_a, FRAME_BTN_ICONIFY);
         render_one_btn(st, c, title_a, FRAME_BTN_MAX);
         render_one_btn(st, c, title_a, FRAME_BTN_CLOSE);
