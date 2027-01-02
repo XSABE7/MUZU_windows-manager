@@ -22,7 +22,7 @@ Common examples:
 muzu msg version
 muzu msg state
 muzu msg --json get_tree
-muzu msg subscribe focus workspace window
+muzu msg subscribe focus,workspace,window
 muzu msg reload
 muzu msg focus 0x02400003
 muzu msg ping 0x02400003

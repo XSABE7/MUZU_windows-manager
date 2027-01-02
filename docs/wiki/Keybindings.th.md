@@ -38,8 +38,8 @@
 คุณสามารถเพิ่มคำสั่งเหล่านี้ลงใน `shortcuts.conf` ได้:
 
 - `toggle_shade` — พับ/กางเฟรมหน้าต่าง (shade / unshade)
-- `focus_left`, `focus_right`, `focus_up`, `focus_down` — ย้ายโฟกัสในต้นไม้ BSP
-- `swap_left`, `swap_right`, `swap_up`, `swap_down` — สลับตำแหน่งหน้าต่างในต้นไม้ BSP
+- `focus_west`, `focus_east`, `focus_north`, `focus_south` — ย้ายโฟกัสในต้นไม้ BSP
+- `swap_west`, `swap_east`, `swap_north`, `swap_south` — สลับตำแหน่งหน้าต่างในต้นไม้ BSP
 - `rotate_cw`, `rotate_ccw` — หมุน subtree ของ BSP
 - `flip_horizontal`, `flip_vertical` — กลับด้าน subtree ของ BSP
 - `balance`, `equalize` — ปรับสมดุลหรือแบ่งสัดส่วน BSP ให้เท่ากัน

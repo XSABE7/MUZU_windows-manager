@@ -10,17 +10,23 @@ REPO_RELEASES_URL = "https://github.com/peachyX86SABE7/MUZUwm/releases/tag"
 _NUMERIC_TAG_RE = re.compile(r"^\d+\.\d+(?:\.\d+)*$")
 
 
+_SUP_RE = re.compile(r"<sup>(Until|Since): (.*?)</sup>", flags=re.I | re.M)
+# Match fenced code blocks (``` or ~~~) and inline code spans so examples stay untouched.
+_CODE_SPAN_RE = re.compile(
+    r"(^```[\s\S]*?^```|^~~~[\s\S]*?^~~~|`[^`\n]+`)",
+    flags=re.M,
+)
+
+
 def on_page_markdown(markdown: str, *, page, config, files) -> str:
     def replace(match: Match[str]) -> str:
         preposition, version = match.group(1), match.group(2).strip()
         return _badge_for_version(preposition, version)
 
-    return re.sub(
-        r"<sup>(Until|Since): (.*?)</sup>",
-        replace,
-        markdown,
-        flags=re.I | re.M,
-    )
+    parts = _CODE_SPAN_RE.split(markdown)
+    for i in range(0, len(parts), 2):
+        parts[i] = _SUP_RE.sub(replace, parts[i])
+    return "".join(parts)
 
 
 def _badge_for_version(preposition: str, version: str) -> str:
