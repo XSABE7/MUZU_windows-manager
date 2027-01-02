@@ -32,8 +32,8 @@ cleanup() {
 trap cleanup EXIT INT TERM
 
 MUZUWM_VERSION=$(tr -d '\r\n' < VERSION)
-CFLAGS=$(pkg-config --cflags cairo x11 xext xcursor xrandr fontconfig gtk+-3.0 pangocairo)
-LIBS="$(pkg-config --libs cairo x11 xext xcursor xrandr fontconfig gtk+-3.0 pangocairo) -lm"
+CFLAGS=$(pkg-config --cflags cairo x11 xext xcursor xrandr fontconfig pangocairo)
+LIBS="$(pkg-config --libs cairo x11 xext xcursor xrandr fontconfig pangocairo gdk-pixbuf-2.0) -lm"
 if pkg-config --exists xinerama; then
     CFLAGS="$CFLAGS -DHAVE_XINERAMA=1 $(pkg-config --cflags xinerama)"
     LIBS="$LIBS $(pkg-config --libs xinerama)"

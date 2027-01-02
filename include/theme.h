@@ -5,16 +5,16 @@
 #include <X11/Xlib.h>
 #include "wm.h"
 
-/* Resolve whether dark mode should be active from `mode` ("light", "dark", "auto")
- * and an optional GTK3 settings.ini path. Defaults to 0 (light). */
-int theme_resolve_is_dark(const char *mode, const char *gtk_settings_ini_path);
+/* Resolve whether dark mode should be active from `mode` ("light" or "dark").
+ * Defaults to 0 (light). */
+int theme_resolve_is_dark(const char *mode, const char *unused_ini_path);
 
-/* Load theme palette and metadata from GTK3 into `out` using an explicit settings.ini path.
- * Returns 1 on success, 0 if GTK3 fails to initialize (zero fallback palette). */
-int theme_load_with_ini(GtkTheme *out, const char *mode, const char *gtk_settings_ini_path);
+/* Load the built-in neutral palette into `out`.
+ * Returns 1 on success, 0 if `out` is NULL. */
+int theme_load_with_ini(GtkTheme *out, const char *mode, const char *unused_ini_path);
 
-/* Load theme palette and metadata from GTK3 using the user's default settings.ini.
- * Returns 1 on success, 0 if GTK3 fails to initialize. */
+/* Load the built-in neutral palette into `out`.
+ * Returns 1 on success, 0 if `out` is NULL. */
 int theme_load(GtkTheme *out, const char *mode);
 
 /* Allocate an X11 pixel for `c` on `dpy`, or return `fallback` on failure/NULL display. */

@@ -11,14 +11,12 @@ test_easter_egg
 test_calendar
 test_client_props
 test_icon_fetcher
-test_gtk_theme
 test_x11_stress
 test_rofi_launcher
 test_wallpaper
 test_menu
 test_compositor
 test_tint2_panel
-gtk/
 for_imperment
 for_imperment/
 docs

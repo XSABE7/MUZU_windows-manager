@@ -36,10 +36,8 @@ test ! -e config/panel/tint2rc
 ! grep -qE "desktop_shell|MUZU_DESKTOP_SHELL|fluid-session|fluid-bar" bin/muzu-session
 grep -q "enable_clipboard" config/muzuwm.conf
 grep -q "polkit-mate-authentication-agent-1" bin/muzu-session
-test -f config/muzuwm-portals.conf
-grep -q "org.freedesktop.impl.portal.FileChooser=gtk" config/muzuwm-portals.conf
-python3 -B -c "import py_compile; py_compile.compile('Python/muzuwm_settings.py', '/tmp/muzuwm_settings_check.pyc', doraise=True); py_compile.compile('bin/muzu', '/tmp/muzu_cli_check.pyc', doraise=True)"
-rm -f /tmp/muzuwm_settings_check.pyc /tmp/muzu_cli_check.pyc
+python3 -B -c "import py_compile; py_compile.compile('bin/muzu', '/tmp/muzu_cli_check.pyc', doraise=True)"
+rm -f /tmp/muzu_cli_check.pyc
 test ! -e Python/muzuwm_updater.py
 test -f desktop/muzuwm.desktop
 
@@ -59,7 +57,7 @@ test -x "$DEST/usr/bin/muzu-s"
 test -x "$DEST/usr/bin/muzuwm-settings"
 test ! -e "$DEST/usr/bin/muzuwm-updater"
 test -f "$DEST/usr/share/xsessions/muzuwm.desktop"
-test -f "$DEST/usr/share/xdg-desktop-portal/muzuwm-portals.conf"
+test ! -e "$DEST/usr/share/xdg-desktop-portal/muzuwm-portals.conf"
 test -d "$DEST/etc/muzuwm"
 test -f "$DEST/etc/muzuwm/shortcuts.conf"
 test -f "$DEST/etc/muzuwm/picom.conf"
@@ -84,9 +82,9 @@ test ! -e "$DEST/usr/bin/muzuwm"
 test ! -e "$DEST/usr/bin/mzml"
 test ! -e "$DEST/usr/bin/muzu"
 test ! -e "$DEST/usr/bin/muzu-s"
+test ! -e "$DEST/usr/bin/muzuwm-settings"
 test ! -e "$DEST/usr/bin/muzuwm-updater"
 test ! -e "$DEST/usr/share/xsessions/muzuwm.desktop"
-test ! -e "$DEST/usr/share/xdg-desktop-portal/muzuwm-portals.conf"
 test ! -e "$DEST/etc/muzuwm"
 
 mkdir -p "$DEST/usr/bin"
@@ -94,7 +92,7 @@ printf '#!/bin/sh\n' > "$DEST/usr/bin/mzml"
 chmod +x "$DEST/usr/bin/mzml"
 make uninstall DESTDIR="$DEST" PREFIX=/usr
 test ! -e "$DEST/usr/bin/mzml"
-test ! -e "$DEST/usr/share/xdg-desktop-portal/muzuwm-portals.conf"
+test ! -e "$DEST/usr/bin/muzuwm-settings"
 test ! -e "$DEST/usr/share/muzuwm/themes"
 
 echo "Testing session script compositor launch, toggle, override, and duplicate guard..."

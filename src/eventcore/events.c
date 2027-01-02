@@ -27,7 +27,8 @@ unsigned long long ev_monotonic_ms(void) {
 static void handle_map_request(WmState *st, XEvent *ev) {
     Window w = ev->xmaprequest.window;
     if (w == st->snap_preview.win ||
-        (st->alttab.win != None && w == st->alttab.win)) {
+        (st->alttab.win != None && w == st->alttab.win) ||
+        (st->desktop_menu.win != None && w == st->desktop_menu.win)) {
         XMapWindow(st->dpy, w);
         return;
     }
@@ -171,7 +172,8 @@ static void handle_configure_request(WmState *st, XEvent *ev) {
 static void handle_unmap_or_destroy(WmState *st, XEvent *ev) {
     Window w = (ev->type == DestroyNotify) ? ev->xdestroywindow.window : ev->xunmap.window;
     if (w == st->snap_preview.win ||
-        (st->alttab.win != None && w == st->alttab.win)) {
+        (st->alttab.win != None && w == st->alttab.win) ||
+        (st->desktop_menu.win != None && w == st->desktop_menu.win)) {
         return;
     }
     Client *c = client_find_by_any(st->clients, w);
@@ -221,6 +223,10 @@ static void handle_unmap_or_destroy(WmState *st, XEvent *ev) {
 static void handle_expose(WmState *st, XEvent *ev) {
     if (st->alttab.is_visible && ev->xexpose.window == st->alttab.win) {
         alttab_render(st->dpy, &st->alttab);
+        return;
+    }
+    if (st->desktop_menu.is_visible && ev->xexpose.window == st->desktop_menu.win) {
+        menu_render(st->dpy, &st->desktop_menu);
         return;
     }
     if (ev->xexpose.count == 0) {

@@ -7,7 +7,7 @@ Security fixes and advisories apply to the current **`Stable`** branch release o
 | Version / Branch | Supported | Notes |
 | :--- | :--- | :--- |
 | `0.5.18` (`unstable`) | :white_check_mark: Yes | Current development release (`0.5.18 (Cheetah project)`) |
-| `unstable` / `Daily-mess` | :warning: Best-effort | Pre-release development branches; fixes land during active development |
+| `unstable` | :warning: Best-effort | Pre-release development branches; fixes land during active development |
 | `0.5.17` and earlier | :x: No | Older releases — please upgrade to `0.5.18` |
 
 To check your installed version, run:
@@ -31,7 +31,7 @@ To help reproduce and triage the issue quickly, please include:
 
 1. Affected version (`muzu -v`) and branch (`Stable`, `unstable`, or `Daily-mess`).
 2. Environment details (Linux distribution, Xorg / Xephyr / Xvfb version, optional `picom` version if enabled).
-3. Component or file involved (for example, `src/core/ipc.c`, `bin/muzu`, `Python/muzuwm_settings.py`, or `bin/muzu-session`).
+3. Component or file involved (for example, `src/core/ipc.c`, `bin/muzu`, or `bin/muzu-session`).
 4. Minimal reproduction steps, proof-of-concept (PoC) command or X11 client snippet, or ASan/UBSan crash trace if available.
 5. Impact assessment (crash/DoS, privilege escalation, arbitrary file write, command injection, etc.).
 
@@ -49,7 +49,6 @@ To help reproduce and triage the issue quickly, please include:
 
 * **Core Window Manager (`src/`, `include/`):** Memory safety issues (buffer overflows, use-after-free, null dereferences, integer overflows, leaks), malformed X11/EWMH/ICCCM property handling, and local IPC socket/protocol handling (`src/core/ipc.c`).
 * **CLI & Session Scripts (`bin/muzu`, `bin/muzu-session`, `Makefile`):** Install prefix validation, privilege/path handling, uninstall safety, and config/environment parsing (`enable_compositor`, `MUZU_ENABLE_COMPOSITOR`, `MUZU_PICOM_LOG`, `XDG_CONFIG_HOME`).
-* **Python Utilities (`Python/muzuwm_settings.py`):** Backup archive validation/extraction safety (path traversal, symlink/special entry rejection, size limits) and config handling.
 * **Configuration Parsers (`src/config/config_rules.c`, `config/`):** Parsing of `muzuwm.conf`, `settings.conf`, `shortcuts.conf`, and `rules.conf`.
 
 ### Out of Scope
@@ -63,7 +62,6 @@ To help reproduce and triage the issue quickly, please include:
 
 ## Built-in Security Practices (`0.5.18`)
 
-* **Backup Archive Hardening (`Python/muzuwm_settings.py`):** Restricts backup members to an allowlist, rejects path traversal/symlinks/special entries, and enforces per-file and total size limits.
 * **Prefix Validation (`bin/muzu`):** Validates install prefixes and rejects unsafe characters or paths before uninstall operations.
 * **Sanitizer Verification (`Makefile`, `tests/test_runner.sh`, `tests/test_integration_xvfb.sh`):** Includes an `asan` build target and automated unit plus headless Xvfb ASan/UBSan integration tests.
 

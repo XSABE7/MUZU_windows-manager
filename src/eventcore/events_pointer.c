@@ -56,6 +56,16 @@ void ev_handle_button_press(WmState *st, XEvent *ev) {
     }
 
     if (st->desktop_menu.is_visible) {
+        if (ev->xbutton.window == st->desktop_menu.win) {
+            int idx = menu_hit_test(&st->desktop_menu, ev->xbutton.x, ev->xbutton.y);
+            if (idx >= 0) {
+                st->desktop_menu.hovered_idx = idx;
+                if (ev->xbutton.button == Button1) {
+                    menu_activate_hovered(st->dpy, &st->desktop_menu);
+                }
+            }
+            return;
+        }
         wm_dismiss_desktop_menu(st);
         if (ev->xbutton.button == Button3 && st->desktop_menu_enabled) {
             show_desktop_menu_at(st, ev->xbutton.x_root, ev->xbutton.y_root, ev->xbutton.time);
@@ -135,6 +145,13 @@ void ev_handle_button_press(WmState *st, XEvent *ev) {
 
 void ev_handle_leave_notify(WmState *st, XEvent *ev) {
     wm_update_x_time(st, ev->xcrossing.time);
+    if (st->desktop_menu.is_visible && ev->xcrossing.window == st->desktop_menu.win) {
+        if (st->desktop_menu.hovered_idx != -1) {
+            st->desktop_menu.hovered_idx = -1;
+            menu_render(st->dpy, &st->desktop_menu);
+        }
+        return;
+    }
     Client *c = client_find_by_any(st->clients, ev->xcrossing.window);
     if (c && c->frame != None) {
         int btn = frame_hit_button(c, ev->xcrossing.window);
@@ -218,6 +235,13 @@ static void show_bsp_drop_preview(WmState *st, BspRect r) {
 void ev_handle_motion_notify(WmState *st, XEvent *ev) {
     wm_update_x_time(st, ev->xmotion.time);
     if (st->desktop_menu.is_visible) {
+        if (ev->xmotion.window == st->desktop_menu.win) {
+            int idx = menu_hit_test(&st->desktop_menu, ev->xmotion.x, ev->xmotion.y);
+            if (idx != st->desktop_menu.hovered_idx) {
+                st->desktop_menu.hovered_idx = idx;
+                menu_render(st->dpy, &st->desktop_menu);
+            }
+        }
         return;
     }
 
@@ -397,7 +421,16 @@ void ev_handle_motion_notify(WmState *st, XEvent *ev) {
 
 void ev_handle_button_release(WmState *st, XEvent *ev) {
     wm_update_x_time(st, ev->xbutton.time);
-    if (st->desktop_menu.is_visible) return;
+    if (st->desktop_menu.is_visible) {
+        if (ev->xbutton.window == st->desktop_menu.win && ev->xbutton.button == Button1) {
+            int idx = menu_hit_test(&st->desktop_menu, ev->xbutton.x, ev->xbutton.y);
+            if (idx >= 0) {
+                st->desktop_menu.hovered_idx = idx;
+                menu_activate_hovered(st->dpy, &st->desktop_menu);
+            }
+        }
+        return;
+    }
 
     if (!st->drag.client && ev->xbutton.button == Button1) {
         for (Client *pc = st->clients; pc; pc = pc->next) {

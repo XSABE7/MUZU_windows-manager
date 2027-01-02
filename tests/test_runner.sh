@@ -38,7 +38,6 @@ xvfb-run -a ./test_alttab
 ./test_xi2
 ./test_ipc
 python3 -m unittest tests/test_muzu_cli.py -v
-python3 -m unittest tests/test_settings_gui.py -v
 bash tests/test_session_install.sh
 echo "--> All Unit Tests & Verification Passed!"
 

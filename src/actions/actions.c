@@ -22,7 +22,6 @@
 
 void wm_launch_settings_app(void) {
     char exe_path[1024];
-    char local_py[1100] = {0};
     char local_bin[1100] = {0};
     ssize_t len = readlink("/proc/self/exe", exe_path, sizeof(exe_path) - 1);
     if (len > 0) {
@@ -30,13 +29,11 @@ void wm_launch_settings_app(void) {
         char *slash = strrchr(exe_path, '/');
         if (slash) {
             *slash = '\0';
-            snprintf(local_py, sizeof(local_py), "%s/Python/muzuwm_settings.py", exe_path);
             snprintf(local_bin, sizeof(local_bin), "%s/muzuwm-settings", exe_path);
         }
     }
 
     const char *candidates[] = {
-        local_py[0] ? local_py : NULL,
         local_bin[0] ? local_bin : NULL,
         "/usr/local/bin/muzuwm-settings",
         "/usr/bin/muzuwm-settings",
@@ -53,16 +50,10 @@ void wm_launch_settings_app(void) {
     signal(SIGCHLD, SIG_DFL);
     signal(SIGPIPE, SIG_DFL);
 
-    if (settings_cmd[0] == '\0') {
-        execlp("muzuwm-settings", "muzuwm-settings", (char *)NULL);
-        _exit(127);
-    }
-
-    int is_exec = (access(settings_cmd, X_OK) == 0);
-    if (is_exec) {
+    if (settings_cmd[0] != '\0' && access(settings_cmd, X_OK) == 0) {
         execl(settings_cmd, settings_cmd, (char *)NULL);
     }
-    execlp("python3", "python3", settings_cmd, (char *)NULL);
+    execlp("muzuwm-settings", "muzuwm-settings", (char *)NULL);
     _exit(127);
 }
 
@@ -81,7 +72,7 @@ void wm_load_appearance_settings(WmState *st) {
     if (theme_load(&reloaded, theme_mode)) {
         st->theme = reloaded;
     } else if (st->debug_enabled) {
-        fprintf(stderr, "muzuwm: debug: GTK3 theme reload failed, keeping previous theme\n");
+        fprintf(stderr, "muzuwm: debug: theme reload failed, keeping previous theme\n");
     }
     menu_set_theme(&st->desktop_menu, &st->theme);
     alttab_set_theme(&st->alttab, &st->theme);
@@ -98,6 +89,7 @@ void wm_load_appearance_settings(WmState *st) {
         if (reloaded_ob) {
             if (st->ob_theme) RrThemeFree(st->ob_theme);
             st->ob_theme = reloaded_ob;
+            menu_set_ob_theme(&st->desktop_menu, st->ob_theme);
         } else if (st->debug_enabled) {
             fprintf(stderr, "muzuwm: debug: Openbox theme '%s' reload failed, keeping previous theme\n", ob_name);
         }

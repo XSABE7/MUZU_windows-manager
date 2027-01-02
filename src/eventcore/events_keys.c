@@ -207,6 +207,19 @@ void ev_handle_key_press(WmState *st, XEvent *ev) {
             wm_dismiss_desktop_menu(st);
             return;
         }
+        if (sym == XK_Up) {
+            menu_select_step(st->dpy, &st->desktop_menu, -1);
+            return;
+        }
+        if (sym == XK_Down) {
+            menu_select_step(st->dpy, &st->desktop_menu, 1);
+            return;
+        }
+        if (sym == XK_Return || sym == XK_KP_Enter) {
+            menu_activate_hovered(st->dpy, &st->desktop_menu);
+            return;
+        }
+        return;
     }
 
     KeySym sym = XLookupKeysym(&ev->xkey, 0);

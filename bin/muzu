@@ -39,38 +39,22 @@ def _validate_prefix(prefix):
     return norm
 
 
-def _find_tool(binary_name, repo_script_name):
+def _exec_settings(extra_args):
     self_dir = os.path.dirname(os.path.abspath(__file__))
     real_dir = os.path.dirname(os.path.realpath(__file__))
     repo_root = os.path.dirname(real_dir)
-
-    candidates = [
-        os.path.join(self_dir, binary_name),
-        os.path.join(real_dir, binary_name),
-        os.path.join(repo_root, repo_script_name),
-    ]
-    for path in candidates:
-        if os.path.isfile(path) and os.access(path, os.R_OK):
-            return path
-
-    found = shutil.which(binary_name)
+    for path in (
+        os.path.join(self_dir, "muzuwm-settings"),
+        os.path.join(real_dir, "muzuwm-settings"),
+        os.path.join(repo_root, "muzuwm-settings"),
+    ):
+        if os.path.isfile(path) and os.access(path, os.X_OK):
+            os.execvp(path, [path] + extra_args)
+    found = shutil.which("muzuwm-settings")
     if found:
-        return found
-    return None
-
-
-def _exec_helper(binary_name, repo_script_name, extra_args):
-    target = _find_tool(binary_name, repo_script_name)
-    if not target:
-        print(f"Error: could not find '{binary_name}' or '{repo_script_name}'.", file=sys.stderr)
-        sys.exit(1)
-
-    if target.endswith(".py"):
-        cmd = [sys.executable, target] + extra_args
-    else:
-        cmd = [target] + extra_args
-
-    os.execvp(cmd[0], cmd)
+        os.execvp(found, [found] + extra_args)
+    print("Error: could not find 'muzuwm-settings'.", file=sys.stderr)
+    sys.exit(1)
 
 
 def _detect_prefix(explicit_prefix=None):
@@ -164,7 +148,7 @@ Usage:
   muzu-s [settings options]
 
 Options:
-  -s, --settings               Open MUZUwm Settings
+  -s, --settings               Open MUZUwm Settings (obrender)
   -v, --version                Show MUZUwm version and channel info
   -h, --help                   Show this help message
       --reset-config [TARGET]  Reset config files to defaults (all|settings|shortcuts|rules)
@@ -242,7 +226,6 @@ def cmd_uninstall(args):
         os.path.join(bindir, "muzu"),
         os.path.join(bindir, "muzu-s"),
         os.path.join(prefix, "share", "xsessions", "muzuwm.desktop"),
-        os.path.join(prefix, "share", "xdg-desktop-portal", "muzuwm-portals.conf"),
     ]
     if prefix in ("/usr", "/usr/local"):
         system_targets.append("/usr/share/xsessions/muzuwm.desktop")
@@ -609,7 +592,7 @@ def main():
     args = sys.argv[1:]
 
     if prog == "muzu-s":
-        _exec_helper("muzuwm-settings", "Python/muzuwm_settings.py", args)
+        _exec_settings(args)
 
     if not args:
         cmd_help()
@@ -623,7 +606,7 @@ def main():
     elif first in ("-v", "--version"):
         cmd_version()
     elif first in ("-s", "--settings"):
-        _exec_helper("muzuwm-settings", "Python/muzuwm_settings.py", rest)
+        _exec_settings(rest)
     elif first == "--reset-config":
         cmd_reset_config(rest)
     elif first == "--uninstall":
