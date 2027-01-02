@@ -6,7 +6,7 @@
 
 **A lightweight, hardened hybrid X11 window manager combining floating usability with dynamic BSP tiling.**
 
-> **Current Version:** `0.5.18 (Cheetah project)` · **Branch:** `unstable`
+> **Current Version:** `0.5.19 (Cheetah project)` · **Branch:** `unstable`
 
 > [!WARNING]
 > **Unstable Branch:** This branch receives active development changes and testing updates—it **may not be as stable as the `Stable` branch** and may contain bugs or breaking changes. For daily use, please switch to the **`Stable`** branch.
@@ -33,7 +33,7 @@ MUZUwm gives you the best of both worlds in a small, hardened codebase:
 
 ## MUZUwm vs. Openbox (and Traditional WMs)
 
-| Feature | Openbox | Pure Tiling WMs (e.g., `bspwm`) | **MUZUwm (`0.5.18`)** |
+| Feature | Openbox | Pure Tiling WMs (e.g., `bspwm`) | **MUZUwm (`0.5.19`)** |
 | :--- | :--- | :--- | :--- |
 | **Window Layout** | Pure floating only | Pure tiling (manual rules for float) | **Hybrid Floating + BSP Tiling** (per-monitor / per-workspace) |
 | **Edge / Corner Snap & Drag-to-Tile** | Manual XML keybinds | No built-in edge snap | **Live snap & BSP drop preview** |
@@ -44,6 +44,15 @@ MUZUwm gives you the best of both worlds in a small, hardened codebase:
 | **Session Plumbing** | Manual `autostart` scripting | Manual `xinitrc` / `autostart` | **Built-in D-Bus sync, portal config, Polkit auto-detect** |
 | **Border & Decorations** | Theme engines | Solid border only | **Frameless (apps draw CSD headers)** |
 | **Memory & Security Hardening** | Standard C packaging | Minimal checks | **Hardened flags, bounded limits, ASan+UBSan Xvfb suite** |
+
+---
+
+## Switching from Openbox
+
+If you used **Openbox** before, you can switch directly to MUZUwm:
+
+- **Themes still work:** MUZUwm includes a ported `obrender` engine (with XBM and PNG/SVG support via `gdk-pixbuf-2.0`), so your existing `openbox-3/themerc` themes are still usable. Drop them into `~/.themes/<name>/openbox-3/`, `~/.local/share/themes/<name>/openbox-3/`, or `/usr/share/muzuwm/themes/`, then select the theme with `ob_theme = <name>` in `~/.config/muzuwm/settings.conf` (or via `muzu -s`).
+- **Keybindings take some time to re-configure:** MUZUwm uses flat `combo = action` lines in `~/.config/muzuwm/shortcuts.conf` instead of Openbox's XML `rc.xml` (`<keybind>`), so custom keybindings must be translated manually.
 
 ---
 
@@ -140,7 +149,7 @@ Optional BSP navigation bindings (`focus_*`, `swap_*`, `rotate_*`, `flip_*`, `ba
 
 ## Verification & Testing
 
-Run the full automated suite (20 C unit test binaries, Python CLI & Settings GUI tests, session install verification, and **Xvfb ASan+UBSan** integration suite including IPC and EWMH checks):
+Run the full automated suite (C unit test binaries, Python CLI tests, session install verification, and **Xvfb ASan+UBSan** integration suite including IPC and EWMH checks):
 
 ```sh
 make all tests
