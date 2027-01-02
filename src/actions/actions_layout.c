@@ -311,6 +311,7 @@ void wm_set_showing_desktop(WmState *st, int want) {
             Window outer = client_outer_win(c);
             if (outer != None) {
                 workspace_set_slide_hint(st->dpy, outer, NULL);
+                workspace_set_anim_hint(st->dpy, outer, "minimize");
                 c->ignore_unmap++;
                 XUnmapWindow(st->dpy, outer);
             }
@@ -325,7 +326,14 @@ void wm_set_showing_desktop(WmState *st, int want) {
             c->hidden_by_show_desktop = 0;
             if (!c->is_minimized && !c->ws_hidden &&
                 (c->is_sticky || c->workspace == st->cfg.current_workspace)) {
-                if (c->win != None) XMapWindow(st->dpy, client_outer_win(c));
+                if (c->win != None) {
+                    Window outer = client_outer_win(c);
+                    if (outer != None) {
+                        workspace_set_slide_hint(st->dpy, outer, NULL);
+                        workspace_set_anim_hint(st->dpy, outer, "restore");
+                        XMapWindow(st->dpy, outer);
+                    }
+                }
                 if (!restore_focus) restore_focus = c;
             }
             ewmh_sync_client_state_all(st->dpy, c);

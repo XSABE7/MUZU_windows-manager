@@ -51,6 +51,7 @@ static void apply_settings_reload(WmState *st) {
                     if (!curr->is_minimized && !curr->hidden_by_show_desktop && curr->win != None) {
                         Window outer = client_outer_win(curr);
                         workspace_set_slide_hint(st->dpy, outer, NULL);
+                        workspace_set_anim_hint(st->dpy, outer, NULL);
                         XMapWindow(st->dpy, outer);
                     }
                 }

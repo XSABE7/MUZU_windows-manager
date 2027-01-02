@@ -25,6 +25,7 @@
 #include "snap_preview.h"
 #include "bsp.h"
 #include "monitors.h"
+#include "workspace.h"
 
 /* Exact masks from xfwm4/src/moveresize.c */
 #define MOVERESIZE_POINTER_EVENT_MASK \
@@ -639,6 +640,7 @@ int muzu_client_move(WmState *st, Client *c, XEvent *start_ev) {
     }
 
     st->drag.client = c;
+    workspace_set_anim_hint(dpy, client_outer_win(c), NULL);
     st->drag.is_resize = 0;
     st->drag.resize_dir = WM_MOVERESIZE_MOVE;
     st->drag.start_x = passdata.mx;
@@ -715,6 +717,7 @@ static int run_keyboard_moveresize(WmState *st, Client *c, int is_resize) {
     KeyCode key_kp_enter = XKeysymToKeycode(dpy, XK_KP_Enter);
 
     st->drag.client = c;
+    workspace_set_anim_hint(dpy, client_outer_win(c), NULL);
     st->drag.is_resize = is_resize ? 1 : 0;
     st->drag.resize_dir = is_resize ? WM_MOVERESIZE_SIZE_KEYBOARD : WM_MOVERESIZE_MOVE_KEYBOARD;
     st->drag.start_x = c->x;

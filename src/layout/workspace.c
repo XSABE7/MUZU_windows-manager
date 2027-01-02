@@ -15,6 +15,7 @@ typedef struct {
     Atom net_desktop_names;
     Atom utf8_string;
     Atom muzu_ws_slide;
+    Atom muzu_anim_hint;
 } WorkspaceAtoms;
 
 static WorkspaceAtoms g_ws_atoms;
@@ -29,6 +30,7 @@ static const WorkspaceAtoms *ws_atoms(Display *dpy) {
         g_ws_atoms.net_desktop_names = XInternAtom(dpy, "_NET_DESKTOP_NAMES", False);
         g_ws_atoms.utf8_string = XInternAtom(dpy, "UTF8_STRING", False);
         g_ws_atoms.muzu_ws_slide = XInternAtom(dpy, "_MUZU_WS_SLIDE", False);
+        g_ws_atoms.muzu_anim_hint = XInternAtom(dpy, "_MUZU_ANIM_HINT", False);
     }
     return &g_ws_atoms;
 }
@@ -96,12 +98,24 @@ const char *workspace_slide_hint(int old_ws, int target_ws, int is_incoming) {
     return is_incoming ? "slide_in_left" : "slide_out_right";
 }
 
+void workspace_set_anim_hint(Display *dpy, Window win, const char *hint) {
+    if (!dpy || win == None) return;
+    const WorkspaceAtoms *at = ws_atoms(dpy);
+    if (!hint || hint[0] == '\0') {
+        XDeleteProperty(dpy, win, at->muzu_anim_hint);
+    } else {
+        XChangeProperty(dpy, win, at->muzu_anim_hint, XA_STRING, 8, PropModeReplace,
+                        (const unsigned char *)hint, (int)strlen(hint));
+    }
+}
+
 void workspace_set_slide_hint(Display *dpy, Window win, const char *hint) {
     if (!dpy || win == None) return;
     const WorkspaceAtoms *at = ws_atoms(dpy);
     if (!hint || hint[0] == '\0') {
         XDeleteProperty(dpy, win, at->muzu_ws_slide);
     } else {
+        XDeleteProperty(dpy, win, at->muzu_anim_hint);
         XChangeProperty(dpy, win, at->muzu_ws_slide, XA_STRING, 8, PropModeReplace,
                         (const unsigned char *)hint, (int)strlen(hint));
     }
@@ -137,6 +151,8 @@ int workspace_switch(Display *dpy, Window root, Client *clients, LayoutConfig *c
             if (!c->is_minimized && !c->hidden_by_show_desktop) {
                 if (!c->is_sticky) {
                     workspace_set_slide_hint(dpy, client_outer_win(c), in_hint);
+                } else {
+                    workspace_set_anim_hint(dpy, client_outer_win(c), NULL);
                 }
                 map_client_windows(dpy, c);
                 if (c->workspace == target_ws && !c->is_sticky) {
@@ -144,12 +160,16 @@ int workspace_switch(Display *dpy, Window root, Client *clients, LayoutConfig *c
                 } else if (!first_sticky) {
                     first_sticky = c;
                 }
+            } else {
+                workspace_set_anim_hint(dpy, client_outer_win(c), NULL);
             }
         } else {
             c->ws_hidden = 1;
             if (!c->is_minimized && !c->hidden_by_show_desktop) {
                 workspace_set_slide_hint(dpy, client_outer_win(c), out_hint);
                 unmap_client_windows(dpy, c);
+            } else {
+                workspace_set_anim_hint(dpy, client_outer_win(c), NULL);
             }
         }
     }
@@ -171,6 +191,7 @@ int workspace_move_client(Display *dpy, Client *c, Client *clients, LayoutConfig
 
     c->workspace = target_ws;
     workspace_set_client_sticky(dpy, c->win, c->is_sticky, target_ws);
+    workspace_set_anim_hint(dpy, client_outer_win(c), NULL);
 
     Client *next_focus = NULL;
     if (c->is_sticky) {

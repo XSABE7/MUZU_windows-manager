@@ -283,6 +283,7 @@ void ev_handle_client_message(WmState *st, XEvent *ev) {
                 c->is_sticky = 1;
                 workspace_set_client_sticky(st->dpy, c->win, 1, c->workspace);
                 workspace_set_slide_hint(st->dpy, client_outer_win(c), NULL);
+                workspace_set_anim_hint(st->dpy, client_outer_win(c), NULL);
                 if (c->mode == CLIENT_TILED &&
                     !c->is_minimized && !c->is_fullscreen && !c->is_maximized) {
                     int mon_idx = wm_client_monitor_idx(st, c);

@@ -29,6 +29,9 @@ const char *workspace_slide_hint(int old_ws, int target_ws, int is_incoming);
 // Set (or delete when hint is NULL/empty) _MUZU_WS_SLIDE on win
 void workspace_set_slide_hint(Display *dpy, Window win, const char *hint);
 
+// Set (or delete when hint is NULL/empty) _MUZU_ANIM_HINT on win (lazily interned)
+void workspace_set_anim_hint(Display *dpy, Window win, const char *hint);
+
 // Switch active workspace, hiding inactive-workspace clients and showing target-workspace clients
 int workspace_switch(Display *dpy, Window root, Client *clients, LayoutConfig *cfg,
                      int target_ws, int num_ws, Client **out_focus);

@@ -127,6 +127,8 @@ int main(void) {
     assert(workspace_slide_hint(1, -1, 1) == NULL);
     workspace_set_slide_hint(NULL, None, "slide_out_left");
     workspace_set_slide_hint(NULL, None, NULL);
+    workspace_set_anim_hint(NULL, None, "minimize");
+    workspace_set_anim_hint(NULL, None, NULL);
 
     // Test 6: _NET_DESKTOP_NAMES formatting
     char names_buf[64];

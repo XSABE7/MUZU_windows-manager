@@ -46,7 +46,7 @@ if pkg-config --exists xi; then
     CFLAGS="$CFLAGS -DHAVE_XI2=1 $(pkg-config --cflags xi)"
     LIBS="$LIBS $(pkg-config --libs xi)"
 fi
-SRCS="src/core/wm.c src/core/atoms.c src/core/ipc.c src/core/wm_sync.c src/core/startup_notify.c src/core/ping.c src/core/wm_selection.c src/core/colormap.c src/core/session.c src/core/xi2.c src/core/i18n.c src/core/main.c src/eventcore/events.c src/eventcore/events_keys.c src/eventcore/events_pointer.c src/eventcore/events_property.c src/eventcore/events_ewmh.c src/actions/actions.c src/actions/actions_layout.c src/actions/actions_stack.c src/actions/actions_client.c src/client/client_props.c src/client/ewmh.c src/client/frame.c src/client/framerender.c src/client/moveresize.c src/layout/bsp.c src/layout/monitors.c src/layout/workspace.c src/layout/struts.c src/ui/theme.c src/ui/menu.c src/ui/alttab.c src/ui/prompt.c src/ui/snap_preview.c src/config/config_rules.c src/config/config_gen.c"
+SRCS="src/core/wm.c src/core/atoms.c src/core/ipc.c src/core/wm_sync.c src/core/startup_notify.c src/core/ping.c src/core/wm_selection.c src/core/colormap.c src/core/session.c src/core/xi2.c src/core/i18n.c src/core/main.c src/eventcore/events.c src/eventcore/events_keys.c src/eventcore/events_pointer.c src/eventcore/events_property.c src/eventcore/events_ewmh.c src/actions/actions.c src/actions/actions_layout.c src/actions/actions_stack.c src/actions/actions_client.c src/client/client_props.c src/client/ewmh.c src/client/frame.c src/client/framerender.c src/client/moveresize.c src/layout/bsp.c src/layout/monitors.c src/layout/workspace.c src/layout/struts.c src/ui/theme.c src/ui/menu.c src/ui/alttab.c src/ui/prompt.c src/ui/snap_preview.c src/config/config_rules.c src/config/config_gen.c src/config/anim_config.c"
 OB_SRCS="src/obrender/color.c src/obrender/gradient.c src/obrender/render.c src/obrender/font.c src/obrender/mask.c src/obrender/image.c src/obrender/button.c src/obrender/instance.c src/obrender/theme.c"
 OB_CFLAGS="-Wall -std=gnu11 -O1 -g -fsanitize=address,undefined -Wno-pedantic -Wno-unused-parameter -Wno-sign-compare -Wno-cast-function-type -Wno-deprecated-declarations -Iinclude -Isrc -Isrc/obrender $(pkg-config --cflags x11 glib-2.0 gdk-pixbuf-2.0 pangoxft xft)"
 OB_OBJS=""
@@ -889,6 +889,41 @@ static void wait_sync(Display *dpy) {
     XSync(dpy, False);
 }
 
+static Window find_outer(Display *dpy, Window root, Window w) {
+    Window rr = None, p = None, *ch = NULL;
+    unsigned int nc = 0;
+    Window outer = w;
+    if (XQueryTree(dpy, w, &rr, &p, &ch, &nc)) {
+        if (ch) { XFree(ch); ch = NULL; }
+        if (p && p != root) {
+            Window gp = None;
+            if (XQueryTree(dpy, p, &rr, &gp, &ch, &nc)) {
+                if (ch) { XFree(ch); ch = NULL; }
+                outer = (gp && gp != root) ? gp : p;
+            }
+        }
+    }
+    return outer;
+}
+
+static int prop_eq_str(Display *dpy, Window w, Atom prop, const char *expected) {
+    Atom t; int f; unsigned long n, af; unsigned char *d = NULL;
+    int ok = 0;
+    if (XGetWindowProperty(dpy, w, prop, 0, 32, False, XA_STRING, &t, &f, &n, &af, &d) == Success && d) {
+        ok = (t == XA_STRING && f == 8 && n == strlen(expected) &&
+              memcmp(d, expected, n) == 0);
+        XFree(d);
+    }
+    return ok;
+}
+
+static int prop_unset(Display *dpy, Window w, Atom prop) {
+    Atom t; int f; unsigned long n, af; unsigned char *d = NULL;
+    XGetWindowProperty(dpy, w, prop, 0, 32, False, AnyPropertyType, &t, &f, &n, &af, &d);
+    if (d) XFree(d);
+    return (t == None && n == 0);
+}
+
 int main(void) {
     Display *dpy = XOpenDisplay(NULL);
     assert(dpy != NULL);
@@ -1180,11 +1215,177 @@ int main(void) {
     send_cm(dpy, root, root, a_cur_desk, 0, 0, 0);
     wait_sync(dpy);
 
+    /* 9. _MUZU_ANIM_HINT emission & stale-hint clearing across transitions */
+    Atom a_anim_hint = XInternAtom(dpy, "_MUZU_ANIM_HINT", False);
+    Atom a_shaded = XInternAtom(dpy, "_NET_WM_STATE_SHADED", False);
+    Atom a_max_v = XInternAtom(dpy, "_NET_WM_STATE_MAXIMIZED_VERT", False);
+    Atom a_max_h = XInternAtom(dpy, "_NET_WM_STATE_MAXIMIZED_HORZ", False);
+    Atom a_show_desk = XInternAtom(dpy, "_NET_SHOWING_DESKTOP", False);
+    Atom a_mr = XInternAtom(dpy, "_NET_WM_MOVERESIZE", False);
+
+    /* Ensure w_a is non-sticky on ws 0 before creating w_h */
+    send_cm(dpy, root, w_a, a_state, 0, (long)a_sticky, 0);
+    wait_sync(dpy);
+
+    /* Initial manage clears pre-set _MUZU_ANIM_HINT */
+    Window w_h = XCreateSimpleWindow(dpy, root, 140, 100, 260, 180, 0, 0, 0);
+    XChangeProperty(dpy, w_h, a_anim_hint, XA_STRING, 8, PropModeReplace,
+                    (const unsigned char *)"minimize", 8);
+    XMapWindow(dpy, w_h);
+    wait_sync(dpy);
+    Window outer_h = find_outer(dpy, root, w_h);
+    assert(prop_unset(dpy, w_h, a_anim_hint));
+    assert(prop_unset(dpy, outer_h, a_anim_hint));
+
+    /* Switch 0 -> 1 -> 0 gives w_h slide_in_left, then minimize clears slide and sets "minimize" */
+    send_cm(dpy, root, root, a_cur_desk, 1, 0, 0);
+    wait_sync(dpy);
+    send_cm(dpy, root, root, a_cur_desk, 0, 0, 0);
+    wait_sync(dpy);
+    assert(prop_eq_str(dpy, outer_h, a_ws_slide, "slide_in_left"));
+    send_cm(dpy, root, w_h, a_wm_change, IconicState, 0, 0);
+    wait_sync(dpy);
+    assert(prop_unset(dpy, outer_h, a_ws_slide));
+    assert(prop_eq_str(dpy, outer_h, a_anim_hint, "minimize"));
+
+    /* Restore clears slide and sets "restore" */
+    send_cm(dpy, root, w_h, a_active, 2, 0, 0);
+    wait_sync(dpy);
+    assert(prop_unset(dpy, outer_h, a_ws_slide));
+    assert(prop_eq_str(dpy, outer_h, a_anim_hint, "restore"));
+
+    /* Workspace switch clears _MUZU_ANIM_HINT on outgoing (non-sticky) and sticky windows */
+    send_cm(dpy, root, w_a, a_state, 1, (long)a_sticky, 0);
+    wait_sync(dpy);
+    send_cm(dpy, root, w_a, a_state, 1, (long)a_shaded, 0);
+    wait_sync(dpy);
+    assert(prop_eq_str(dpy, outer_a, a_anim_hint, "shade"));
+    send_cm(dpy, root, root, a_cur_desk, 1, 0, 0);
+    wait_sync(dpy);
+    assert(prop_unset(dpy, outer_h, a_anim_hint));
+    assert(prop_eq_str(dpy, outer_h, a_ws_slide, "slide_out_left"));
+    assert(prop_unset(dpy, outer_a, a_anim_hint));
+    send_cm(dpy, root, w_a, a_state, 0, (long)a_shaded, 0);
+    wait_sync(dpy);
+    assert(prop_eq_str(dpy, outer_a, a_anim_hint, "unshade"));
+    send_cm(dpy, root, w_a, a_state, 0, (long)a_sticky, 0);
+    wait_sync(dpy);
+    send_cm(dpy, root, root, a_cur_desk, 0, 0, 0);
+    wait_sync(dpy);
+
+    /* Show desktop hide sets "minimize" & clears slide; unhide sets "restore" & clears slide */
+    assert(prop_eq_str(dpy, outer_h, a_ws_slide, "slide_in_left"));
+    send_cm(dpy, root, root, a_show_desk, 1, 0, 0);
+    wait_sync(dpy);
+    assert(prop_unset(dpy, outer_h, a_ws_slide));
+    assert(prop_eq_str(dpy, outer_h, a_anim_hint, "minimize"));
+
+    /* Showing-desktop re-hide on workspace switch sets "minimize" & clears slide on ws 1's w_b */
+    send_cm(dpy, root, root, a_cur_desk, 1, 0, 0);
+    wait_sync(dpy);
+    assert(prop_unset(dpy, outer_b, a_ws_slide));
+    assert(prop_eq_str(dpy, outer_b, a_anim_hint, "minimize"));
+
+    send_cm(dpy, root, root, a_show_desk, 0, 0, 0);
+    wait_sync(dpy);
+    assert(prop_unset(dpy, outer_b, a_ws_slide));
+    assert(prop_eq_str(dpy, outer_b, a_anim_hint, "restore"));
+
+    send_cm(dpy, root, root, a_cur_desk, 0, 0, 0);
+    wait_sync(dpy);
+
+    /* Shade / unshade on w_h */
+    send_cm(dpy, root, w_h, a_state, 1, (long)a_shaded, 0);
+    wait_sync(dpy);
+    assert(prop_eq_str(dpy, outer_h, a_anim_hint, "shade"));
+    send_cm(dpy, root, w_h, a_state, 0, (long)a_shaded, 0);
+    wait_sync(dpy);
+    assert(prop_eq_str(dpy, outer_h, a_anim_hint, "unshade"));
+
+    /* Single-window move clears _MUZU_ANIM_HINT */
+    send_cm(dpy, root, w_h, a_desktop, 1, 0, 0);
+    wait_sync(dpy);
+    assert(prop_unset(dpy, outer_h, a_anim_hint));
+    send_cm(dpy, root, w_h, a_desktop, 0, 0, 0);
+    wait_sync(dpy);
+
+    /* Sticky toggle via _NET_WM_STATE and _NET_WM_DESKTOP = 0xFFFFFFFF clears _MUZU_ANIM_HINT */
+    send_cm(dpy, root, w_h, a_state, 1, (long)a_shaded, 0);
+    wait_sync(dpy);
+    assert(prop_eq_str(dpy, outer_h, a_anim_hint, "shade"));
+    send_cm(dpy, root, w_h, a_state, 1, (long)a_sticky, 0);
+    wait_sync(dpy);
+    assert(prop_unset(dpy, outer_h, a_anim_hint));
+    send_cm(dpy, root, w_h, a_state, 0, (long)a_sticky, 0);
+    wait_sync(dpy);
+
+    send_cm(dpy, root, w_h, a_state, 0, (long)a_shaded, 0);
+    wait_sync(dpy);
+    assert(prop_eq_str(dpy, outer_h, a_anim_hint, "unshade"));
+    send_cm(dpy, root, w_h, a_desktop, 0xFFFFFFFFL, 0, 0);
+    wait_sync(dpy);
+    assert(prop_unset(dpy, outer_h, a_anim_hint));
+    send_cm(dpy, root, w_h, a_state, 0, (long)a_sticky, 0);
+    wait_sync(dpy);
+
+    /* Maximize toggle clears _MUZU_ANIM_HINT (even after shade -> auto-unshade) */
+    send_cm(dpy, root, w_h, a_state, 1, (long)a_shaded, 0);
+    wait_sync(dpy);
+    assert(prop_eq_str(dpy, outer_h, a_anim_hint, "shade"));
+    send_cm(dpy, root, w_h, a_state, 1, (long)a_max_h, (long)a_max_v);
+    wait_sync(dpy);
+    assert(prop_unset(dpy, outer_h, a_anim_hint));
+    send_cm(dpy, root, w_h, a_state, 0, (long)a_max_h, (long)a_max_v);
+    wait_sync(dpy);
+
+    /* Fullscreen toggle clears _MUZU_ANIM_HINT */
+    send_cm(dpy, root, w_h, a_state, 1, (long)a_shaded, 0);
+    wait_sync(dpy);
+    assert(prop_eq_str(dpy, outer_h, a_anim_hint, "shade"));
+    send_cm(dpy, root, w_h, a_state, 1, (long)a_fs, 0);
+    wait_sync(dpy);
+    assert(prop_unset(dpy, outer_h, a_anim_hint));
+    send_cm(dpy, root, w_h, a_state, 0, (long)a_fs, 0);
+    wait_sync(dpy);
+
+    /* Pointer resize drag start clears _MUZU_ANIM_HINT */
+    send_cm(dpy, root, w_h, a_state, 1, (long)a_shaded, 0);
+    wait_sync(dpy);
+    send_cm(dpy, root, w_h, a_state, 0, (long)a_shaded, 0);
+    wait_sync(dpy);
+    assert(prop_eq_str(dpy, outer_h, a_anim_hint, "unshade"));
+    send_cm(dpy, root, w_h, a_mr, 140, 180, 7 /* SIZE_LEFT */);
+    wait_sync(dpy);
+    assert(prop_unset(dpy, outer_h, a_anim_hint));
+    send_cm(dpy, root, w_h, a_mr, 0, 0, 11 /* CANCEL */);
+    wait_sync(dpy);
+
+    /* Pointer move drag start clears _MUZU_ANIM_HINT */
+    send_cm(dpy, root, w_h, a_state, 1, (long)a_shaded, 0);
+    wait_sync(dpy);
+    assert(prop_eq_str(dpy, outer_h, a_anim_hint, "shade"));
+    send_cm(dpy, root, w_h, a_mr, 200, 180, 8 /* MOVE */);
+    wait_sync(dpy);
+    assert(prop_unset(dpy, outer_h, a_anim_hint));
+    send_cm(dpy, root, w_h, a_mr, 0, 0, 11 /* CANCEL */);
+    wait_sync(dpy);
+
+    /* Keyboard move drag start clears _MUZU_ANIM_HINT */
+    send_cm(dpy, root, w_h, a_state, 0, (long)a_shaded, 0);
+    wait_sync(dpy);
+    assert(prop_eq_str(dpy, outer_h, a_anim_hint, "unshade"));
+    send_cm(dpy, root, w_h, a_mr, 200, 180, 9 /* MOVE_KEYBOARD */);
+    wait_sync(dpy);
+    assert(prop_unset(dpy, outer_h, a_anim_hint));
+    send_cm(dpy, root, w_h, a_mr, 0, 0, 11 /* CANCEL */);
+    wait_sync(dpy);
+
+    XDestroyWindow(dpy, w_h);
     XDestroyWindow(dpy, w_a);
     XDestroyWindow(dpy, w_b);
     wait_sync(dpy);
     XCloseDisplay(dpy);
-    printf("PASS: FLDE EWMH gaps + _MUZU_WS_SLIDE (stacking, above/below, sticky, skip_*, urgency, ws_slide)\n");
+    printf("PASS: FLDE EWMH gaps + _MUZU_WS_SLIDE + _MUZU_ANIM_HINT\n");
     return 0;
 }
 EOF

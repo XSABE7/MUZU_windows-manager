@@ -73,6 +73,7 @@ void wm_set_client_sticky(WmState *st, Client *c, int want, int *out_reflow, int
     c->is_sticky = (unsigned int)norm;
     workspace_set_client_sticky(st->dpy, c->win, c->is_sticky, c->workspace);
     workspace_set_slide_hint(st->dpy, client_outer_win(c), NULL);
+    workspace_set_anim_hint(st->dpy, client_outer_win(c), NULL);
     if (c->is_sticky) {
         int mon_idx = wm_client_monitor_idx(st, c);
         int ws_limit = (st->num_workspaces < MAX_WORKSPACE_COUNT) ? st->num_workspaces : MAX_WORKSPACE_COUNT;
@@ -137,6 +138,7 @@ void wm_set_client_shaded(WmState *st, Client *c, int want) {
             c->height = c->saved_shade_h;
         }
     }
+    workspace_set_anim_hint(st->dpy, client_outer_win(c), norm ? "shade" : "unshade");
     wm_client_sync_geometry(st, c);
     if (!norm && (c->mode == CLIENT_TILED || c->is_maximized)) {
         wm_reflow_all(st);
@@ -283,6 +285,7 @@ void wm_minimize_client(WmState *st, Client *c) {
     Window outer = client_outer_win(c);
     if (outer != None) {
         workspace_set_slide_hint(st->dpy, outer, NULL);
+        workspace_set_anim_hint(st->dpy, outer, "minimize");
         c->ignore_unmap++;
         XUnmapWindow(st->dpy, outer);
     }
@@ -306,6 +309,7 @@ void wm_toggle_maximize_client(WmState *st, Client *c) {
     if (c->is_shaded) {
         wm_set_client_shaded(st, c, 0);
     }
+    workspace_set_anim_hint(st->dpy, client_outer_win(c), NULL);
     LayoutConfig mon_cfg;
     wm_monitor_layout_for_client(st, c, &mon_cfg);
     client_toggle_maximize(st->dpy, c, &mon_cfg);
@@ -328,6 +332,7 @@ void wm_apply_fullscreen_client(WmState *st, Client *c, int want) {
     if (want && wm_drag_should_cancel(&st->drag, c)) {
         wm_cancel_active_drag(st);
     }
+    workspace_set_anim_hint(st->dpy, client_outer_win(c), NULL);
     LayoutConfig mon_cfg;
     wm_monitor_layout_for_client(st, c, &mon_cfg);
     if (want && c->has_fullscreen_monitors) {
@@ -500,6 +505,7 @@ void wm_client_manage(WmState *st, Window w) {
         wm_sync_client_attach(d, c, st->atoms.net_wm_sync_request_counter);
     }
     workspace_set_slide_hint(d, w, NULL);
+    workspace_set_anim_hint(d, w, NULL);
     ewmh_read_initial_ext_states(d, c);
     {
         Window utw = ewmh_window_read_user_time_window(d, w);

@@ -333,6 +333,7 @@ void wm_start_client_drag(WmState *st, Client *c, int is_resize, int resize_dir,
     if (!wm_drag_commit_with_dir(&st->drag, c, is_resize, resize_dir, start_x, start_y, gs)) {
         return;
     }
+    workspace_set_anim_hint(st->dpy, client_outer_win(c), NULL);
     int mon_idx = wm_client_monitor_idx(st, c);
     st->drag.orig_mon_idx = mon_idx;
     if (is_resize &&

@@ -275,6 +275,7 @@ void wm_activate_client(WmState *st, Client *target_c) {
         if (target_c->win != None) {
             Window outer = client_outer_win(target_c);
             workspace_set_slide_hint(st->dpy, outer, NULL);
+            workspace_set_anim_hint(st->dpy, outer, "restore");
             XMapWindow(st->dpy, outer);
             if (target_c->frame != None) {
                 frame_render(st, target_c);
@@ -306,6 +307,7 @@ void wm_switch_to_workspace(WmState *st, int target_ws) {
                     Window outer = client_outer_win(c);
                     if (outer != None) {
                         workspace_set_slide_hint(st->dpy, outer, NULL);
+                        workspace_set_anim_hint(st->dpy, outer, "minimize");
                         c->ignore_unmap++;
                         XUnmapWindow(st->dpy, outer);
                     }
