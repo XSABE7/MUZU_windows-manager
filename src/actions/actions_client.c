@@ -188,15 +188,64 @@ void wm_apply_fullscreen_monitors(WmState *st, Client *c, const int indices[4]) 
     }
 }
 
+void wm_hung_prompt_callback(Window target_win, PromptChoice choice, void *userdata) {
+    WmState *st = (WmState *)userdata;
+    if (!st || !st->dpy || target_win == None) return;
+    Client *c = client_find(st->clients, target_win);
+    if (choice == PROMPT_WAIT) {
+        if (c) {
+            c->is_hung = 0U;
+            c->close_prompt_pending = 0U;
+        }
+        return;
+    }
+    if (choice == PROMPT_KILL) {
+        if (c) {
+            c->close_prompt_pending = 0U;
+        }
+        fprintf(stderr, "muzuwm: warning: window 0x%lx is unresponsive; killing client\n",
+                (unsigned long)target_win);
+        XKillClient(st->dpy, target_win);
+    }
+}
+
+void wm_show_hung_prompt(WmState *st, Client *c) {
+    if (!st || !st->dpy || !c || c->win == None) return;
+    if (st->close_prompt.is_visible && st->close_prompt.target_win == c->win) return;
+    if (!st->close_prompt.callback) {
+        prompt_init(&st->close_prompt, st->ob_theme, wm_hung_prompt_callback, st);
+    } else {
+        prompt_set_ob_theme(&st->close_prompt, st->ob_theme);
+    }
+    int mon_idx = wm_client_monitor_idx(st, c);
+    int mon_x = 0, mon_y = 0;
+    int mon_w = st->total_screen_w;
+    int mon_h = st->total_screen_h;
+    if (st->monitor_count > 0 && mon_idx >= 0 && mon_idx < st->monitor_count) {
+        mon_x = st->monitors[mon_idx].x;
+        mon_y = st->monitors[mon_idx].y;
+        if (st->monitors[mon_idx].width > 0) mon_w = st->monitors[mon_idx].width;
+        if (st->monitors[mon_idx].height > 0) mon_h = st->monitors[mon_idx].height;
+    }
+    if (prompt_show(st->dpy, &st->close_prompt, c->win, c->title, mon_w, mon_h)) {
+        if ((mon_x != 0 || mon_y != 0) && st->close_prompt.win != None) {
+            st->close_prompt.x += mon_x;
+            st->close_prompt.y += mon_y;
+            XMoveWindow(st->dpy, st->close_prompt.win, st->close_prompt.x, st->close_prompt.y);
+            XFlush(st->dpy);
+        }
+    }
+}
+
 void wm_close_client(WmState *st, Client *c) {
     if (!st || !st->dpy || !c || c->win == None) return;
     if (c->is_hung) {
-        fprintf(stderr, "muzuwm: warning: window 0x%lx is unresponsive; killing client\n",
-                (unsigned long)c->win);
-        XKillClient(st->dpy, c->win);
+        c->close_prompt_pending = 1U;
+        wm_show_hung_prompt(st, c);
         return;
     }
     client_close(st->dpy, c->win);
+    c->close_prompt_pending = 1U;
     if (c->supports_ping && c->ping_serial == 0UL) {
         struct timespec ts;
         unsigned long long now_ms = 0ULL;
@@ -663,6 +712,10 @@ void wm_client_teardown_ex(WmState *st, Window w, int remap_client) {
     if (!st || !st->dpy || w == None) return;
     Client *c = client_find_by_any(st->clients, w);
     if (!c) return;
+
+    if (st->close_prompt.is_visible && st->close_prompt.target_win == c->win) {
+        prompt_hide(st->dpy, &st->close_prompt);
+    }
 
     if (st->drag.client == c) {
         wm_cancel_active_drag(st);

@@ -28,7 +28,8 @@ static void handle_map_request(WmState *st, XEvent *ev) {
     Window w = ev->xmaprequest.window;
     if (w == st->snap_preview.win ||
         (st->alttab.win != None && w == st->alttab.win) ||
-        (st->desktop_menu.win != None && w == st->desktop_menu.win)) {
+        (st->desktop_menu.win != None && w == st->desktop_menu.win) ||
+        (st->close_prompt.win != None && w == st->close_prompt.win)) {
         XMapWindow(st->dpy, w);
         return;
     }
@@ -173,7 +174,8 @@ static void handle_unmap_or_destroy(WmState *st, XEvent *ev) {
     Window w = (ev->type == DestroyNotify) ? ev->xdestroywindow.window : ev->xunmap.window;
     if (w == st->snap_preview.win ||
         (st->alttab.win != None && w == st->alttab.win) ||
-        (st->desktop_menu.win != None && w == st->desktop_menu.win)) {
+        (st->desktop_menu.win != None && w == st->desktop_menu.win) ||
+        (st->close_prompt.win != None && w == st->close_prompt.win)) {
         return;
     }
     Client *c = client_find_by_any(st->clients, w);
@@ -340,6 +342,11 @@ static void handle_randr_event(WmState *st, XEvent *ev) {
 
 void wm_handle_event(WmState *st, XEvent *ev) {
     if (!st || !ev) return;
+    if (st->close_prompt.is_visible &&
+        (ev->type != KeyPress || (!st->alttab.is_visible && !st->desktop_menu.is_visible)) &&
+        prompt_handle_event(st->dpy, &st->close_prompt, ev)) {
+        return;
+    }
     switch (ev->type) {
         case KeyPress:         ev_handle_key_press(st, ev); break;
         case KeyRelease:       ev_handle_key_release(st, ev); break;

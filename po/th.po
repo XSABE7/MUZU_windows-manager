@@ -6,7 +6,7 @@ msgid ""
 msgstr ""
 "Project-Id-Version: muzuwm\n"
 "Report-Msgid-Bugs-To: \n"
-"POT-Creation-Date: 2027-01-02 12:20+0700\n"
+"POT-Creation-Date: 2027-01-02 12:41+0700\n"
 "PO-Revision-Date: 2027-01-02 12:20+0700\n"
 "Last-Translator: MUZUwm Team\n"
 "Language-Team: Thai\n"
@@ -16,21 +16,33 @@ msgstr ""
 "Content-Transfer-Encoding: 8bit\n"
 "Plural-Forms: nplurals=1; plural=0;\n"
 
-#: src/core/main.c:626
+#: src/core/main.c:628
 msgid "Terminal"
 msgstr "เทอร์มินัล"
 
-#: src/core/main.c:627
+#: src/core/main.c:629
 msgid "Internet"
 msgstr "อินเทอร์เน็ต"
 
-#: src/core/main.c:629
+#: src/core/main.c:631
 msgid "Settings"
 msgstr "การตั้งค่า"
 
-#: src/core/main.c:631
+#: src/core/main.c:633
 msgid "Log Out"
 msgstr "ออกจากระบบ"
+
+#: src/ui/prompt.c:62 src/ui/prompt.c:247
+msgid "Application is not responding"
+msgstr "แอปพลิเคชันไม่ตอบสนอง"
+
+#: src/ui/prompt.c:63 src/ui/prompt.c:258
+msgid "Wait"
+msgstr "รอต่อ"
+
+#: src/ui/prompt.c:64 src/ui/prompt.c:260
+msgid "Force Kill"
+msgstr "บังคับปิด"
 
 #: src/settings/muzuwm_settings.c:151
 msgid "General"

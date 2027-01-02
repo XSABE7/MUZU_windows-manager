@@ -1,4 +1,5 @@
 src/core/main.c
 src/ui/menu.c
+src/ui/prompt.c
 src/actions/actions.c
 src/settings/muzuwm_settings.c

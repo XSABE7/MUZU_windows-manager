@@ -49,13 +49,13 @@ SRCS = \
 	src/actions/actions.c src/actions/actions_layout.c src/actions/actions_stack.c src/actions/actions_client.c \
 	src/client/client_props.c src/client/ewmh.c src/client/frame.c src/client/framerender.c src/client/moveresize.c \
 	src/layout/bsp.c src/layout/monitors.c src/layout/workspace.c src/layout/struts.c \
-	src/ui/theme.c src/ui/menu.c src/ui/alttab.c src/ui/snap_preview.c \
+	src/ui/theme.c src/ui/menu.c src/ui/alttab.c src/ui/prompt.c src/ui/snap_preview.c \
 	src/config/config_rules.c src/config/config_gen.c
 OBJS = $(SRCS:.c=.o) $(OBRENDER_OBJS)
 
 all: muzuwm muzuwm-settings po
 
-tests: test_atoms test_struts test_snap_preview test_layout test_client_props test_ewmh test_monitors test_workspace test_config_rules test_config_gen test_theme test_menu test_alttab test_bsp test_wm_sync test_moveresize test_startup_notify test_ping test_wm_selection test_colormap test_session test_xi2 test_ipc test_i18n test_obrender test_frame test_framerender
+tests: test_atoms test_struts test_snap_preview test_layout test_client_props test_ewmh test_monitors test_workspace test_config_rules test_config_gen test_theme test_menu test_alttab test_prompt test_bsp test_wm_sync test_moveresize test_startup_notify test_ping test_wm_selection test_colormap test_session test_xi2 test_ipc test_i18n test_obrender test_frame test_framerender
 
 src/obrender/%.o: src/obrender/%.c
 	$(CC) $(OBRENDER_CFLAGS) -MMD -MP -c $< -o $@
@@ -114,6 +114,9 @@ test_menu: tests/test_menu.c src/ui/menu.c src/ui/theme.c $(OBRENDER_OBJS)
 	$(CC) $(CFLAGS) $(LDFLAGS) $^ -o $@ $(LIBS)
 
 test_alttab: tests/test_alttab.c src/ui/alttab.c src/ui/theme.c $(OBRENDER_OBJS)
+	$(CC) $(CFLAGS) $(LDFLAGS) $^ -o $@ $(LIBS)
+
+test_prompt: tests/test_prompt.c src/ui/prompt.c src/core/ping.c src/client/client_props.c src/core/i18n.c $(OBRENDER_OBJS)
 	$(CC) $(CFLAGS) $(LDFLAGS) $^ -o $@ $(LIBS)
 
 test_bsp: tests/test_bsp.c src/layout/bsp.c
@@ -181,7 +184,7 @@ asan: LIBS += -fsanitize=address,undefined
 asan: clean all
 
 clean:
-	rm -f src/*.o src/*.d src/*/*.o src/*/*.d src/config/config_templates.h test_atoms test_struts test_snap_preview test_layout test_client_props test_ewmh test_monitors test_workspace test_config_rules test_config_gen test_theme test_menu test_alttab test_bsp test_wm_sync test_moveresize test_startup_notify test_ping test_wm_selection test_colormap test_session test_xi2 test_ipc test_i18n test_obrender test_frame test_framerender muzuwm muzuwm-settings $(MO_FILES)
+	rm -f src/*.o src/*.d src/*/*.o src/*/*.d src/config/config_templates.h test_atoms test_struts test_snap_preview test_layout test_client_props test_ewmh test_monitors test_workspace test_config_rules test_config_gen test_theme test_menu test_alttab test_prompt test_bsp test_wm_sync test_moveresize test_startup_notify test_ping test_wm_selection test_colormap test_session test_xi2 test_ipc test_i18n test_obrender test_frame test_framerender muzuwm muzuwm-settings $(MO_FILES)
 	@for lang in $(PO_LANGS); do \
 		rm -rf -- "po/$$lang"; \
 	done

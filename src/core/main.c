@@ -172,7 +172,8 @@ static void discover_existing_windows(WmState *st, int adopt_unmapped) {
     Atom wm_state_atom = adopt_unmapped ? XInternAtom(st->dpy, "WM_STATE", False) : None;
     for (unsigned int i = 0; i < nchildren; i++) {
         Window w = children[i];
-        if (w == st->wm_check_win || w == st->snap_preview.win || w == st->alttab.win) continue;
+        if (w == st->wm_check_win || w == st->snap_preview.win || w == st->alttab.win ||
+            (st->close_prompt.win != None && w == st->close_prompt.win)) continue;
         StrutPartial sp;
         if (strut_read_window_property(st->dpy, w, &sp)) {
             strut_list_add_or_update(&st->strut_list, w, &sp);
@@ -199,6 +200,7 @@ static void shutdown_wm(WmState *st) {
     if (alttab_win != None) XDestroyWindow(st->dpy, alttab_win);
     menu_hide(st->dpy, &st->desktop_menu);
     menu_cleanup(&st->desktop_menu);
+    prompt_hide(st->dpy, &st->close_prompt);
     snap_preview_destroy(st->dpy, &st->snap_preview);
     while (st->clients) {
         Client *c = st->clients;
@@ -631,6 +633,7 @@ int main(int argc, char **argv) {
     menu_add_item(&st->desktop_menu, _("Log Out"), DESKTOP_ACTION_LOGOUT);
     alttab_init(st->dpy, &st->alttab, &st->theme);
     alttab_set_ob_theme(&st->alttab, st->ob_theme);
+    prompt_init(&st->close_prompt, st->ob_theme, wm_hung_prompt_callback, st);
 
     st->new_window_behavior = config_get_new_window_behavior();
     wm_apply_global_keyboard_layout(st, 1);
@@ -672,6 +675,14 @@ int main(int argc, char **argv) {
         sn_expire(&st->sn, now_ms);
         sn_update_root_cursor(st->dpy, st->root, &st->sn);
         wm_ping_check_timeouts(st, now_ms);
+        if (!st->close_prompt.is_visible) {
+            for (Client *pc = st->clients; pc; pc = pc->next) {
+                if (wm_ping_should_open_prompt(pc)) {
+                    wm_show_hung_prompt(st, pc);
+                    break;
+                }
+            }
+        }
         XFlush(st->dpy);
         int timeout_ms = min_timeout(min_timeout(wm_next_reload_timeout_ms(st),
                                                  sn_next_timeout_ms(&st->sn, now_ms)),

@@ -62,6 +62,8 @@ void wm_focus_monitor_step(WmState *st, int delta);
 void wm_move_client_to_monitor_step(WmState *st, Client *c, int delta);
 void wm_minimize_client(WmState *st, Client *c);
 void wm_close_client(WmState *st, Client *c);
+void wm_hung_prompt_callback(Window target_win, PromptChoice choice, void *userdata);
+void wm_show_hung_prompt(WmState *st, Client *c);
 void wm_client_call_back_slot(WmState *st, int slot);
 void wm_toggle_maximize_client(WmState *st, Client *c);
 void wm_apply_fullscreen_client(WmState *st, Client *c, int want);

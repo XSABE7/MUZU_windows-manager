@@ -19,7 +19,12 @@ void ev_handle_client_message(WmState *st, XEvent *ev) {
         cm->format == 32 && cm->window == st->root &&
         cm->message_type == st->atoms.wm_protocols &&
         (Atom)cm->data.l[0] == st->atoms.net_wm_ping) {
-        wm_ping_handle_reply(st, cm);
+        Window reply_win = (Window)cm->data.l[2];
+        if (wm_ping_handle_reply(st, cm) &&
+            st->close_prompt.is_visible &&
+            st->close_prompt.target_win == reply_win) {
+            prompt_hide(st->dpy, &st->close_prompt);
+        }
         return;
     }
     if (cm->message_type == st->atoms.net_active) {

@@ -91,6 +91,7 @@ void wm_load_appearance_settings(WmState *st) {
             st->ob_theme = reloaded_ob;
             menu_set_ob_theme(&st->desktop_menu, st->ob_theme);
             alttab_set_ob_theme(&st->alttab, st->ob_theme);
+            prompt_set_ob_theme(&st->close_prompt, st->ob_theme);
         } else if (st->debug_enabled) {
             fprintf(stderr, "muzuwm: debug: Openbox theme '%s' reload failed, keeping previous theme\n", ob_name);
         }

@@ -15,6 +15,7 @@
 #include "snap_preview.h"
 #include "menu.h"
 #include "alttab.h"
+#include "prompt.h"
 #include "bsp.h"
 #include "workspace.h"
 #include "startup_notify.h"
@@ -61,6 +62,7 @@ typedef struct WmState {
     SnapPreview snap_preview;
     Menu desktop_menu;
     AltTab alttab;
+    PromptDialog close_prompt;
     GtkTheme theme;
     RrInstance *rr_inst;
     RrTheme *ob_theme;
