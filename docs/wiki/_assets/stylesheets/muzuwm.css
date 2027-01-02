@@ -1,0 +1,84 @@
+:root > * {
+  --md-primary-fg-color: #2d7fb8;
+  --md-primary-fg-color--light: #4aa3df;
+  --md-primary-fg-color--dark: #246897;
+  --md-accent-fg-color: #246897;
+  --md-typeset-a-color: #2d7fb8;
+  --md-text-font: -apple-system, BlinkMacSystemFont, "Segoe UI", "Noto Sans Thai", Roboto, Oxygen, Ubuntu, Cantarell, "Helvetica Neue", sans-serif;
+  --md-code-font: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, "Liberation Mono", monospace;
+}
+
+[data-md-color-scheme="default"] {
+  --md-default-bg-color: #ffffff;
+  --md-default-fg-color: #2c3e50;
+  --md-default-fg-color--light: #4e6e8e;
+  --md-code-bg-color: #f1f3f5;
+  --md-code-fg-color: #476582;
+}
+
+[data-md-color-scheme="slate"] {
+  --md-primary-fg-color: #246897;
+  --md-primary-fg-color--light: #4aa3df;
+  --md-primary-fg-color--dark: #1d5378;
+  --md-accent-fg-color: #4aa3df;
+  --md-typeset-a-color: #64b5f0;
+  --md-default-bg-color: #25262b;
+  --md-default-fg-color: #e2e1db;
+  --md-default-fg-color--light: #b0ae9d;
+  --md-code-bg-color: #32353d;
+  --md-code-fg-color: #d8d7cf;
+}
+
+.md-logo > img {
+  border-radius: 6px;
+}
+
+.md-nav--primary .md-nav__title {
+  box-shadow: none;
+}
+
+@media screen and (min-width: 76.25em) {
+  .md-nav__title {
+    display: none;
+  }
+
+  .md-main {
+    min-height: 100vh;
+  }
+}
+
+.md-nav__link--active {
+  font-weight: bold;
+}
+
+.highlight .gp,
+.highlight .go {
+  user-select: none;
+}
+
+.md-source-file__fact {
+  visibility: hidden;
+}
+
+.badge,
+.badge-next-release {
+  font-size: 0.85em;
+  box-shadow: 0 0 0 1px inset var(--md-accent-fg-color);
+  padding: 0.15rem 0.4rem;
+  border-radius: 3px;
+  white-space: nowrap;
+}
+
+.badge-next-release {
+  background-color: #ff91001a;
+  box-shadow: 0 0 0 1px inset #ff9100;
+}
+
+.md-typeset table:not([class]) td {
+  padding: 0.5em 1.1em;
+  vertical-align: middle;
+}
+
+.md-typeset kbd {
+  display: inline;
+}
