@@ -86,7 +86,10 @@ static const char *const ATOM_NAMES[WM_ATOM_COUNT] = {
     "WM_WINDOW_ROLE",
     "_NET_WM_ACTION_ABOVE",
     "_NET_WM_ACTION_BELOW",
-    "_NET_WM_ACTION_STICK"
+    "_NET_WM_ACTION_STICK",
+    "_NET_DESKTOP_LAYOUT",
+    "_NET_WM_ICON_GEOMETRY",
+    "_NET_WM_VISIBLE_NAME"
 };
 
 const char *const *wm_atoms_names(size_t *out_count) {
@@ -195,6 +198,9 @@ void wm_atoms_init(Display *dpy, WmAtoms *atoms) {
     atoms->net_wm_action_above = tmp[idx++];
     atoms->net_wm_action_below = tmp[idx++];
     atoms->net_wm_action_stick = tmp[idx++];
+    atoms->net_desktop_layout = tmp[idx++];
+    atoms->net_wm_icon_geometry = tmp[idx++];
+    atoms->net_wm_visible_name = tmp[idx++];
 }
 
 int wm_atoms_get_supported_list(const WmAtoms *a, Atom *out, int max_count) {
@@ -264,7 +270,12 @@ int wm_atoms_get_supported_list(const WmAtoms *a, Atom *out, int max_count) {
         a->net_wm_pid,
         a->net_wm_action_above,
         a->net_wm_action_below,
-        a->net_wm_action_stick
+        a->net_wm_action_stick,
+        a->net_wm_state_shaded,
+        a->net_wm_action_shade,
+        a->net_desktop_layout,
+        a->net_wm_icon_geometry,
+        a->net_wm_visible_name
     };
 
     int n = (max_count < WM_SUPPORTED_ATOM_COUNT) ? max_count : WM_SUPPORTED_ATOM_COUNT;

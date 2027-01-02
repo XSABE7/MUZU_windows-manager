@@ -636,6 +636,8 @@ int main(int argc, char **argv) {
     wm_apply_global_keyboard_layout(st, 1);
     st->num_workspaces = config_get_workspace_count();
     workspace_publish_ewmh(st->dpy, st->root, st->num_workspaces, st->cfg.current_workspace);
+    ewmh_read_desktop_layout(st->dpy, st->root, st->atoms.net_desktop_layout,
+                             &st->desktop_layout);
     st->alttab_enabled = config_is_alttab_enabled();
     shortcuts_load(&st->sc);
     config_rules_load_window_rules(&st->rules);

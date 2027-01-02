@@ -337,6 +337,40 @@ int main(void) {
     assert(client_should_decorate(0, 0, 0, 0, 0) == 0); // MWM decor=0
     assert(client_should_decorate(0, 0, 0, 1, 1) == 0); // shaped
 
+    // Test 17: UTF-8-safe title truncation (Review Focus #1: Thai 3-byte codepoints)
+    unsigned char thai_150[150];
+    for (size_t i = 0; i < 50; i++) {
+        thai_150[i * 3 + 0] = 0xE0;
+        thai_150[i * 3 + 1] = 0xB8;
+        thai_150[i * 3 + 2] = 0x81; /* U+0E01 ก */
+    }
+    assert(client_utf8_truncate_len((const char *)thai_150, 127) == 126);
+    assert(client_utf8_truncate_len((const char *)thai_150, 128) == 126);
+    assert(client_utf8_truncate_len((const char *)thai_150, 126) == 126);
+    assert(client_utf8_truncate_len(NULL, 127) == 0);
+    assert(client_utf8_truncate_len((const char *)thai_150, 0) == 0);
+    assert(client_utf8_truncate_len("Hello", 10) == 5);
+    assert(client_utf8_truncate_len("\xF0\x9F\x98\x80", 3) == 0); /* 4-byte emoji cut */
+    assert(client_utf8_truncate_len("\xC3\xA9", 1) == 0);         /* 2-byte latin cut */
+
+    char thai_out[128];
+    memset(thai_out, 0xAA, sizeof(thai_out));
+    assert(client_copy_utf8_prop(thai_out, sizeof(thai_out), thai_150, 150, A_UTF8, 8, A_UTF8) == 1);
+    size_t thai_len = strlen(thai_out);
+    assert(thai_len == 126);
+    for (size_t i = 0; i < thai_len; ) {
+        unsigned char b = (unsigned char)thai_out[i];
+        assert(b == 0xE0);
+        assert((unsigned char)thai_out[i + 1] == 0xB8);
+        assert((unsigned char)thai_out[i + 2] == 0x81);
+        i += 3;
+    }
+
+    // Tiny buffer smaller than first 3-byte codepoint falls back safely
+    char tiny_out[2];
+    assert(client_copy_utf8_prop(tiny_out, sizeof(tiny_out), thai_150, 3, A_UTF8, 8, A_UTF8) == 1);
+    assert(tiny_out[0] != (char)0xE0);
+
     printf("test_client_props passed!\n");
     return 0;
 }

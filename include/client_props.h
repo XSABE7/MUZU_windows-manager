@@ -17,6 +17,9 @@ int client_protocols_contain(const Atom *protocols, int count, Atom target);
 // Safe copy and sanitize window title with fallback
 void client_sanitize_title(char *out_buf, size_t maxlen, const char *raw_title);
 
+// Return largest byte prefix <= max_bytes ending on a valid UTF-8 codepoint boundary
+size_t client_utf8_truncate_len(const char *s, size_t max_bytes);
+
 // Validate UTF8_STRING property metadata (type/format/nitems) and copy safely
 int client_copy_utf8_prop(char *out_buf, size_t maxlen, const unsigned char *prop,
                           unsigned long nitems, Atom actual_type, int actual_format, Atom utf8_string);

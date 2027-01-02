@@ -25,6 +25,22 @@ typedef struct {
     int has_modal;
 } EwmhExtStateFlags;
 
+#define EWMH_ORIENTATION_HORZ 0
+#define EWMH_ORIENTATION_VERT 1
+
+#define EWMH_CORNER_TOPLEFT     0
+#define EWMH_CORNER_TOPRIGHT    1
+#define EWMH_CORNER_BOTTOMRIGHT 2
+#define EWMH_CORNER_BOTTOMLEFT  3
+
+typedef struct {
+    int orientation;
+    int cols;
+    int rows;
+    int starting_corner;
+    int valid;
+} DesktopLayout;
+
 // Resolve EWMH _NET_WM_STATE action: 0=REMOVE, 1=ADD, 2=TOGGLE
 int ewmh_resolve_state_action(long action, int current_val);
 
@@ -168,5 +184,29 @@ void ewmh_set_active_window(Display *dpy, Window root, Window win);
 
 // Enter or exit true fullscreen on the active monitor while preserving prior geometry/mode
 void ewmh_apply_fullscreen(Display *dpy, Client *c, LayoutConfig *cfg, int enable);
+
+// Parse _NET_DESKTOP_LAYOUT CARDINAL[3..4] (orientation, cols, rows, starting_corner)
+int ewmh_parse_desktop_layout(const long *vals, unsigned long nitems, DesktopLayout *out);
+
+// Map workspace index to (col, row) grid coordinate under a validated DesktopLayout
+int ewmh_desktop_layout_coords(const DesktopLayout *layout, int num_desktops, int ws,
+                               int *out_col, int *out_row);
+
+// Parse _NET_WM_ICON_GEOMETRY CARDINAL[4] (x, y, w, h) rejecting non-positive size
+int ewmh_parse_icon_geometry(const long *vals, unsigned long nitems,
+                             int *ox, int *oy, int *ow, int *oh);
+
+// Return 1 if displayed title differs from raw _NET_WM_NAME and should be published
+int ewmh_should_publish_visible_name(const char *raw_net_wm_name, const char *displayed_title);
+
+// Publish _NET_WM_VISIBLE_NAME when displayed differs from raw _NET_WM_NAME, else delete it
+void ewmh_sync_visible_name(Display *dpy, Window win, Atom visible_atom, Atom utf8_atom,
+                            const char *raw_net_wm_name, const char *displayed_title);
+
+// Read _NET_DESKTOP_LAYOUT from root into out
+void ewmh_read_desktop_layout(Display *dpy, Window root, Atom atom, DesktopLayout *out);
+
+// Read _NET_WM_ICON_GEOMETRY from c->win into c->icon_geom_* / c->has_icon_geom
+void ewmh_read_icon_geometry(Display *dpy, Client *c, Atom atom);
 
 #endif /* MUZU_EWMH_H */

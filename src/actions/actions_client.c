@@ -21,6 +21,32 @@
 #include "workspace.h"
 #include "wm_sync.h"
 
+static void sync_visible_name(const WmState *st, const Client *c) {
+    char raw_buf[1025];
+    raw_buf[0] = '\0';
+    Atom actual_type = None;
+    int actual_format = 0;
+    unsigned long nitems = 0, bytes_after = 0;
+    unsigned char *prop = NULL;
+    if (st->atoms.net_wm_name != None && st->atoms.utf8_string != None &&
+        XGetWindowProperty(st->dpy, c->win, st->atoms.net_wm_name, 0, 256L, False,
+                           st->atoms.utf8_string, &actual_type, &actual_format,
+                           &nitems, &bytes_after, &prop) == Success && prop) {
+        if (actual_type == st->atoms.utf8_string && actual_format == 8 && nitems > 0) {
+            size_t copy_n = (nitems < sizeof(raw_buf) - 1) ? (size_t)nitems : (sizeof(raw_buf) - 1);
+            size_t out_n = 0;
+            while (out_n < copy_n && prop[out_n] != '\0') {
+                raw_buf[out_n] = (char)prop[out_n];
+                out_n++;
+            }
+            raw_buf[out_n] = '\0';
+        }
+        XFree(prop);
+    }
+    ewmh_sync_visible_name(st->dpy, c->win, st->atoms.net_wm_visible_name,
+                           st->atoms.utf8_string, raw_buf[0] ? raw_buf : NULL, c->title);
+}
+
 void wm_set_client_sticky(WmState *st, Client *c, int want, int *out_reflow, int *out_restack) {
     if (!st || !st->dpy || !c) return;
     int norm = want ? 1 : 0;
@@ -351,6 +377,8 @@ void wm_client_manage(WmState *st, Window w) {
     c->can_fullscreen = can_fs;
     c->can_resize = can_rsz;
     client_get_title(d, w, c->title, sizeof(c->title));
+    sync_visible_name(st, c);
+    ewmh_read_icon_geometry(d, c, st->atoms.net_wm_icon_geometry);
     c->icon_data = alttab_load_icon(d, w, ALTTAB_ICON_SIZE, &c->icon_w, &c->icon_h);
 
     XAddToSaveSet(d, w);

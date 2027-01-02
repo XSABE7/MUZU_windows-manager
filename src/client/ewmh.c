@@ -2,6 +2,7 @@
 // MODIFINE AND PR ARE OPEN WITH APPOVE BY peachyX86SABE7 ONLY
 
 #include <stdint.h>
+#include <string.h>
 #include <X11/Xatom.h>
 #include <X11/Xutil.h>
 #include "ewmh.h"
@@ -837,4 +838,155 @@ void ewmh_set_active_window(Display *dpy, Window root, Window win) {
     const EwmhAtoms *at = ewmh_atoms(dpy);
     XChangeProperty(dpy, root, at->net_active, XA_WINDOW, 32, PropModeReplace,
                     (unsigned char *)&win, 1);
+}
+
+int ewmh_parse_desktop_layout(const long *vals, unsigned long nitems, DesktopLayout *out) {
+    if (!out) return 0;
+    memset(out, 0, sizeof(*out));
+    if (!vals || nitems < 3) return 0;
+
+    long ori = vals[0];
+    long cols = vals[1];
+    long rows = vals[2];
+    long corner = (nitems >= 4) ? vals[3] : EWMH_CORNER_TOPLEFT;
+
+    if (ori != EWMH_ORIENTATION_HORZ && ori != EWMH_ORIENTATION_VERT) return 0;
+    if (cols < 0 || rows < 0 || cols > 1024 || rows > 1024) return 0;
+    if (cols == 0 && rows == 0) return 0;
+    if (corner < EWMH_CORNER_TOPLEFT || corner > EWMH_CORNER_BOTTOMLEFT) return 0;
+
+    out->orientation = (int)ori;
+    out->cols = (int)cols;
+    out->rows = (int)rows;
+    out->starting_corner = (int)corner;
+    out->valid = 1;
+    return 1;
+}
+
+int ewmh_desktop_layout_coords(const DesktopLayout *layout, int num_desktops, int ws,
+                               int *out_col, int *out_row) {
+    if (!layout || !layout->valid || num_desktops <= 0 || ws < 0 || ws >= num_desktops) return 0;
+
+    int cols = layout->cols;
+    int rows = layout->rows;
+    if (cols < 0 || rows < 0 || (cols == 0 && rows == 0)) return 0;
+    if (cols == 0) cols = (num_desktops + rows - 1) / rows;
+    if (rows == 0) rows = (num_desktops + cols - 1) / cols;
+    if (cols <= 0 || rows <= 0) return 0;
+
+    int col = 0;
+    int row = 0;
+    if (layout->orientation == EWMH_ORIENTATION_VERT) {
+        col = ws / rows;
+        row = ws % rows;
+    } else {
+        row = ws / cols;
+        col = ws % cols;
+    }
+
+    switch (layout->starting_corner) {
+        case EWMH_CORNER_TOPLEFT:
+            break;
+        case EWMH_CORNER_TOPRIGHT:
+            col = cols - 1 - col;
+            break;
+        case EWMH_CORNER_BOTTOMRIGHT:
+            col = cols - 1 - col;
+            row = rows - 1 - row;
+            break;
+        case EWMH_CORNER_BOTTOMLEFT:
+            row = rows - 1 - row;
+            break;
+        default:
+            return 0;
+    }
+
+    if (col < 0 || col >= cols || row < 0 || row >= rows) return 0;
+    if (out_col) *out_col = col;
+    if (out_row) *out_row = row;
+    return 1;
+}
+
+int ewmh_parse_icon_geometry(const long *vals, unsigned long nitems,
+                             int *ox, int *oy, int *ow, int *oh) {
+    if (!vals || nitems < 4) return 0;
+    long x = vals[0];
+    long y = vals[1];
+    long w = vals[2];
+    long h = vals[3];
+    if (w <= 0 || h <= 0 || w > 16384 || h > 16384) return 0;
+    if (x < -32768 || x > 32768 || y < -32768 || y > 32768) return 0;
+
+    if (ox) *ox = (int)x;
+    if (oy) *oy = (int)y;
+    if (ow) *ow = (int)w;
+    if (oh) *oh = (int)h;
+    return 1;
+}
+
+int ewmh_should_publish_visible_name(const char *raw_net_wm_name, const char *displayed_title) {
+    if (!displayed_title || displayed_title[0] == '\0') return 0;
+    if (!raw_net_wm_name || raw_net_wm_name[0] == '\0') return 1;
+    return (strcmp(raw_net_wm_name, displayed_title) != 0) ? 1 : 0;
+}
+
+void ewmh_sync_visible_name(Display *dpy, Window win, Atom visible_atom, Atom utf8_atom,
+                            const char *raw_net_wm_name, const char *displayed_title) {
+    if (!dpy || win == None || visible_atom == None) return;
+    if (ewmh_should_publish_visible_name(raw_net_wm_name, displayed_title)) {
+        if (utf8_atom == None) return;
+        XChangeProperty(dpy, win, visible_atom, utf8_atom, 8, PropModeReplace,
+                        (const unsigned char *)displayed_title, (int)strlen(displayed_title));
+    } else {
+        XDeleteProperty(dpy, win, visible_atom);
+    }
+}
+
+void ewmh_read_desktop_layout(Display *dpy, Window root, Atom atom, DesktopLayout *out) {
+    if (!out) return;
+    memset(out, 0, sizeof(*out));
+    if (!dpy || root == None || atom == None) return;
+
+    Atom actual_type = None;
+    int actual_format = 0;
+    unsigned long nitems = 0, bytes_after = 0;
+    unsigned char *prop = NULL;
+    if (XGetWindowProperty(dpy, root, atom, 0, 4L, False, XA_CARDINAL,
+                           &actual_type, &actual_format, &nitems, &bytes_after,
+                           &prop) == Success && prop) {
+        if (actual_type == XA_CARDINAL && actual_format == 32 && nitems >= 3) {
+            ewmh_parse_desktop_layout((const long *)prop, nitems, out);
+        }
+        XFree(prop);
+    }
+}
+
+void ewmh_read_icon_geometry(Display *dpy, Client *c, Atom atom) {
+    if (!c) return;
+    c->has_icon_geom = 0;
+    c->icon_geom_x = 0;
+    c->icon_geom_y = 0;
+    c->icon_geom_w = 0;
+    c->icon_geom_h = 0;
+    if (!dpy || c->win == None || atom == None) return;
+
+    Atom actual_type = None;
+    int actual_format = 0;
+    unsigned long nitems = 0, bytes_after = 0;
+    unsigned char *prop = NULL;
+    if (XGetWindowProperty(dpy, c->win, atom, 0, 4L, False, XA_CARDINAL,
+                           &actual_type, &actual_format, &nitems, &bytes_after,
+                           &prop) == Success && prop) {
+        if (actual_type == XA_CARDINAL && actual_format == 32 && nitems >= 4) {
+            int gx = 0, gy = 0, gw = 0, gh = 0;
+            if (ewmh_parse_icon_geometry((const long *)prop, nitems, &gx, &gy, &gw, &gh)) {
+                c->icon_geom_x = gx;
+                c->icon_geom_y = gy;
+                c->icon_geom_w = gw;
+                c->icon_geom_h = gh;
+                c->has_icon_geom = 1;
+            }
+        }
+        XFree(prop);
+    }
 }

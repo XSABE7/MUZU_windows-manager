@@ -134,6 +134,32 @@ void wm_flush_pending_reloads(WmState *st) {
     }
 }
 
+static void sync_visible_name(const WmState *st, const Client *c) {
+    char raw_buf[1025];
+    raw_buf[0] = '\0';
+    Atom actual_type = None;
+    int actual_format = 0;
+    unsigned long nitems = 0, bytes_after = 0;
+    unsigned char *prop = NULL;
+    if (st->atoms.net_wm_name != None && st->atoms.utf8_string != None &&
+        XGetWindowProperty(st->dpy, c->win, st->atoms.net_wm_name, 0, 256L, False,
+                           st->atoms.utf8_string, &actual_type, &actual_format,
+                           &nitems, &bytes_after, &prop) == Success && prop) {
+        if (actual_type == st->atoms.utf8_string && actual_format == 8 && nitems > 0) {
+            size_t copy_n = (nitems < sizeof(raw_buf) - 1) ? (size_t)nitems : (sizeof(raw_buf) - 1);
+            size_t out_n = 0;
+            while (out_n < copy_n && prop[out_n] != '\0') {
+                raw_buf[out_n] = (char)prop[out_n];
+                out_n++;
+            }
+            raw_buf[out_n] = '\0';
+        }
+        XFree(prop);
+    }
+    ewmh_sync_visible_name(st->dpy, c->win, st->atoms.net_wm_visible_name,
+                           st->atoms.utf8_string, raw_buf[0] ? raw_buf : NULL, c->title);
+}
+
 void ev_handle_property_notify(WmState *st, XEvent *ev) {
     wm_update_x_time(st, ev->xproperty.time);
     Atom atom = ev->xproperty.atom;
@@ -153,6 +179,9 @@ void ev_handle_property_notify(WmState *st, XEvent *ev) {
         st->pending_settings_reload = 0;
         st->last_settings_reload_ms = now_ms;
         apply_settings_reload(st);
+    } else if (w == st->root && atom == st->atoms.net_desktop_layout) {
+        ewmh_read_desktop_layout(st->dpy, st->root, st->atoms.net_desktop_layout,
+                                 &st->desktop_layout);
     } else if (atom == st->atoms.net_wm_strut || atom == st->atoms.net_wm_strut_partial) {
         StrutPartial sp;
         if (strut_read_window_property(st->dpy, w, &sp)) {
@@ -167,6 +196,7 @@ void ev_handle_property_notify(WmState *st, XEvent *ev) {
         if (c) {
             if (atom == XA_WM_NAME || atom == st->atoms.net_wm_name) {
                 client_get_title(st->dpy, c->win, c->title, sizeof(c->title));
+                sync_visible_name(st, c);
                 if (c->frame != None) frame_render_title(st, c);
                 char esc_title[sizeof(c->title) * 6 + 1];
                 ipc_json_escape(c->title, esc_title, sizeof(esc_title));
@@ -174,6 +204,8 @@ void ev_handle_property_notify(WmState *st, XEvent *ev) {
                 snprintf(payload, sizeof(payload), "{\"window\":\"0x%lx\",\"title\":\"%s\"}",
                          (unsigned long)c->win, esc_title);
                 ipc_broadcast_event(st, IPC_EV_TITLE, "title", payload);
+            } else if (w == c->win && atom == st->atoms.net_wm_icon_geometry) {
+                ewmh_read_icon_geometry(st->dpy, c, st->atoms.net_wm_icon_geometry);
             } else if (w == c->win && atom == st->atoms.net_wm_icon) {
                 free(c->icon_data);
                 c->icon_data = NULL;

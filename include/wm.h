@@ -69,6 +69,8 @@ typedef struct Client {
     Window transient_for;
     uint32_t *icon_data;
     int icon_w, icon_h;
+    int icon_geom_x, icon_geom_y, icon_geom_w, icon_geom_h;
+    unsigned int has_icon_geom : 1;
     struct Client *next;
     int x, y, width, height;
     int frame_l, frame_r, frame_t, frame_b;

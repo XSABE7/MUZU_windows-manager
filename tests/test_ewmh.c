@@ -455,6 +455,94 @@ int main(void) {
     assert(client_is_hidden(&sd) == 1);
     assert(client_is_hidden(NULL) == 1);
 
+    // Test 21: _NET_DESKTOP_LAYOUT parsing and coordinate mapping
+    DesktopLayout dl;
+    memset(&dl, 0, sizeof(dl));
+    long dl_bad_neg[4] = { 0, -1, 2, 0 };
+    assert(ewmh_parse_desktop_layout(dl_bad_neg, 4, &dl) == 0 && dl.valid == 0);
+    long dl_bad_zero[4] = { 0, 0, 0, 0 };
+    assert(ewmh_parse_desktop_layout(dl_bad_zero, 4, &dl) == 0 && dl.valid == 0);
+    long dl_bad_ovf[4] = { 0, 100000, 2, 0 };
+    assert(ewmh_parse_desktop_layout(dl_bad_ovf, 4, &dl) == 0 && dl.valid == 0);
+    long dl_bad_ori[4] = { 2, 2, 2, 0 };
+    assert(ewmh_parse_desktop_layout(dl_bad_ori, 4, &dl) == 0 && dl.valid == 0);
+    long dl_bad_corner[4] = { 0, 2, 2, 4 };
+    assert(ewmh_parse_desktop_layout(dl_bad_corner, 4, &dl) == 0 && dl.valid == 0);
+    assert(ewmh_parse_desktop_layout(NULL, 4, &dl) == 0);
+    long dl_short[2] = { 0, 2 };
+    assert(ewmh_parse_desktop_layout(dl_short, 2, &dl) == 0);
+
+    // Auto-compute cols when cols == 0
+    long dl_auto_cols[4] = { 0, 0, 2, 0 };
+    assert(ewmh_parse_desktop_layout(dl_auto_cols, 4, &dl) == 1 && dl.valid == 1);
+    assert(dl.cols == 0 && dl.rows == 2 && dl.orientation == 0 && dl.starting_corner == 0);
+    int dcol = -1, drow = -1;
+    assert(ewmh_desktop_layout_coords(&dl, 5, 4, &dcol, &drow) == 1);
+    assert(dcol == 1 && drow == 1); /* 3x2 grid: 0=(0,0) 1=(1,0) 2=(2,0) 3=(0,1) 4=(1,1) */
+
+    // Auto-compute rows when rows == 0 (and 3-item property defaults starting_corner=0)
+    long dl_auto_rows[3] = { 0, 2, 0 };
+    assert(ewmh_parse_desktop_layout(dl_auto_rows, 3, &dl) == 1 && dl.valid == 1);
+    assert(dl.cols == 2 && dl.rows == 0 && dl.starting_corner == 0);
+    assert(ewmh_desktop_layout_coords(&dl, 5, 4, &dcol, &drow) == 1);
+    assert(dcol == 0 && drow == 2); /* 2x3 grid: 4=(0,2) */
+
+    // HORZ & VERT across all 4 starting corners on 2x2 grid
+    long dl_h_tl[4] = { 0, 2, 2, 0 };
+    assert(ewmh_parse_desktop_layout(dl_h_tl, 4, &dl) == 1);
+    assert(ewmh_desktop_layout_coords(&dl, 4, 1, &dcol, &drow) == 1 && dcol == 1 && drow == 0);
+    long dl_h_tr[4] = { 0, 2, 2, 1 };
+    assert(ewmh_parse_desktop_layout(dl_h_tr, 4, &dl) == 1);
+    assert(ewmh_desktop_layout_coords(&dl, 4, 0, &dcol, &drow) == 1 && dcol == 1 && drow == 0);
+    long dl_h_br[4] = { 0, 2, 2, 2 };
+    assert(ewmh_parse_desktop_layout(dl_h_br, 4, &dl) == 1);
+    assert(ewmh_desktop_layout_coords(&dl, 4, 0, &dcol, &drow) == 1 && dcol == 1 && drow == 1);
+    long dl_h_bl[4] = { 0, 2, 2, 3 };
+    assert(ewmh_parse_desktop_layout(dl_h_bl, 4, &dl) == 1);
+    assert(ewmh_desktop_layout_coords(&dl, 4, 0, &dcol, &drow) == 1 && dcol == 0 && drow == 1);
+
+    long dl_v_tl[4] = { 1, 2, 2, 0 };
+    assert(ewmh_parse_desktop_layout(dl_v_tl, 4, &dl) == 1);
+    assert(ewmh_desktop_layout_coords(&dl, 4, 1, &dcol, &drow) == 1 && dcol == 0 && drow == 1);
+    long dl_v_tr[4] = { 1, 2, 2, 1 };
+    assert(ewmh_parse_desktop_layout(dl_v_tr, 4, &dl) == 1);
+    assert(ewmh_desktop_layout_coords(&dl, 4, 1, &dcol, &drow) == 1 && dcol == 1 && drow == 1);
+    long dl_v_br[4] = { 1, 2, 2, 2 };
+    assert(ewmh_parse_desktop_layout(dl_v_br, 4, &dl) == 1);
+    assert(ewmh_desktop_layout_coords(&dl, 4, 1, &dcol, &drow) == 1 && dcol == 1 && drow == 0);
+    long dl_v_bl[4] = { 1, 2, 2, 3 };
+    assert(ewmh_parse_desktop_layout(dl_v_bl, 4, &dl) == 1);
+    assert(ewmh_desktop_layout_coords(&dl, 4, 1, &dcol, &drow) == 1 && dcol == 0 && drow == 0);
+    // Out-of-capacity workspace rejected
+    assert(ewmh_desktop_layout_coords(&dl, 5, 4, &dcol, &drow) == 0);
+    ewmh_read_desktop_layout(NULL, None, None, &dl);
+    assert(dl.valid == 0);
+
+    // Test 22: _NET_WM_ICON_GEOMETRY parsing
+    int igx = 0, igy = 0, igw = 0, igh = 0;
+    long ig_ok[4] = { 120, 1040, 48, 36 };
+    assert(ewmh_parse_icon_geometry(ig_ok, 4, &igx, &igy, &igw, &igh) == 1);
+    assert(igx == 120 && igy == 1040 && igw == 48 && igh == 36);
+    long ig_neg_w[4] = { 10, 10, -5, 20 };
+    assert(ewmh_parse_icon_geometry(ig_neg_w, 4, &igx, &igy, &igw, &igh) == 0);
+    long ig_zero_w[4] = { 10, 10, 0, 20 };
+    assert(ewmh_parse_icon_geometry(ig_zero_w, 4, &igx, &igy, &igw, &igh) == 0);
+    long ig_zero_h[4] = { 10, 10, 20, 0 };
+    assert(ewmh_parse_icon_geometry(ig_zero_h, 4, &igx, &igy, &igw, &igh) == 0);
+    assert(ewmh_parse_icon_geometry(ig_ok, 3, &igx, &igy, &igw, &igh) == 0);
+    assert(ewmh_parse_icon_geometry(NULL, 4, &igx, &igy, &igw, &igh) == 0);
+    ewmh_read_icon_geometry(NULL, c, None);
+    assert(c->has_icon_geom == 0);
+
+    // Test 23: _NET_WM_VISIBLE_NAME publication predicate
+    assert(ewmh_should_publish_visible_name("Terminal", "Terminal") == 0);
+    assert(ewmh_should_publish_visible_name("Long Thai Title...", "Long Thai") == 1);
+    assert(ewmh_should_publish_visible_name(NULL, "MUZUwm Window") == 1);
+    assert(ewmh_should_publish_visible_name("", "Fallback WM_NAME") == 1);
+    assert(ewmh_should_publish_visible_name("Terminal", NULL) == 0);
+    assert(ewmh_should_publish_visible_name("Terminal", "") == 0);
+    ewmh_sync_visible_name(NULL, None, None, None, "a", "b");
+
     client_remove(&t_head, 701);
     client_remove(&t_head, 702);
     client_remove(&t_head, 703);

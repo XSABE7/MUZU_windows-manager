@@ -8,6 +8,7 @@
 #include <X11/Xlib.h>
 #include "wm.h"
 #include "atoms.h"
+#include "ewmh.h"
 #include "monitors.h"
 #include "config_rules.h"
 #include "struts.h"
@@ -48,6 +49,7 @@ typedef struct WmState {
     Monitor monitors[MAX_MONITORS];
     int monitor_count;
     LayoutConfig cfg;
+    DesktopLayout desktop_layout;
     int num_workspaces;
     StrutList *strut_list;
 
