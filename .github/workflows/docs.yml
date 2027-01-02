@@ -1,0 +1,90 @@
+name: Docs
+
+on:
+  push:
+    paths:
+      - "docs/**"
+      - ".github/workflows/docs.yml"
+  pull_request:
+    paths:
+      - "docs/**"
+      - ".github/workflows/docs.yml"
+  workflow_dispatch:
+
+concurrency:
+  group: pages-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  build-docs:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Install uv
+        uses: astral-sh/setup-uv@v5
+        with:
+          enable-cache: true
+
+      - name: Install docs dependencies
+        working-directory: docs
+        run: |
+          if [ -f uv.lock ]; then
+            uv sync --locked
+          else
+            uv sync
+          fi
+
+      - name: Build MkDocs site
+        working-directory: docs
+        run: uv run mkdocs build --strict
+
+      - name: Upload Pages artifact
+        if: github.event_name == 'push' && github.ref == 'refs/heads/Stable' && github.repository == 'peachyX86SABE7/MUZUwm'
+        uses: actions/upload-pages-artifact@v3
+        with:
+          path: docs/site
+
+  publish-docs:
+    if: github.event_name == 'push' && github.ref == 'refs/heads/Stable' && github.repository == 'peachyX86SABE7/MUZUwm'
+    needs:
+      - build-docs
+    permissions:
+      id-token: write
+      pages: write
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    runs-on: ubuntu-24.04
+    steps:
+      - name: Deploy artifact to GitHub Pages
+        id: deployment
+        uses: actions/deploy-pages@v4
+
+  publish-wiki:
+    if: github.event_name == 'push' && github.ref == 'refs/heads/Stable' && github.repository == 'peachyX86SABE7/MUZUwm'
+    needs:
+      - publish-docs
+    permissions:
+      contents: write
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Stage English Wiki pages
+        run: |
+          rm -rf wiki-publish
+          mkdir -p wiki-publish
+          for f in docs/wiki/*.md; do
+            base="$(basename "$f")"
+            case "$base" in
+              index.md|index.th.md|*.th.md) continue ;;
+              README.md) cp "$f" "wiki-publish/Home.md" ;;
+              *) cp "$f" "wiki-publish/$base" ;;
+            esac
+          done
+
+      - name: Publish to GitHub Wiki
+        uses: Andrew-Chen-Wang/github-wiki-action@b7e552d7cb0fa7f83e459012ffc6840fd87bcb83
+        with:
+          path: wiki-publish/
