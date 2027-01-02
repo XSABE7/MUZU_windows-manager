@@ -38,8 +38,8 @@ MUZUwm's default shortcuts live in `~/.config/muzuwm/shortcuts.conf`. See [Short
 You can bind additional window, shading, and BSP tree actions in `shortcuts.conf`:
 
 - `toggle_shade` — Shade / unshade the active window frame
-- `focus_left`, `focus_right`, `focus_up`, `focus_down` — Move focus in the BSP tree
-- `swap_left`, `swap_right`, `swap_up`, `swap_down` — Swap nodes in the BSP tree
+- `focus_west`, `focus_east`, `focus_north`, `focus_south` — Move focus in the BSP tree
+- `swap_west`, `swap_east`, `swap_north`, `swap_south` — Swap nodes in the BSP tree
 - `rotate_cw`, `rotate_ccw` — Rotate the active BSP split subtree
 - `flip_horizontal`, `flip_vertical` — Flip the active BSP split subtree
 - `balance`, `equalize` — Rebalance or equalize BSP split ratios

@@ -14,7 +14,7 @@ MODS+KEY = ACTION
 ## Supported Actions
 
 - Built-in window management actions (close, maximize, float, fullscreen, minimize, `toggle_shade`, `layout_next`, workspace/monitor switches)
-- BSP tree actions (`focus_left`/`right`/`up`/`down`, `swap_left`/`right`/`up`/`down`, `rotate_cw`/`ccw`, `flip_horizontal`/`vertical`, `balance`, `equalize`)
+- BSP tree actions (`focus_west`/`east`/`north`/`south`, `swap_west`/`east`/`north`/`south`, `rotate_cw`/`ccw`, `flip_horizontal`/`vertical`, `balance`, `equalize`)
 - Arbitrary shell commands via `exec <cmd>`
 
 > [!WARNING]
@@ -24,10 +24,10 @@ MODS+KEY = ACTION
 
 ```ini
 Super+s = toggle_shade
-Super+Alt+h = focus_left
-Super+Alt+j = focus_down
-Super+Alt+k = focus_up
-Super+Alt+l = focus_right
+Super+Alt+h = focus_west
+Super+Alt+j = focus_south
+Super+Alt+k = focus_north
+Super+Alt+l = focus_east
 Super+Shift+b = balance
 Super+Return = exec wezterm
 ```
